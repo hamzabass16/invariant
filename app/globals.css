@@ -795,7 +795,7 @@
 @media (min-width: 640px) and (max-width: 1023.98px) {
   .pair-grid-sm { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .pair-grid-sm > * { grid-column: span 2; }
-  .pair-grid-sm > :last-child:nth-child(odd) { grid-column: 2 / span 2; }
+  .pair-grid-sm > :last-child:nth-child(odd):not(:only-child) { grid-column: 2 / span 2; }
   .pair-grid-sm > :nth-child(odd):not([class*="col-span-"]):has(+ [class*="col-span-"]) { grid-column: 2 / span 2; }
   .pair-grid-sm > [class*="col-span-"]:nth-child(n) { grid-column: 1 / -1; }
   .pair-grid-sm > :only-child:nth-child(n) { grid-column: 1 / -1; }
@@ -803,7 +803,7 @@
 @media (min-width: 768px) {
   .pair-grid-md { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .pair-grid-md > * { grid-column: span 2; }
-  .pair-grid-md > :last-child:nth-child(odd) { grid-column: 2 / span 2; }
+  .pair-grid-md > :last-child:nth-child(odd):not(:only-child) { grid-column: 2 / span 2; }
   .pair-grid-md > :nth-child(odd):not([class*="col-span-"]):has(+ [class*="col-span-"]) { grid-column: 2 / span 2; }
   .pair-grid-md > [class*="col-span-"]:nth-child(n) { grid-column: 1 / -1; }
   .pair-grid-md > :only-child:nth-child(n) { grid-column: 1 / -1; }
@@ -811,16 +811,18 @@
 @media (min-width: 1024px) {
   .pair-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .pair-grid > * { grid-column: span 2; }
-  .pair-grid > :last-child:nth-child(odd) { grid-column: 2 / span 2; }
+  .pair-grid > :last-child:nth-child(odd):not(:only-child) { grid-column: 2 / span 2; }
   .pair-grid > :nth-child(odd):not([class*="col-span-"]):has(+ [class*="col-span-"]) { grid-column: 2 / span 2; }
   .pair-grid > [class*="col-span-"]:nth-child(n) { grid-column: 1 / -1; }
   .trio-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .trio-grid > * { grid-column: span 2; }
-  .trio-grid > :last-child:nth-child(3n + 1) { grid-column: 3 / span 2; }
+  .trio-grid > :last-child:nth-child(3n + 1):not(:only-child) { grid-column: 3 / span 2; }
   .trio-grid > :nth-last-child(2):nth-child(3n + 1) { grid-column: 2 / span 2; }
   .trio-grid > :nth-child(3n + 1):not([class*="col-span-"]):has(+ [class*="col-span-"]) { grid-column: 3 / span 2; }
   .trio-grid > :nth-child(3n + 1):not([class*="col-span-"]):has(+ :not([class*="col-span-"]) + [class*="col-span-"]) { grid-column: 2 / span 2; }
   .trio-grid > [class*="col-span-"]:nth-child(n) { grid-column: 1 / -1; }
+  /* The centring rules above skip an only card: the minifier folds each into one :is() whose
+     specificity outweighs this rule, so a lone card sat centred with empty sides (3 Dec 2026). */
   /* A grid of one row fills it: one card spans it, two share it, so a card is never isolated in the middle with nothing above it (Hamza, 19 Oct 2026). */
   .pair-grid > :only-child:nth-child(n),
   .trio-grid > :only-child:nth-child(n) { grid-column: 1 / -1; }
@@ -835,6 +837,13 @@
    card grid keeps two to a row, never three narrow ones. */
 .flow-col { display: contents; }
 .flow-cols > *, .flow-cols > .flow-col > * { break-inside: avoid; }
+/* A long list in the flow (a thesis's pillars, its signals, the Thesis Hunter's
+   finds) may run on into the next column between its items, never through
+   one, and its header stays with its first item; a list kept whole beside a
+   short column left that column's foot empty (Hamza, 3 Dec 2026). */
+.flow-cols > .flow-split, .flow-cols > .flow-col > .flow-split { break-inside: auto; }
+.flow-cols .flow-split > :first-child { break-after: avoid; }
+.flow-cols .flow-split > * > *, .flow-cols .flow-split li { break-inside: avoid; }
 @media (min-width: 1024px) {
   .flow-cols { column-count: 2; column-gap: 2rem; }
   .flow-cols .trio-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }

@@ -122,14 +122,14 @@ export default async function MarketThesisPage({ params }: { params: Promise<{ i
               )}
             </section>
             {pillars.length ? (
-              <ListSection header="Pillars, read today" footer={asOf ? `Indicators at ${longDate(asOf)}; a pillar within a tenth of its level reads Mixed.` : "No indicator reading yet; the pillars read once the market feed answers."}>
+              <ListSection className="flow-split" header="Pillars, read today" footer={asOf ? `Indicators at ${longDate(asOf)}; a pillar within a tenth of its level reads Mixed.` : "No indicator reading yet; the pillars read once the market feed answers."}>
                 {pillars.map((p) => (
                   <ListRow key={p.pillar.id} wrap label={p.pillar.name} detail={`${p.pillar.text}${p.words ? ` ${p.words}` : ""}`} value={<StatusPill tone={TAG_TONE[p.tag]}>{PILLAR_TAG_LABEL[p.tag]}</StatusPill>} />
                 ))}
               </ListSection>
             ) : null}
             {m.watch.length ? (
-              <ListSection header="Watch">
+              <ListSection header="Watch" className="flow-split">
                 {m.watch.map((x) => (
                   <ListRow key={x} wrap label={x} />
                 ))}
@@ -157,7 +157,7 @@ export default async function MarketThesisPage({ params }: { params: Promise<{ i
           </div>
           <div className="flow-col">
             {indicators.length ? (
-              <ListSection grid header="The indicators it reads" footer="From the Markets feed, read-only; Markets shows each one's history." className="mb-8">
+              <ListSection grid header="The indicators it reads" footer="From the Markets feed, read-only; Markets shows each one's history." className="mb-8 flow-split">
                 {indicators.map((sym) => {
                   const row = rows.find((r) => r.symbol === sym) ?? null;
                   const def = marketDef(sym);

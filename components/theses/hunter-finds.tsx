@@ -20,7 +20,7 @@ export function HunterFinds({ hunt, subject, editable, hasModel }: { hunt: Hunt;
   const finds = shownFinds(hunt);
   const hidden = hunt.finds.length - finds.length;
   return (
-    <section id="hunter" className="mb-8 scroll-mt-20">
+    <section id="hunter" className="flow-split mb-8 scroll-mt-20">
       <h2 className="section-header mb-2 px-4">Added by Thesis Hunter{finds.length ? ` · ${finds.length}` : ""}</h2>
       <div className="card mb-3 px-4 py-3">
         <p className="text-subhead text-text-secondary">

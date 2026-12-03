@@ -217,14 +217,14 @@ export default async function ThesisPage({ params }: { params: Promise<{ symbol:
                   ) : null}
                 </section>
                 {f.pillars.length ? (
-                  <ListSection header="Pillars, read today">
+                  <ListSection header="Pillars, read today" className="flow-split">
                     {f.pillars.map((p) => (
                       <ListRow key={p.pillar.id} wrap label={p.pillar.name} detail={`${p.pillar.text}${p.words ? ` ${p.words}` : ""}`} value={<StatusPill tone={TAG_TONE[p.tag]}>{PILLAR_TAG_LABEL[p.tag]}</StatusPill>} />
                     ))}
                   </ListSection>
                 ) : null}
                 {f.thesis?.watch.length ? (
-                  <ListSection header="Watch">
+                  <ListSection header="Watch" className="flow-split">
                     {f.thesis.watch.map((x) => (
                       <ListRow key={x} wrap label={x} />
                     ))}
@@ -251,7 +251,7 @@ export default async function ThesisPage({ params }: { params: Promise<{ symbol:
           </div>
           <div className="flow-col">
             {on("thesis_signals") ? (
-              <ListSection grid id="signals" header="Kill signals and triggers" footer={holding ? <span>Kept on the <Link href={`/holdings/${encodeURIComponent(symbol)}` as Route} className="text-accent-text">holding record</Link>; every result re-scores each one, and a met one is an alert and a decision.</span> : "Kept on the holding record while the position is held."} className="mb-8">
+              <ListSection grid id="signals" header="Kill signals and triggers" footer={holding ? <span>Kept on the <Link href={`/holdings/${encodeURIComponent(symbol)}` as Route} className="text-accent-text">holding record</Link>; every result re-scores each one, and a met one is an alert and a decision.</span> : "Kept on the holding record while the position is held."} className="mb-8 flow-split">
                 {f.signals.length ? (
                   f.signals.map((s) => (
                     <ListRow key={s.id} wrap label={`${s.kind === "kill" ? "Kill signal" : "Trigger"}: ${s.label}`} detail={`${s.reading === null ? "No reading today" : `Today ${n(s.reading)}`}${s.note ? ` · ${s.note}` : ""}`} value={<StatusPill tone={s.met === null ? "neutral" : s.met ? (s.kind === "kill" ? "danger" : "warn") : "ok"}>{s.met === null ? "Unread" : s.met ? "Met" : "Not met"}</StatusPill>} />

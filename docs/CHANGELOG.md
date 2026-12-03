@@ -1,5 +1,10 @@
 # Changelog
 
+## 3 Dec 2026 (balanced thesis columns)
+
+- A thesis whose pillars, watch items, signals or Thesis Hunter finds run long now lets the list carry on into the other column between items, so neither column ends long before the other (AMZN and MA left half the page empty at 1440 and 1920).
+- A grid with a single card fills its row again; a lone card no longer sits centred with empty space on both sides (Added to the thesis on a thesis with one entry, and any other grid of one).
+
 ## 3 Dec 2026 (no empty side on any screen)
 
 - No screen leaves one side of the page empty beside its content at laptop width and wider. Pages that ran one long column beside a short one now run across the page, as grids or two balanced columns.
