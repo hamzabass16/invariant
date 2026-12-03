@@ -47,7 +47,7 @@ import { MCP_TOOLS, type McpSource } from "../lib/mcp-tools";
 import { addedReads, resultsToRead, ROUTINE_DAILY_DAYS, routineSchedule, withThesisReads } from "../lib/theses";
 import type { EarningsEntry } from "../lib/earnings";
 import { EMPTY_SENDERS, proposeSenders, type ProposedSender } from "../lib/newsletters";
-import { methodologySchema } from "../lib/methodology";
+import { methodologySchema, type Methodology } from "../lib/methodology";
 import { defaultPortfolios, type PortfoliosFile } from "../lib/portfolios";
 import { DEFAULT_PREFERENCES, EMPTY_RECORDS } from "../lib/preferences";
 import { researchFileSchema } from "../lib/research";
@@ -176,6 +176,7 @@ const source = (portfolios: PortfoliosFile = defaultPortfolios(book)): McpSource
   calendar: [],
   watchlist: ["TEMX"],
   writeThesis: null,
+  proposeMethodology: null,
   recordDecision: null,
   researchCache: null,
   hunter: null,
@@ -183,11 +184,13 @@ const source = (portfolios: PortfoliosFile = defaultPortfolios(book)): McpSource
   rateFinding: null,
   studiesToWrite: null,
   writeStudy: null,
+  researchToLayOut: null,
+  writeResearch: null,
   reportChecks: null,
   notes: [],
   edgar: null,
 });
-const WRITING = ["propose_newsletter_senders", "write_thesis", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "report_price_checks"];
+const WRITING = ["propose_newsletter_senders", "write_thesis", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "write_research", "report_price_checks"];
 let opened = 0;
 const open = async () => {
   opened += 1;
@@ -427,7 +430,7 @@ run().then(researchServer).then(() => {
     console.error(`check:mcp FAILED (${passed} passed, ${failures.length} failed)\n  ${failures.join("\n  ")}`);
     process.exit(1);
   }
-  console.log(`check:mcp ok (${passed} passed): a person's own Claude signs in with their own account and allows a read, codes go only to Claude or this machine, PKCE and the allowlist hold at every step, the protocol answers as Streamable HTTP asks, and every tool is read-only but those that lay something on the person's own vault for them to review (newsletter senders, a thesis proposal, a decision, a rating, a study, price-check verdicts), computed by the app and cites its rule; the public research server reads the SEC and FINRA alone, with no sign-in.`);
+  console.log(`check:mcp ok (${passed} passed): a person's own Claude signs in with their own account and allows a read, codes go only to Claude or this machine, PKCE and the allowlist hold at every step, the protocol answers as Streamable HTTP asks, and every tool is read-only but those that lay something on the person's own vault for them to review (newsletter senders, a thesis proposal, a methodology draft, a decision, a rating, a study, price-check verdicts), computed by the app and cites its rule; the public research server reads the SEC and FINRA alone, with no sign-in.`);
 });
 
 /** The beta's write-back (Hamza, 9 Nov 2026): what the person's own Claude sends back, each kept for the person, never decided for them. */
@@ -458,6 +461,29 @@ async function writeBackChecks() {
   check("write-back: nothing ticked is nothing to write, and a kept or dismissed write leaves the list", chosenWrite(one.entry, new Set()) === null && withoutPendingWrite(one.file, one.entry.id, now.toISOString()).pending.length === 0);
   const amendedPath = chosenWrite(one.entry, new Set(["pathway"]), { pathway: null });
   check("write-back: an amended pathway left empty clears it", amendedPath?.kind === "stock" && amendedPath.pathway === null);
+
+  // propose_methodology (Hamza, 1 Dec 2026): a new version from the person's Claude is a draft to confirm, never applied by itself.
+  const proposed: Methodology[] = [];
+  const methSrc: McpSource = { ...source(), demo: false, proposeMethodology: async (d) => { proposed.push(d); return { replaced: null }; } };
+  const rule0 = m.rules[0];
+  const fig0 = m.figures.find((f) => !m.rules.some((r) => r.test?.figure === f.id) && !m.dashboard.headline.includes(f.id) && m.figures.length > 1);
+  const pm = await callOn(methSrc, "propose_methodology", {
+    title: "Methodology v9",
+    rules: [{ ...rule0, text: "Reworded by the vote." }, { id: "new-rule", section: "E.2(d)", text: "A diversifier lowers the book's volatility.", severity: "guideline", test: null }],
+    remove: [...(fig0 ? [fig0.id] : []), "no-such-id"],
+    adopted: "2026-12-01",
+  });
+  const d0 = proposed[0];
+  check("propose_methodology: the change is kept as a draft written by Claude, the rule replaced in place and the new one added", !pm.isError && d0?.origin === "claude" && d0.source.title === "Methodology v9" && d0.rules[0].text === "Reworded by the vote." && d0.rules.at(-1)?.id === "new-rule" && d0.rules.length === m.rules.length + 1 && d0.adopted === "2026-12-01", pm.text);
+  check("propose_methodology: a removal takes the element off, an unknown id is named, and the reply says where to confirm", (!fig0 || !d0?.figures.some((f) => f.id === fig0.id)) && pm.text.includes("no-such-id") && pm.text.includes("Methodology screen"), pm.text);
+  check("propose_methodology: the lineage is kept and the methodology in use is not touched", d0?.lineage === m.lineage && setup.methodology?.rules[0].text === rule0.text);
+  const broken = await callOn(methSrc, "propose_methodology", { title: "Broken", rules: [{ id: "bad", section: "1", text: "x", severity: "breach", test: { figure: "no-such-figure", is: "lte", limit: 5 } }] });
+  check("propose_methodology: a rule testing a figure that does not exist is refused with the reason, and nothing is kept", broken.isError && broken.text.includes("no-such-figure") && proposed.length === 1, broken.text);
+  const sameAsUse = await callOn(methSrc, "propose_methodology", { title: "Same", rules: [rule0] });
+  check("propose_methodology: a change that changes nothing proposes nothing", sameAsUse.isError && proposed.length === 1, sameAsUse.text);
+  check("propose_methodology: the demo proposes nothing, and says so", (await callOn(source(), "propose_methodology", { title: "x", rules: [rule0] })).isError);
+  const asJson = await callOn(source(), "get_methodology", { format: "json" });
+  check("get_methodology: format json gives the rules with their ids, for a change by id", !asJson.isError && asJson.text.includes(`"id": "${rule0.id}"`) && !asJson.text.includes("fileId"), asJson.text.slice(0, 200));
 
   // record_decision.
   const filed: Decision[] = [];

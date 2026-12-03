@@ -643,14 +643,15 @@ export function macroNotices(file: MacroReportsFile | null, today: string): Noti
     );
   // Dated the day it was written: in one step that is often before the session that trades it (Hamza, 7 Nov 2026).
   const told = (r: MacroReport) => (r.builtAt.slice(0, 10) < r.session ? r.builtAt.slice(0, 10) : r.session);
+  // No alert until the outcome is read: "the outcome is not read yet" was an email with nothing in it, and the Calendar's Being read now already says so (Hamza, 1 Dec 2026).
   return reports
-    .filter((r) => r.stage !== "outcome" && told(r) <= today && daysBetween(told(r), today) <= MACRO_NOTICE_DAYS)
+    .filter((r): r is MacroReport & { outcome: Outcome } => r.stage !== "outcome" && !!r.outcome && told(r) <= today && daysBetween(told(r), today) <= MACRO_NOTICE_DAYS)
     .map((r) => ({
       key: `${MACRO_PREFIX}${r.key}`,
       date: told(r),
       tone: "info" as const,
-      title: `After ${r.name}: ${r.outcome ? outcomeLine(r.outcome) : "the outcome is not read yet"}`.slice(0, 200),
-      detail: (r.outcome ? [againstExpected(r.outcome), r.outcome.markets] : [r.outcomeNote]).filter(Boolean).join(" ").slice(0, 1200),
+      title: `After ${r.name}: ${outcomeLine(r.outcome)}`.slice(0, 200),
+      detail: [againstExpected(r.outcome), r.outcome.markets].filter(Boolean).join(" ").slice(0, 1200),
       href: href(r),
     }))
     .concat(updates, later);

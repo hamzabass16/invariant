@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { encodePath, sha256Hex, signS3Request, type S3Credentials } from "@/lib/s3-sign";
 import { SyncError } from "@/lib/sync-error";
-import type { VaultKey } from "@/lib/vault-keys";
+import { RESEARCH_FILE_NAME, type VaultKey } from "@/lib/vault-keys";
 
 /**
  * A bucket in the person's own cloud account, for the strictest: AWS S3,
@@ -137,6 +137,34 @@ export async function removeFile(c: BucketConfig, key: VaultKey): Promise<void> 
     }
     await send(c, "DELETE", objectUrl(c, k), null);
   }
+}
+
+/** A research file's object key: under prefix/research/, by its research name (lib/vault-keys.ts) alone. */
+function researchKey(c: BucketConfig, name: string): string {
+  if (!RESEARCH_FILE_NAME.test(name)) throw new SyncError("That file is not research Invariant keeps in your bucket.", "research name malformed");
+  return `${c.prefix ? `${c.prefix}/` : ""}research/${name}`;
+}
+
+/** Keeps a research file (a thesis's PDF or one of its charts); its id is its name. */
+export async function saveResearchFile(c: BucketConfig, name: string, mime: string, bytes: Uint8Array): Promise<string> {
+  await put(c, researchKey(c, name), mime, bytes);
+  return name;
+}
+
+export async function readResearchFile(c: BucketConfig, name: string): Promise<{ mime: string; bytes: Uint8Array }> {
+  const res = await send(c, "GET", objectUrl(c, researchKey(c, name)), null);
+  if (res.status === 404) throw new SyncError("That research file is no longer in your bucket.", "research 404");
+  return { mime: res.headers.get("content-type") ?? "", bytes: new Uint8Array(await res.arrayBuffer()) };
+}
+
+/** Copied under prefix/bin/ first, like any file the app removes; one already gone is left as it is. */
+export async function removeResearchFile(c: BucketConfig, name: string): Promise<void> {
+  if (!RESEARCH_FILE_NAME.test(name)) return;
+  const k = researchKey(c, name);
+  const stamp = new Date().toISOString().replace(/[-:]|\.\d{3}/g, "");
+  const copy = await send(c, "PUT", objectUrl(c, `${c.prefix ? `${c.prefix}/` : ""}bin/${stamp}-${name}`), null, { "x-amz-copy-source": `/${encodePath(c.bucket)}/${encodePath(k)}` });
+  if (copy.status === 404) return;
+  await send(c, "DELETE", objectUrl(c, k), null);
 }
 
 /** Writes, reads back and removes a probe file, so a pasted bucket is known to work before it is kept. */

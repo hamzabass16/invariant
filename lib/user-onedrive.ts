@@ -3,7 +3,7 @@ import "server-only";
 import type { z } from "zod";
 
 import { SyncError } from "@/lib/sync-error";
-import { VAULT_KEYS, type VaultKey } from "@/lib/vault-keys";
+import { RESEARCH_FILE_NAME, VAULT_KEYS, type VaultKey } from "@/lib/vault-keys";
 
 /**
  * The person's own Invariant app folder in their OneDrive (personal, work
@@ -108,6 +108,39 @@ export async function removeFile(token: string, key: VaultKey): Promise<void> {
   if (!item) return;
   // Graph's DELETE moves the item to the drive's recycle bin, where the person can restore it.
   await call(token, `${BASE}/me/drive/items/${item.id}`, { method: "DELETE" });
+}
+
+/** Keeps a research file (a thesis's PDF or one of its charts) in the app folder under its research name (lib/vault-keys.ts); returns its id. */
+export async function saveResearchFile(token: string, name: string, mime: string, bytes: Uint8Array): Promise<string> {
+  if (!RESEARCH_FILE_NAME.test(name)) throw new SyncError("That file cannot be kept in your OneDrive.", "research name malformed");
+  return upload(token, name, mime, bytes);
+}
+
+/** A research file Graph names by id, checked to be one in the app folder by its name, since the scope sees nothing else. */
+const ITEM_ID = /^[A-Za-z0-9!._-]{5,200}$/;
+
+async function researchItem(token: string, id: string): Promise<{ name: string; mime: string } | null> {
+  if (!ITEM_ID.test(id)) return null;
+  const meta = (await (await call(token, `${BASE}/me/drive/items/${encodeURIComponent(id)}?$select=name,file`)).json()) as { name?: string; file?: { mimeType?: string } };
+  return meta.name && RESEARCH_FILE_NAME.test(meta.name) ? { name: meta.name, mime: meta.file?.mimeType ?? "" } : null;
+}
+
+export async function readResearchFile(token: string, id: string): Promise<{ mime: string; bytes: Uint8Array }> {
+  const item = await researchItem(token, id);
+  if (!item) throw new SyncError("That file is not research Invariant keeps in your OneDrive.", "not a research file");
+  const res = await call(token, `${BASE}/me/drive/items/${encodeURIComponent(id)}/content`);
+  return { mime: item.mime, bytes: new Uint8Array(await res.arrayBuffer()) };
+}
+
+/** Graph's DELETE moves it to the recycle bin; one already gone is left as it is. */
+export async function removeResearchFile(token: string, id: string): Promise<void> {
+  try {
+    if (!(await researchItem(token, id))) return;
+    await call(token, `${BASE}/me/drive/items/${encodeURIComponent(id)}`, { method: "DELETE" });
+  } catch (e) {
+    if (e instanceof SyncError && e.logDetail === "graph 404") return;
+    throw e;
+  }
 }
 
 /** Every key, for the check: the adapter knows the same fixed list as the others. */

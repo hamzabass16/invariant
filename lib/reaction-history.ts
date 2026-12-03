@@ -85,6 +85,37 @@ export function releaseDays(json: unknown, cik: number, link: (cik: number, acce
   return out.reverse();
 }
 
+/** A filing that may carry results, for the results watch's gate (lib/wake.ts): its accession, the day and time the SEC accepted it, and its form. */
+export type ResultsFiling = { accession: string; date: string; time: "pre" | "post"; form: string };
+
+/**
+ * Every filing since `since` that may carry results: an 8-K with item 2.02,
+ * and any 6-K, since a foreign filer's 6-K names no item and only its text
+ * says whether it is the quarter's results. Dated by the SEC's acceptance,
+ * like `releaseDays`. Throws when the document is not a submissions list.
+ */
+export function resultsFilings(json: unknown, since: string): ResultsFiling[] {
+  const r = submissionsSchema.safeParse(json);
+  if (!r.success) throw new Error("not a submissions document with recent filings");
+  const f = r.data.filings.recent;
+  const out: ResultsFiling[] = [];
+  for (let i = 0; i < f.form.length; i++) {
+    const form = f.form[i];
+    if (form !== "8-K" && form !== "6-K") continue;
+    if (form === "8-K" && !(f.items?.[i] ?? "").split(",").map((x) => x.trim()).includes("2.02")) continue;
+    const filed = f.filingDate[i];
+    const accession = f.accessionNumber[i];
+    if (!filed || !accession || filed < addDaysBack(since, 1) || !/^\d{4}-\d{2}-\d{2}$/.test(filed)) continue;
+    const accepted = f.acceptanceDateTime?.[i];
+    const date = accepted && /^\d{4}-\d{2}-\d{2}T/.test(accepted) ? accepted.slice(0, 10) : filed;
+    if (date < since) continue;
+    out.push({ accession, date, time: releaseTime(accepted) ?? "post", form });
+  }
+  return out;
+}
+
+const addDaysBack = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
+
 type Close = { date: string; value: number };
 
 export type ReactionRow = {

@@ -29,9 +29,10 @@ import { weightsFor } from "../lib/screens";
 import { applyFilings, EMPTY_FILINGS, filingsFileSchema, filingsSummary, readableSymbols } from "../lib/filings";
 import { bookSchema } from "../lib/holdings";
 import { applyRecords, DEFAULT_PREFERENCES, edgarAddressValid, edgarUserAgent, preferencesSchema, recordsSchema } from "../lib/preferences";
-import { htmlText, parseGicsTable, parseTickerTable, secTicker, sectorOfSic, sectorWeights } from "../lib/sectors";
+import { htmlText, parseGicsTable, parseTickerTable, secTicker, sectorOfSic, sectorWeights, subIndustryOfSic } from "../lib/sectors";
 import { computeFigure, contextFor, methodologySchema } from "../lib/methodology";
-import { suppliedByBook } from "../lib/ontology";
+import { evalCtx, suppliedByBook } from "../lib/ontology";
+import { classTest, type ClassDef } from "../lib/recipes";
 import { afterStep, applyResearch, canonicalTemplate, checkCompany, classTestsMarkdown, EMPTY_RESEARCH, FAMILIES, failStudy, familyOf, MAX_STUDIES, newStudy, nextStep, RETRY_DAYS, RETRY_HOURS, retryDue, SECTION_CHARS, SECTIONS_PER_STEP, STALL_MINUTES, stalled, stepGroups, studyMarkdown, studySchema, studyToTakeUp, subjectBook, templateFor, templateFromText, tickerOf, withStudy } from "../lib/research";
 import { CLIPPED_NOTE, clipSection, parseResearchResponse, researchMessages, researchRequestBody } from "../lib/research-prompt";
 
@@ -443,6 +444,22 @@ const sectorBook = applyFilings(
   { version: 1, updated: "2026-10-12T00:00:00.000Z", bySymbol: { AMZN: { symbol: "AMZN", ticker: "AMZN", cik: 1, name: "Amazon", readAt: "2026-10-12T00:00:00.000Z", latestQuarter: "2026Q2", period: "TTM to 2026Q2", sic: 5961, industry: "Retail", country: "United States", sector: "Consumer Discretionary", values: { revenue_growth_pct: 11 }, notes: [], error: null }, XYZ: { symbol: "XYZ", ticker: "XYZ", cik: 2, name: "Own", readAt: "2026-10-12T00:00:00.000Z", latestQuarter: null, sic: 4911, industry: "Electric", sector: "Utilities", values: {}, notes: [], error: null } } },
 );
 check("filings lay the sector and the country on a holding that has none; a sector the source supplied stays", sectorBook.holdings[0].sector === "Consumer Discretionary" && sectorBook.holdings[0].country === "United States" && sectorBook.holdings[1].country === null && sectorBook.holdings[1].sector === "Utilities" && sectorBook.holdings[0].fundamentals?.revenue_growth_pct === 11);
+check(
+  "the SEC code gives a GICS sub-industry only for banks, insurers, airlines and freight carriers; a card network's business services code gives none",
+  subIndustryOfSic(6021) === "Diversified Banks" && subIndustryOfSic(6022) === "Diversified Banks" && subIndustryOfSic(6035) === "Regional Banks" && subIndustryOfSic(6331) === "Property & Casualty Insurance" && subIndustryOfSic(6311) === "Life & Health Insurance" && subIndustryOfSic(6411) === "Insurance Brokers" && subIndustryOfSic(4512) === "Passenger Airlines" && subIndustryOfSic(4011) === "Rail Transportation" && subIndustryOfSic(7389) === null && subIndustryOfSic(6211) === null && subIndustryOfSic(null) === null,
+);
+{
+  // A.4 excludes banks and insurance, not every Financials company: a gate on the industry keeps a card network and drops a bank.
+  const gate: ClassDef = { id: "cm", label: "Compounding Machine", required: [{ field: "industry", is: "not_in", value: ["Diversified Banks", "Regional Banks", "Property & Casualty Insurance"] }], criteria: [{ field: "roic_pct", is: "gte", value: 20 }] };
+  const at = (symbol: string, subIndustry: string | null, sic: number) => ({ symbol, ticker: symbol, cik: 1, name: symbol, readAt: "2026-10-12T00:00:00.000Z", latestQuarter: "2026Q3", sic, industry: null, sector: "Financials", subIndustry, values: { roic_pct: 40 }, notes: [], error: null });
+  const own = (symbol: string) => ({ id: symbol, symbol, name: symbol, assetClass: "equity", account: "x", currency: "USD", quantity: 1, price: 10, value: 10, sector: null, country: null, themes: [], fundamentals: {} });
+  const fin = applyFilings(
+    { asOf: "2026-10-12", holdings: [own("MA"), own("JPM"), own("SMALLB")] as never, lookThrough: [], transactions: [], fx: { base: "USD", rates: {}, asOf: "2026-10-12", source: "x" } },
+    { version: 1, updated: "2026-10-12T00:00:00.000Z", bySymbol: { MA: at("MA", "Transaction & Payment Processing Services", 7389), JPM: at("JPM", "Diversified Banks", 6021), SMALLB: at("SMALLB", null, 6022) } },
+  );
+  const placed = Object.fromEntries(fin.holdings.map((h) => [h.symbol, classTest(gate, h, evalCtx(fin, "2026-10-12")).holds]));
+  check("filings lay the industry: the list's sub-industry, else the SEC code's; a gate on it keeps a payments company in Financials and drops the banks", fin.holdings[0].industry === "Transaction & Payment Processing Services" && fin.holdings[2].industry === "Diversified Banks" && placed.MA === true && placed.JPM === false && placed.SMALLB === false, JSON.stringify(placed));
+}
 const sw = sectorWeights([{ symbol: "AMZN", weight: 14.5, sector: "Consumer Discretionary" }, { symbol: "MELI", weight: 3.7, sector: "Consumer Discretionary" }, { symbol: "NEW", weight: 2, sector: null }, { symbol: "MA", weight: 10.3, sector: "Industrials" }]);
 check("sector weights sum per sector, largest first, the unread last", sw.map((s) => `${s.sector}:${s.weight.toFixed(1)}`).join(" ") === "Consumer Discretionary:18.2 Industrials:10.3 No sector yet:2.0", sw.map((s) => `${s.sector}:${s.weight.toFixed(1)}`).join(" "));
 

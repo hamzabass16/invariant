@@ -19,7 +19,7 @@ export function CallBlock({ r }: { r: EarningsReport }) {
   const qa = c?.qa ?? [];
   if (!beats.length && !guidance.length && !qa.length && !c?.remarks.length) return c?.note ? <p className="mt-5 text-footnote text-text-secondary">{c.note}</p> : null;
   return (
-    <div className="mt-5 space-y-5">
+    <div className="call-parts mt-5 space-y-5">
       {beats.length ? (
         <div>
           <h3 className="section-header mb-2">Beats and misses</h3>
@@ -75,7 +75,7 @@ export function CallBlock({ r }: { r: EarningsReport }) {
         </div>
       ) : null}
       {c?.remarks.length || qa.length ? (
-        <div>
+        <div className="report-split">
           <h3 className="section-header mb-2">The call</h3>
           {c?.remarks.length ? (
             <ul className="mb-3 list-disc space-y-1 pl-5 text-footnote">

@@ -473,6 +473,9 @@ export type Signal = {
   reading: string | null;
   limit: string | null;
   detail: string;
+  /** How far the reading is from the limit, and how the rule clears (`gap`, `clears` on the finding). */
+  gap: string | null;
+  clears: string | null;
 };
 
 /**
@@ -484,7 +487,7 @@ export type Signal = {
 export function signalsFor(findings: readonly Finding[]): Signal[] {
   const out: Signal[] = [];
   for (const f of findings) {
-    const base = { rule: f.rule, limit: f.limit, detail: f.detail };
+    const base = { rule: f.rule, limit: f.limit, detail: f.detail, gap: f.gap, clears: f.clears };
     if (f.status === "manual") {
       out.push({ ...base, key: f.rule.id, status: "info", symbol: null, label: f.rule.text, reading: null });
       continue;
@@ -496,7 +499,7 @@ export function signalsFor(findings: readonly Finding[]): Signal[] {
     const status: SignalStatus = f.status === "pass" ? "green" : f.status === "near" ? "amber" : f.rule.severity === "watch" ? "amber" : "red";
     const perHolding = f.figure?.by === "symbol" || f.figure?.by === "holding";
     if (perHolding && f.offenders.length) {
-      for (const p of f.offenders) out.push({ ...base, key: `${f.rule.id}:${p.key}`, status, symbol: p.symbol, label: p.label, reading: p.value });
+      for (const p of f.offenders) out.push({ ...base, key: `${f.rule.id}:${p.key}`, status, symbol: p.symbol, label: p.label, reading: p.value, gap: p.gap });
       continue;
     }
     out.push({ ...base, key: f.rule.id, status, symbol: null, label: f.rule.text, reading: f.actual });
@@ -642,7 +645,7 @@ export function noticesFor(signals: readonly Signal[], dated: readonly DatedItem
   }
   for (const s of signals) {
     if (s.status !== "red" && s.status !== "amber") continue;
-    out.push({ key: s.key, date: today, tone: s.status === "red" ? "danger" : "warn", title: s.symbol ? `${s.symbol}: ${s.rule.text}` : s.rule.text, detail: `${s.reading ? `${s.reading} against ${s.limit ?? "the limit"}. ` : ""}(${s.rule.section})`, href: s.symbol ? `/holdings/${encodeURIComponent(s.symbol)}` : "/signals" });
+    out.push({ key: s.key, date: today, tone: s.status === "red" ? "danger" : "warn", title: s.symbol ? `${s.symbol}: ${s.rule.text}` : s.rule.text, detail: `${s.reading ? `${s.reading} against ${s.limit ?? "the limit"}${s.gap ? `, ${s.gap}` : ""}. ` : ""}${s.clears ? `${s.clears} ` : ""}(${s.rule.section})`, href: s.symbol ? `/holdings/${encodeURIComponent(s.symbol)}` : "/signals" });
   }
   for (const d of dated) {
     const days = daysBetween(today, d.date);

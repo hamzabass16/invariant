@@ -9,6 +9,7 @@ import { logEvent, who } from "@/lib/log";
 import { refreshGraphToken } from "@/lib/microsoft-user";
 import { sessionTokens, type SessionTokens } from "@/lib/session-tokens";
 import { SyncError } from "@/lib/sync-error";
+import { withoutCiteTagsDeep } from "@/lib/cite";
 import * as bucket from "@/lib/user-bucket";
 import * as drive from "@/lib/user-drive";
 import * as onedrive from "@/lib/user-onedrive";
@@ -63,6 +64,10 @@ export type Vault = VaultInfo & {
   startDocumentUpload?(name: string, mime: string, size: number, origin: string): Promise<string>;
   readDocument?(id: string): Promise<{ name: string; mime: string; bytes: Uint8Array }>;
   removeFile(key: VaultKey): Promise<void>;
+  /** A thesis's research files (lib/thesis-research.ts): kept as they are under a research name (lib/vault-keys.ts), read back and sent to the bin by the id each vault gives them. */
+  saveResearchFile(name: string, mime: string, bytes: Uint8Array): Promise<string>;
+  readResearchFile(id: string): Promise<{ mime: string; bytes: Uint8Array }>;
+  removeResearchFile(id: string): Promise<void>;
   /** Keeps a review's PDF in the vault, the one before to the bin; null where the vault keeps none (Hamza, 18 Oct 2026). */
   saveReportPdf(kind: "weekly" | "monthly", name: string, pdf: Uint8Array): Promise<{ id: string; url: string } | null>;
 };
@@ -80,10 +85,13 @@ export function vaultWithToken(provider: Provider, token: string, owner: string 
       provider,
       owner,
       where: WHERE.onedrive,
-      readJson: (key, schema) => onedrive.readJson(token, key, schema),
+      readJson: (key, schema) => onedrive.readJson(token, key, schema).then(withoutCiteTagsDeep),
       writeJson: (key, data) => onedrive.writeJson(token, key, data),
       saveDocument: (name, mime, bytes) => onedrive.saveDocument(token, name, mime, bytes),
       removeFile: (key) => onedrive.removeFile(token, key),
+      saveResearchFile: (name, mime, bytes) => onedrive.saveResearchFile(token, name, mime, bytes),
+      readResearchFile: (id) => onedrive.readResearchFile(token, id),
+      removeResearchFile: (id) => onedrive.removeResearchFile(token, id),
       saveReportPdf: async () => null,
     };
   }
@@ -92,12 +100,15 @@ export function vaultWithToken(provider: Provider, token: string, owner: string 
     provider,
     owner,
     where: WHERE.google_drive,
-    readJson: (key, schema) => drive.readJson(token, key, schema),
+    readJson: (key, schema) => drive.readJson(token, key, schema).then(withoutCiteTagsDeep),
     writeJson: (key, data) => drive.writeJson(token, key, data),
     saveDocument: (name, mime, bytes) => drive.saveDocument(token, name, mime, bytes),
     startDocumentUpload: (name, mime, size, origin) => drive.startDocumentUpload(token, name, mime, size, origin),
     readDocument: (id) => drive.readDocument(token, id),
     removeFile: (key) => drive.removeFile(token, key),
+    saveResearchFile: (name, mime, bytes) => drive.saveResearchFile(token, name, mime, bytes),
+    readResearchFile: (id) => drive.readResearchFile(token, id),
+    removeResearchFile: (id) => drive.removeResearchFile(token, id),
     saveReportPdf: (kind, name, pdf) => drive.savePdf(token, `report_${kind}`, name, pdf),
   };
 }
@@ -109,10 +120,13 @@ export function vaultInBucket(config: bucket.BucketConfig, owner: string | null 
     provider: null,
     owner,
     where: bucket.describeBucket(config),
-    readJson: (key, schema) => bucket.readJson(config, key, schema),
+    readJson: (key, schema) => bucket.readJson(config, key, schema).then(withoutCiteTagsDeep),
     writeJson: (key, data) => bucket.writeJson(config, key, data),
     saveDocument: (name, mime, bytes) => bucket.saveDocument(config, name, mime, bytes),
     removeFile: (key) => bucket.removeFile(config, key),
+    saveResearchFile: (name, mime, bytes) => bucket.saveResearchFile(config, name, mime, bytes),
+    readResearchFile: (id) => bucket.readResearchFile(config, id),
+    removeResearchFile: (id) => bucket.removeResearchFile(config, id),
     saveReportPdf: async () => null,
   };
 }
@@ -186,7 +200,7 @@ function readOnly(v: Vault): Vault {
   const refuse = async (): Promise<never> => {
     throw new SyncError(READ_ONLY_SENTENCE, "vault read-only: registry unreachable");
   };
-  return { ...v, writeJson: refuse, saveDocument: refuse, startDocumentUpload: v.startDocumentUpload ? refuse : undefined, removeFile: refuse, saveReportPdf: refuse };
+  return { ...v, writeJson: refuse, saveDocument: refuse, startDocumentUpload: v.startDocumentUpload ? refuse : undefined, removeFile: refuse, saveReportPdf: refuse, saveResearchFile: refuse, removeResearchFile: refuse };
 }
 
 /**

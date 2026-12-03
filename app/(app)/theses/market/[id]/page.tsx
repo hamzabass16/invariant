@@ -12,6 +12,7 @@ import { ClaudeWrites } from "@/components/theses/claude-writes";
 import { partViews } from "@/lib/thesis-writes";
 import { EvidenceList } from "@/components/theses/evidence-list";
 import { FigureGrid } from "@/components/theses/figure-grid";
+import { ResearchDocs } from "@/components/theses/research-docs";
 import { HunterFinds } from "@/components/theses/hunter-finds";
 import { MarketThesisForm } from "@/components/theses/market-thesis-form";
 import { NoteForm } from "@/components/theses/note-form";
@@ -32,12 +33,13 @@ import { returnSince, SCORE_BENCHMARK } from "@/lib/thesis-scorecard";
 import { localDay, longDate } from "@/lib/time";
 import { HISTORY_DAYS } from "@/lib/valuation-history";
 import { huntFor, huntKey } from "@/lib/thesis-hunter";
-import { screen, thesesFor, thesisHunterFor, thesisProposalsFor, thesisWritesFor } from "@/lib/workspace";
+import { screen, thesesFor, thesisHunterFor, thesisProposalsFor, thesisResearchFor, thesisWritesFor } from "@/lib/workspace";
+import { researchOf } from "@/lib/thesis-research";
 
 import { removeMarketThesisAction } from "../../actions";
 
 // Hunt now runs the Thesis Hunter on the person's model, with a few web searches.
-export const maxDuration = 300;
+export const maxDuration = 800;
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -59,7 +61,7 @@ const n = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 2 })
 export default async function MarketThesisPage({ params }: { params: Promise<{ id: string }> }) {
   const ws = await screen("overview");
   const { id: raw } = await params;
-  const [{ file, error }, proposals, hunter, claudeWrites, ask] = await Promise.all([thesesFor(ws), thesisProposalsFor(ws), thesisHunterFor(ws), thesisWritesFor(ws), askState(ws)]);
+  const [{ file, error }, proposals, hunter, claudeWrites, ask, research] = await Promise.all([thesesFor(ws), thesisProposalsFor(ws), thesisHunterFor(ws), thesisWritesFor(ws), askState(ws), thesisResearchFor(ws)]);
   const m = marketThesisFor(file, decodeURIComponent(raw));
   if (!m) notFound();
   const rows = ws.book?.markets?.rows ?? [];
@@ -101,7 +103,7 @@ export default async function MarketThesisPage({ params }: { params: Promise<{ i
             <section id="thesis" className="mb-8 scroll-mt-20">
               <h2 className="section-header mb-2 px-4">The thesis</h2>
               {m.text.trim() ? (
-                <div className="card mb-3 px-4 py-4">
+                <div className="card px-4 py-4">
                   {paragraphsOf(m.text).map((p, i) => (
                     <p key={i} className={i ? "mt-3 text-body" : "text-body"}>
                       {p}
@@ -114,43 +116,43 @@ export default async function MarketThesisPage({ params }: { params: Promise<{ i
                   </p>
                 </div>
               ) : (
-                <ListSection className="mb-3">
+                <ListSection className="mb-0">
                   <ListRow wrap label="No text yet" detail={editable ? "Write it below, or paste the Add to thesis prompt into your Claude with a document." : "The demo's theses are fictional and read-only."} />
                 </ListSection>
               )}
-              {pillars.length ? (
-                <ListSection header="Pillars, read today" footer={asOf ? `Indicators at ${longDate(asOf)}; a pillar within a tenth of its level reads Mixed.` : "No indicator reading yet; the pillars read once the market feed answers."} className="mb-3">
-                  {pillars.map((p) => (
-                    <ListRow key={p.pillar.id} wrap label={p.pillar.name} detail={`${p.pillar.text}${p.words ? ` ${p.words}` : ""}`} value={<StatusPill tone={TAG_TONE[p.tag]}>{PILLAR_TAG_LABEL[p.tag]}</StatusPill>} />
-                  ))}
-                </ListSection>
-              ) : null}
-              {m.watch.length ? (
-                <ListSection header="Watch" className="mb-3">
-                  {m.watch.map((x) => (
-                    <ListRow key={x} wrap label={x} />
-                  ))}
-                </ListSection>
-              ) : null}
-              {m.basket.length ? (
-                <ListSection grid header={`The basket · ${basketPct === null ? "not measured yet" : `${sgn(basketPct)} against ${SCORE_BENCHMARK} ${spyPct === null ? "n/a" : sgn(spyPct)}`}`} footer={`In equal parts, each from its close on ${longDate(from.day)}${from.approx ? " (the thesis's first evidence or last change, written before the day was kept)" : ", the day the thesis was written"}. Only measured: it changes no rule and buys nothing.${basketCloses?.problems.length ? ` ${basketCloses.problems[0]}` : ""}`} className="mb-3">
-                  {members.map((x) => (
-                    <ListRow key={x.s} label={<a href={companyHref(x.s)} className="data hover:underline">{x.s}</a>} value={x.r === null ? "n/a" : <span className={spyPct !== null && x.r >= spyPct ? "text-ok" : spyPct !== null ? "text-danger" : ""}>{sgn(x.r)}</span>} />
-                  ))}
-                </ListSection>
-              ) : null}
-              {editable ? (
-                <details className="group" open={!m.text.trim()}>
-                  <summary className="cursor-pointer px-4 py-2 text-subhead text-accent-text">Edit the thesis and its pillars</summary>
-                  <div className="mt-2">
-                    <MarketThesisForm thesis={m} />
-                    <ActionForm action={removeMarketThesisAction} label="Remove the thesis" variant="ghost" size="sm" className="mt-2 px-4" doneHref="/theses">
-                      <input type="hidden" name="id" value={m.id} />
-                    </ActionForm>
-                  </div>
-                </details>
-              ) : null}
             </section>
+            {pillars.length ? (
+              <ListSection header="Pillars, read today" footer={asOf ? `Indicators at ${longDate(asOf)}; a pillar within a tenth of its level reads Mixed.` : "No indicator reading yet; the pillars read once the market feed answers."}>
+                {pillars.map((p) => (
+                  <ListRow key={p.pillar.id} wrap label={p.pillar.name} detail={`${p.pillar.text}${p.words ? ` ${p.words}` : ""}`} value={<StatusPill tone={TAG_TONE[p.tag]}>{PILLAR_TAG_LABEL[p.tag]}</StatusPill>} />
+                ))}
+              </ListSection>
+            ) : null}
+            {m.watch.length ? (
+              <ListSection header="Watch">
+                {m.watch.map((x) => (
+                  <ListRow key={x} wrap label={x} />
+                ))}
+              </ListSection>
+            ) : null}
+            {m.basket.length ? (
+              <ListSection grid header={`The basket · ${basketPct === null ? "not measured yet" : `${sgn(basketPct)} against ${SCORE_BENCHMARK} ${spyPct === null ? "n/a" : sgn(spyPct)}`}`} footer={`In equal parts, each from its close on ${longDate(from.day)}${from.approx ? " (the thesis's first evidence or last change, written before the day was kept)" : ", the day the thesis was written"}. Only measured: it changes no rule and buys nothing.${basketCloses?.problems.length ? ` ${basketCloses.problems[0]}` : ""}`}>
+                {members.map((x) => (
+                  <ListRow key={x.s} label={<a href={companyHref(x.s)} className="data hover:underline">{x.s}</a>} value={x.r === null ? "n/a" : <span className={spyPct !== null && x.r >= spyPct ? "text-ok" : spyPct !== null ? "text-danger" : ""}>{sgn(x.r)}</span>} />
+                ))}
+              </ListSection>
+            ) : null}
+            {editable ? (
+              <details className="group mb-8" open={!m.text.trim()}>
+                <summary className="cursor-pointer px-4 py-2 text-subhead text-accent-text">Edit the thesis and its pillars</summary>
+                <div className="mt-2">
+                  <MarketThesisForm thesis={m} />
+                  <ActionForm action={removeMarketThesisAction} label="Remove the thesis" variant="ghost" size="sm" className="mt-2 px-4" doneHref="/theses">
+                    <input type="hidden" name="id" value={m.id} />
+                  </ActionForm>
+                </div>
+              </details>
+            ) : null}
             {m.text.trim() ? <HunterFinds hunt={huntFor(hunter.file, huntKey({ kind: "market", id: m.id }))} subject={{ kind: "market", id: m.id }} editable={editable} hasModel={ws.hasModelKey} /> : null}
           </div>
           <div className="flow-col">
@@ -164,19 +166,21 @@ export default async function MarketThesisPage({ params }: { params: Promise<{ i
               </ListSection>
             ) : null}
             {proposals.error ? <p className="mb-2 px-1 text-footnote text-danger">{proposals.error}</p> : null}
-            <AddToThesis ask={ask.ask ? <AskClaudeCard id="add" feature="add_to_thesis" subject={m.title} connected={ask.connected} demo={ws.mode === "demo"} className="card mb-3" /> : undefined} subject={{ kind: "market", id: m.id }} pending={proposalFor(proposals.file, { kind: "market", id: m.id })} editable={editable} hasModel={ws.hasModelKey} />
+            <AddToThesis ask={ask.ask ? <AskClaudeCard feature="add_to_thesis" subject={m.title} connected={ask.connected} demo={ws.mode === "demo"} className="card mb-3" /> : undefined} subject={{ kind: "market", id: m.id }} pending={proposalFor(proposals.file, { kind: "market", id: m.id })} editable={editable} hasModel={ws.hasModelKey} />
             {editable ? (
-              <details className="group mb-4">
+              <details className="group mb-8">
                 <summary className="cursor-pointer px-4 py-2 text-subhead text-accent-text">Add a note yourself</summary>
                 <div className="mt-2">
                   <NoteForm subject={{ kind: "market", id: m.id }} />
                 </div>
               </details>
             ) : null}
-            <EvidenceList evidence={m.evidence} />
           </div>
         </div>
+        {/* What was added runs under both columns, across the page (Hamza, 3 Dec 2026: no empty side). */}
+        <EvidenceList evidence={m.evidence} />
         <FigureGrid figures={m.figures} subject={{ kind: "market", id: m.id }} editable={editable} />
+        <ResearchDocs subject={{ kind: "market", id: m.id }} docs={researchOf(research.file, { kind: "market", id: m.id })} error={research.error} editable={editable} ask={ask.ask ? () => <AskClaudeCard feature="lay_out_research" subject={m.title} connected={ask.connected} demo={ws.mode === "demo"} className="card mb-3" /> : undefined} />
       </PageBody>
     </>
   );

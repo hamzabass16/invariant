@@ -231,17 +231,19 @@ function PointsWithPictures({ digest: d, recap = false }: { digest: Digest; reca
   return (
     <>
       {reading.points.length ? (
-        <ul className={cn("mt-3 text-subhead", placed && pictures.length ? "space-y-4" : "space-y-2")}>
+        // A point with its pictures is a cell of a grid, two to a row from 640px and three from 1024px; a point of words
+        // alone runs across the row, so no picture leaves the rest of its row empty (Hamza, 3 Dec 2026).
+        <ul className={cn("mt-3 text-subhead", placed && pictures.length ? "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" : "space-y-2")}>
           {reading.points.map((p, i) => {
             const own = placed ? (p.images ?? []).map((n) => pictures[n]).filter((im): im is NonNullable<typeof im> => !!im) : [];
             return (
-              <li key={i} className="flex gap-2">
+              <li key={i} className={cn("flex gap-2", placed && pictures.length && !own.length ? "col-span-full" : "", own.length > 1 ? "sm:col-span-2" : "")}>
                 <span className="mt-[0.55rem] size-1.5 shrink-0 rounded-full bg-accent" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span>
                     <b className="font-medium">{p.headline}.</b> {p.line} <Chips symbols={p.symbols} />
                   </span>
-                  {own.length ? <NewsletterImages images={own} sender={d.sender} columns={own.length > 1 ? 2 : 1} className={cn("mt-2", own.length === 1 ? "max-w-xl" : "")} /> : null}
+                  {own.length ? <NewsletterImages images={own} sender={d.sender} columns={own.length > 1 ? 2 : 1} className="mt-2" /> : null}
                 </span>
               </li>
             );

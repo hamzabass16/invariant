@@ -12,7 +12,7 @@
  * the person's money: a ticker or a thesis's title at most.
  */
 
-export const ASK_FEATURES = ["analyst", "add_to_thesis", "study", "perf_insights", "property_watch", "evaluation", "add_data"] as const;
+export const ASK_FEATURES = ["analyst", "add_to_thesis", "study", "perf_insights", "property_watch", "evaluation", "add_data", "lay_out_research"] as const;
 export type AskFeature = (typeof ASK_FEATURES)[number];
 
 /** The sentence an action answers with when it is asked of the app by someone whose AI runs on their own Claude. */
@@ -78,6 +78,13 @@ export function askCard(feature: AskFeature, subject?: string): AskCard {
         intro: "A figure with no public API is read by your Claude from the web; a figure with one is added here from that API.",
         prompt: `Search the web for ${who || "the figure I name"}: its latest value, its date and the page it came from, and the last few readings if the page shows them. Give every figure with its page.`,
         after: "Your Claude answers in its own chat; the app reads only public APIs by itself.",
+      };
+    case "lay_out_research":
+      return {
+        title: "Lay the research out with your own Claude",
+        intro: "The PDF, its charts and its text are kept here; your Claude lays it out in the app's own sections and the app checks every figure against the document.",
+        prompt: `Use the Invariant connector. Call get_research_to_lay_out${who ? ` for ${who}` : ""}, then lay each document out as its brief says, in its own words, tables and charts, and call write_research with the layout. Quote only figures the document prints. ${RULES}`,
+        after: "A block stating a figure the document does not print is left out and named; the research shows on this page in the app's own style once written.",
       };
   }
 }

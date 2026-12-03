@@ -162,12 +162,13 @@ export async function republishQuietly(vault: Vault, email: string, now: Date = 
 }
 
 /** The alerts the cards a person follows make today, read from the registry; null when it is not set up or cannot be read, so the alerts stay as the last check left them. */
-export async function followedNotices(following: readonly string[], today: string): Promise<Notice[] | null> {
+export async function followedNotices(following: readonly string[], today: string, email: string | null = null): Promise<Notice[] | null> {
   if (!following.length) return [];
   try {
-    const { registryAvailable, communityProfilesOf } = await import("@/lib/registry");
+    const { registryAvailable, communityProfilesOf, myProfile } = await import("@/lib/registry");
     if (!registryAvailable()) return null;
-    return communityNotices(await communityProfilesOf(following), following, today);
+    const own = email ? ((await myProfile(email))?.handle ?? null) : null;
+    return communityNotices(await communityProfilesOf(following), following, today, own);
   } catch (e) {
     console.error(`[community] followed cards not read: ${e instanceof SyncError ? (e.logDetail ?? "failed") : "unexpected error"}`);
     return null;
@@ -181,7 +182,7 @@ export async function followedNotices(following: readonly string[], today: strin
  */
 export async function catchUpCommunity(vault: Vault, following: readonly string[], now: Date = new Date()): Promise<number> {
   if (!following.length) return 0;
-  const notices = await followedNotices(following, localDay(now));
+  const notices = await followedNotices(following, localDay(now), vault.owner ?? null);
   if (notices === null) return 0;
   const prev = await vault.readJson("alerts", alertsFileSchema).catch(() => null);
   const { file, fired } = reconcilePrefix(prev, COMMUNITY_PREFIX, notices, now.toISOString());

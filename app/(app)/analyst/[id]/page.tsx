@@ -33,7 +33,7 @@ export default async function ThreadPage({ params }: { params: Promise<{ id: str
               <li key={i} className="mr-6 card px-4 py-3 sm:mr-16">
                 <p className="text-footnote text-text-tertiary">Analyst · {msg.at.slice(0, 16).replace("T", " ")}</p>
                 <div className="mt-1">
-                  <Markdown text={msg.text} />
+                  <Markdown text={msg.text} wide />
                 </div>
                 {ws.mode === "drive" ? <KeepFigures thread={thread.id} message={i} figures={msg.figures} kept={kept} /> : null}
                 <Trace steps={msg.trace} />

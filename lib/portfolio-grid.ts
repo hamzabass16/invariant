@@ -6,7 +6,8 @@
  * the positions (lib/positions.ts), the filings' fields and the person's own
  * valuations, so the page at the close and the browser at today's prices
  * build the same grid. A figure not read is null, never a zero; nothing is
- * forecast, and the gap to a fair value is the person's own arithmetic.
+ * forecast, and the gap to a fair value is the person's own arithmetic: the
+ * price against their base, negative while the price is under it.
  */
 import type { OwnValuation } from "@/lib/fair-value";
 import type { PositionRow, Positions } from "@/lib/positions";
@@ -45,10 +46,12 @@ export type GridRow = {
   totalPnl: number | null;
   /** The unrealized gain as points of net worth. */
   totalPts: number | null;
-  /** The move from the price to the person's base, in percent (+15 is 15% upside to it); null without both. */
-  toFairPct: number | null;
-  /** What the holding would be worth at that base, less what it is worth. */
-  toFairMoney: number | null;
+  /** The person's fair value per share: the base of their own valuation, in the price's currency; null without one. */
+  fair: number | null;
+  /** The price against that fair value, in percent: −20 is 20% under it, +5 is 5% over (Hamza, 1 Dec 2026); null without both. */
+  fairGapPct: number | null;
+  /** What the holding is worth less what it would be worth at the fair value: negative while the price is under it. */
+  fairGapMoney: number | null;
   /** Each of the filings' fields the tabs read, null where not read. */
   fields: Record<string, number | null>;
 };
@@ -70,7 +73,7 @@ export const GRID_COLUMNS: Record<Exclude<GridTab, "overview">, GridColumn[]> = 
     { id: "ps_ratio", label: "P/S", kind: "ratio" },
     { id: "pfcf_ratio", label: "P/FCF", kind: "ratio" },
     { id: "fcf_yield", label: "FCF yield", kind: "pct" },
-    { id: "toFairPct", label: "To your value", kind: "pct" },
+    { id: "fairGapPct", label: "Against fair value", kind: "pct" },
   ],
   fundamentals: [
     { id: "revenue_growth_pct", label: "Revenue growth", kind: "pct" },
@@ -97,7 +100,7 @@ export function cellOf(r: GridRow, id: string): number | null {
     case "totalPct":
     case "totalPnl":
     case "totalPts":
-    case "toFairPct":
+    case "fairGapPct":
       return r[id];
     // The analysts' forward P/E where read, else the filings' own (lib/forward.ts), as the value map reads it.
     case "fwd_pe":
@@ -126,7 +129,7 @@ export function gridRows(p: Pick<Positions, "rows" | "total">, extras: Record<st
     .map((r) => {
       const x = extras[r.symbol.toUpperCase()] ?? null;
       const base = x?.own?.base ?? null;
-      const toFair = base && base > 0 && r.last && r.last > 0 ? round((base / r.last - 1) * 100) : null;
+      const fair = base && base > 0 && r.last && r.last > 0 ? base : null;
       return {
         symbol: r.symbol,
         name: r.name,
@@ -144,8 +147,9 @@ export function gridRows(p: Pick<Positions, "rows" | "total">, extras: Record<st
         totalPct: r.sinceBoughtPct,
         totalPnl: r.unrealizedPnl,
         totalPts: pts(r.unrealizedPnl),
-        toFairPct: toFair,
-        toFairMoney: toFair === null ? null : round((r.value * toFair) / 100),
+        fair,
+        fairGapPct: fair === null || !r.last ? null : round((r.last / fair - 1) * 100),
+        fairGapMoney: fair === null || !r.last ? null : round(r.value - (r.value * fair) / r.last),
         fields: x?.fields ?? {},
       };
     })
@@ -161,14 +165,14 @@ export function dayMovers(rows: readonly GridRow[], n = MOVERS_SHOWN): { up: Gri
   };
 }
 
-/** The book against the person's bases, on the rows that carry one: worth, worth at the bases, the gap, and the share of the listed book covered. */
-export function gridFair(rows: readonly GridRow[]): { value: number; fair: number; toFairPct: number; coveredPct: number; count: number } | null {
-  const valued = rows.filter((r) => r.toFairMoney !== null);
+/** The book against the person's fair values, on the rows that carry one: worth, worth at the fair values, the gap (−20 is 20% under them), and the share of the listed book covered. */
+export function gridFair(rows: readonly GridRow[]): { value: number; fair: number; gapPct: number; coveredPct: number; count: number } | null {
+  const valued = rows.filter((r) => r.fairGapMoney !== null);
   const listed = rows.filter((r) => r.assetClass === "equity" || r.assetClass === "etf").reduce((s, r) => s + r.value, 0);
   if (!valued.length) return null;
   const value = valued.reduce((s, r) => s + r.value, 0);
-  const fair = value + valued.reduce((s, r) => s + r.toFairMoney!, 0);
-  return { value: round(value), fair: round(fair), toFairPct: value > 0 ? round((fair / value - 1) * 100) : 0, coveredPct: listed > 0 ? round((value / listed) * 100, 1) : 0, count: valued.length };
+  const fair = value - valued.reduce((s, r) => s + r.fairGapMoney!, 0);
+  return { value: round(value), fair: round(fair), gapPct: fair > 0 ? round((value / fair - 1) * 100) : 0, coveredPct: listed > 0 ? round((value / listed) * 100, 1) : 0, count: valued.length };
 }
 
 export type AllocationSlice = { key: string; label: string; value: number; color: string; href?: string };

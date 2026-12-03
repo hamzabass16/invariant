@@ -90,6 +90,36 @@ export function sectorOfSic(sic: number | null | undefined): Sector | null {
   return null;
 }
 
+/**
+ * The GICS sub-industry a company with no index listing is read as, from its
+ * SEC industry code, for the codes whose sub-industry is plain: banks,
+ * insurers, airlines and the freight carriers. Any other code gives none, so
+ * a rule on an industry never reads a guess.
+ */
+const SUB_INDUSTRY_BY_SIC: [number, number, string][] = [
+  [6021, 6022, "Diversified Banks"],
+  [6029, 6036, "Regional Banks"],
+  [6311, 6311, "Life & Health Insurance"],
+  [6321, 6324, "Life & Health Insurance"],
+  [6331, 6331, "Property & Casualty Insurance"],
+  [6351, 6361, "Property & Casualty Insurance"],
+  [6399, 6399, "Multi-line Insurance"],
+  [6411, 6411, "Insurance Brokers"],
+  [4512, 4512, "Passenger Airlines"],
+  [4513, 4513, "Air Freight & Logistics"],
+  [4522, 4522, "Passenger Airlines"],
+  [4731, 4731, "Air Freight & Logistics"],
+  [4011, 4013, "Rail Transportation"],
+  [4210, 4231, "Cargo Ground Transportation"],
+  [4400, 4499, "Marine Transportation"],
+];
+
+export function subIndustryOfSic(sic: number | null | undefined): string | null {
+  if (sic === null || sic === undefined || !Number.isInteger(sic)) return null;
+  for (const [lo, hi, name] of SUB_INDUSTRY_BY_SIC) if (sic >= lo && sic <= hi) return name;
+  return null;
+}
+
 /** The wording shown beside the sectors wherever they appear. */
 export const SECTOR_BASIS = "GICS from the S&P 500 and Nasdaq-100 lists where listed, else GICS-style from the SEC industry code; your own under Customise, Records";
 /** The basis written on a filings entry whose sector came from the SEC's code. */

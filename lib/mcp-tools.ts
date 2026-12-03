@@ -10,7 +10,8 @@
  * to the person's own vault and each shown to them (a newsletter proposal, a
  * thesis proposal they approve, a Decision Log entry, a rating, a study's
  * sections, a price check's verdicts; Hamza, 9 Nov 2026, the beta's
- * write-back): no tool places an order, sends anything or touches a broker,
+ * write-back; a methodology version as a draft they confirm, Hamza, 1 Dec
+ * 2026): no tool places an order, sends anything or touches a broker,
  * and every tool says what it does in its annotations.
  *
  * Pure: lib/mcp-run.ts hands it the data, scripts/check-mcp.ts runs every
@@ -29,7 +30,7 @@ import type { Study } from "@/lib/research";
 import type { BrokerCheck } from "@/lib/alerts";
 import type { FilingsFile } from "@/lib/filings";
 import type { Book } from "@/lib/holdings";
-import { testedAs, type Methodology } from "@/lib/methodology";
+import { methodologyChangeSchema, MethodologyChangeProblem, testedAs, withChange, type MethodologyChange, type Methodology } from "@/lib/methodology";
 import { describeOntology } from "@/lib/ontology";
 import { lensView, METHODOLOGY_MODE_LABEL, type Portfolio, type PortfoliosFile } from "@/lib/portfolios";
 import type { Preferences, Records } from "@/lib/preferences";
@@ -45,6 +46,7 @@ import { MAX_FILTER_SENDERS, proposedSenderSchema, type NewsletterSendersFile, t
 import type { EarningsEntry, EarningsFile } from "@/lib/earnings";
 import { marketReadings, marketThesisFor, pillarReadings, RESULTS_READ_DAYS, resultsToRead, routineSchedule, thesesSubjects, thesisFor, thesisWriteInputSchema, thesisWriteSchema, ThesisWriteProblem, type MarketThesis, type Thesis, type ThesesFile, type ThesisWrite } from "@/lib/theses";
 import { TODO_GROUP_LABEL, TODO_GROUPS } from "@/lib/todo";
+import { LAYOUT_RULES, layoutBrief, researchLayoutSchema, type ResearchDoc, type ResearchLayout } from "@/lib/thesis-research";
 
 /** Everything the tools read: one person's workspace, as kept (all portfolios), and today on their clock. */
 export type McpSource = {
@@ -87,6 +89,12 @@ export type McpSource = {
    * since 9 Nov 2026).
    */
   writeThesis: ((w: ThesisWrite) => Promise<ThesisWriteResult>) | null;
+  /**
+   * Keeps a new version of the methodology as the draft the person confirms
+   * on the Methodology screen, replacing any draft that waited; returns where
+   * the replaced one came from. Null in the demo.
+   */
+  proposeMethodology: ((draft: Methodology) => Promise<{ replaced: string | null }>) | null;
   /** Files an entry in the Decision Log, marked as written by Claude; null in the demo. */
   recordDecision: ((w: DecisionWrite) => Promise<Decision>) | null;
   /** The Research Agent's kept findings and the Thesis Hunter's finds, with the person's ratings; null when not read. */
@@ -99,6 +107,10 @@ export type McpSource = {
   studiesToWrite: ((id: string | null) => Promise<{ study: Study; brief: string }[]>) | null;
   /** Keeps the sections Claude wrote that pass the figures check; null in the demo or without a methodology. */
   writeStudy: ((id: string, sections: { id: string; markdown: string }[]) => Promise<{ study: Study; check: SectionCheck }>) | null;
+  /** The research documents kept on the theses still to lay out, or one named, each with its brief; null in the demo. */
+  researchToLayOut: ((only: { key: string; id: string } | null) => Promise<{ key: string; doc: ResearchDoc }[]>) | null;
+  /** Keeps a layout of one research document, checked against its text; null in the demo. */
+  writeResearch: ((key: string, id: string, layout: ResearchLayout) => Promise<{ doc: ResearchDoc; dropped: string[] }>) | null;
   /** Lays a price check's verdicts on the alerts, no price kept; returns what the records do not hold; null in the demo. */
   reportChecks: ((checks: BrokerCheck[]) => Promise<{ fired: number; open: number; unknown: string[] }>) | null;
   /** Sentences about files that could not be read or figures left out. */
@@ -235,11 +247,13 @@ export function methodologyText(m: Methodology, ccy: string, lessons: readonly L
 const methodology: McpTool = {
   name: "get_methodology",
   title: "Methodology",
-  description: "The person's own methodology, confirmed by them: every rule with its section and what it tests, every figure as a recipe, every class with its criteria, and the lessons they approved. Cite a rule by its section.",
-  input: z.object({ portfolio: portfolioArg }),
-  run: (src, a: { portfolio?: string }) => {
+  description: "The person's own methodology, confirmed by them: every rule with its section and what it tests, every figure as a recipe, every class with its criteria, and the lessons they approved. Cite a rule by its section. format json gives the methodology as the app keeps it (figures, classes and rules with their ids and recipes), to change with propose_methodology.",
+  input: z.object({ portfolio: portfolioArg, format: z.enum(["text", "json"]).optional().describe("text (the default) to read; json for the exact figures, classes and rules a propose_methodology change replaces by id.") }),
+  run: (src, a: { portfolio?: string; format?: "text" | "json" }) => {
     const v = viewOf(src, a.portfolio);
-    return `${header(src, v)}\n${methodologyText(needMethodology(src, v), v.ccy, src.lessons)}`;
+    const m = needMethodology(src, v);
+    if (a.format === "json") return `${header(src, v)}\n${JSON.stringify({ ...m, source: { title: m.source.title } }, null, 1)}`;
+    return `${header(src, v)}\n${methodologyText(m, v.ccy, src.lessons)}`;
   },
 };
 
@@ -251,7 +265,7 @@ const checks: McpTool = {
   run: (src, a: { portfolio?: string; rule_ids?: string[] }) => {
     const v = viewOf(src, a.portfolio);
     const m = needMethodology(src, v);
-    return `${header(src, v)}\n${checksText(m, needBook(v), src.today, v.inputs, a.rule_ids)}`;
+    return `${header(src, v)}\n${checksText(m, needBook(v), src.today, v.inputs, a.rule_ids, src.decisions)}`;
   },
 };
 
@@ -499,6 +513,52 @@ const writeThesisTool: McpTool = {
 
 // --- Write-back (Hamza, 9 Nov 2026: the beta's work on the person's own Claude comes back to the app) ---
 
+const proposeMethodologyTool: McpTool = {
+  name: "propose_methodology",
+  title: "Propose a methodology version",
+  description:
+    "Proposes a new version of the person's methodology, kept in their own vault as a draft they check and confirm on the Methodology screen; nothing takes effect until they do, and confirming seals the version and files it in the Decision Log. Use it when the person has changed their methodology (an amendment they voted, a new version of their document) and asks for the app to follow. Read the methodology first with get_methodology (format json gives every figure, class and rule with its id and recipe; describe_recipes gives the recipe language and the fields). Send only what changed: figures, classes and rules replace those with the same id or are added; remove takes ids off; gaps, the dashboard and the practices replace their lists when given. A rule the app cannot measure keeps test null and stays the person's to check; what the ontology cannot say yet goes in gaps, never into a made-up figure. title names the version as the person's document does. A newer proposal replaces a draft that waited.",
+  input: methodologyChangeSchema.extend({ portfolio: z.string().max(80).optional().describe("Under one methodology per portfolio: the portfolio's name or id whose methodology changes.") }),
+  writes: true,
+  run: async (src, a: MethodologyChange & { portfolio?: string }) => {
+    if (!src.proposeMethodology) throw new ToolProblem("The demo's methodology is fictional and read-only, so nothing can be proposed here. In the person's own Invariant the draft waits on the Methodology screen for them to confirm.");
+    if (!src.setup) throw new ToolProblem("Setup is not finished in Invariant yet. Finish Setup in the app first.");
+    const { portfolio, ...change } = a;
+    let base: Methodology | null = src.setup.methodology;
+    let where = "";
+    if (src.portfolios.mode === "each") {
+      const want = portfolio?.trim().toLowerCase();
+      const p = want ? src.portfolios.items.find((x) => x.id.toLowerCase() === want || x.name.toLowerCase() === want) : undefined;
+      if (!p) throw new ToolProblem(`Each portfolio keeps its own methodology, so name the one that changes: ${src.portfolios.items.map((x) => x.name).join(", ")}.`);
+      base = p.methodology;
+      where = ` Ask them to choose ${p.name} at the top of the screen before confirming, since the draft is confirmed for the portfolio chosen there.`;
+    }
+    if (!base) throw new ToolProblem("No methodology is confirmed yet, so there is nothing to change. The person chooses or uploads one on Setup in Invariant; once confirmed, its changes can be proposed here.");
+    let result: ReturnType<typeof withChange>;
+    try {
+      result = withChange(base, change);
+    } catch (e) {
+      if (e instanceof MethodologyChangeProblem) throw new ToolProblem(e.message);
+      throw e;
+    }
+    const { draft, outcome } = result;
+    const same = (k: "figures" | "classes" | "rules" | "gaps" | "dashboard" | "practices" | "name" | "summary") => JSON.stringify(draft[k] ?? null) === JSON.stringify(base![k] ?? null);
+    if ((["figures", "classes", "rules", "gaps", "dashboard", "practices", "name", "summary"] as const).every(same)) throw new ToolProblem("The change leaves the methodology exactly as it is in use, so nothing was proposed.");
+    const r = await src.proposeMethodology(draft);
+    const ids = (label: string, xs: string[]) => (xs.length ? [`${label}: ${xs.join(", ")}.`] : []);
+    return [
+      `Proposed "${draft.name}" as written in ${change.title}: ${draft.rules.length} rules, ${draft.classes.length} classes, ${draft.figures.length} figures.`,
+      ...ids("Added", outcome.added),
+      ...ids("Replaced", outcome.replaced),
+      ...ids("Removed", outcome.removed),
+      ...ids("Not in the methodology, so not removed", outcome.notFound),
+      ...ids("Replaced whole", outcome.replacedLists),
+      ...(r.replaced ? [`It replaces the draft that was waiting (${r.replaced}).`] : []),
+      `Nothing has changed yet. It waits on the Methodology screen in Invariant as a draft, where the person checks it, takes off any part with the ×, and confirms it.${where} Tell them what you proposed and where to confirm it.`,
+    ].join("\n");
+  },
+};
+
 const recordDecisionTool: McpTool = {
   name: "record_decision",
   title: "Record a decision",
@@ -591,6 +651,34 @@ const writeStudyTool: McpTool = {
   },
 };
 
+const researchToLayOutTool: McpTool = {
+  name: "get_research_to_lay_out",
+  title: "Research to lay out",
+  description: "The research PDFs the person added to their theses in Invariant that are not laid out yet (or one, by its key and id), each with its brief: the rules, its pictures by number and page, its own links and its text page by page. Lay each out with write_research, so it reads in the app as part of the thesis.",
+  input: z.object({ key: z.string().max(60).optional().describe("The thesis's key, such as stock:NVDA or market:<id>; with id, one document."), id: z.string().regex(/^[a-f0-9]{10}$/).optional() }),
+  run: async (src, a: { key?: string; id?: string }) => {
+    if (!src.researchToLayOut) throw new ToolProblem("The demo keeps no research.");
+    const only = a.key && a.id ? { key: a.key, id: a.id } : null;
+    const due = await src.researchToLayOut(only);
+    if (!due.length) return only ? `There is no research ${only.id} on ${only.key}.` : "No research is waiting to be laid out. The person adds a PDF under Research on a thesis in Invariant.";
+    return due.map(({ key, doc }) => [`# Research to lay out: key ${key}, id ${doc.id}`, "", LAYOUT_RULES, "", layoutBrief(doc)].join("\n")).join("\n\n---\n\n");
+  },
+};
+
+const writeResearchTool: McpTool = {
+  name: "write_research",
+  title: "Lay out research",
+  description: "Keeps the layout of one research document get_research_to_lay_out gave you: its title, sections (each with its blocks: text, tiles, table, points, picture by number, or a chart redrawn from printed values) and sources. A block stating a figure the document's text does not print is left out and named in the answer; the rest shows on the person's thesis in Invariant in the app's own style, the original PDF one press away. Writing it again replaces the layout.",
+  input: z.object({ key: z.string().max(60), id: z.string().regex(/^[a-f0-9]{10}$/), layout: researchLayoutSchema }),
+  writes: true,
+  run: async (src, a: { key: string; id: string; layout: ResearchLayout }) => {
+    if (!src.writeResearch) throw new ToolProblem("The demo keeps no research.");
+    const { doc, dropped } = await src.writeResearch(a.key, a.id, a.layout);
+    const blocks = doc.layout?.sections.reduce((n, s) => n + s.blocks.length, 0) ?? 0;
+    return [`Kept: "${doc.title}" laid out in ${doc.layout?.sections.length ?? 0} sections and ${blocks} blocks. It is on the thesis in Invariant.`, ...(dropped.length ? ["Left out by the check:", ...dropped.map((d) => `- ${d}`)] : [])].join("\n");
+  },
+};
+
 const priceChecksTool: McpTool = {
   name: "report_price_checks",
   title: "Report price checks",
@@ -613,7 +701,7 @@ const edgar: McpTool = {
   run: (src, a: { ticker: string }) => (src.edgar ? src.edgar(a.ticker.toUpperCase()) : "Filings are not read here (the demo reads none)."),
 };
 
-export const MCP_TOOLS: readonly McpTool[] = [overview, holdings, methodology, checks, compute, recipes, alerts, todo, decisions, review, search, theses, resultsTool, writeThesisTool, edgar, proposeNewsletters, recordDecisionTool, findingsTool, rateFindingTool, studiesToWriteTool, writeStudyTool, priceChecksTool];
+export const MCP_TOOLS: readonly McpTool[] = [overview, holdings, methodology, checks, compute, recipes, alerts, todo, decisions, review, search, theses, resultsTool, writeThesisTool, edgar, proposeNewsletters, proposeMethodologyTool, recordDecisionTool, findingsTool, rateFindingTool, studiesToWriteTool, writeStudyTool, researchToLayOutTool, writeResearchTool, priceChecksTool];
 
 /** What the server says about itself on initialize: how to use the tools, in the app's own rules. */
 export const MCP_INSTRUCTIONS = [
@@ -621,5 +709,5 @@ export const MCP_INSTRUCTIONS = [
   "Start with get_overview. Every number in an answer must come from a tool; never estimate, recall or do arithmetic the tools did not return (compute_figures computes any figure the ontology can express).",
   "Verdicts come from run_checks and cite the rule's section (3.1, D.1(c)) in the methodology's own words. A rule the app cannot measure is the person's to check, never passing. A figure that needs data says which input would supply it; never fill the gap.",
   "With several portfolios, name one with the portfolio argument to read it alone; under one methodology per portfolio, all together carry no verdict.",
-  "Nothing here places, changes or cancels an order, or touches a broker. A few tools write to the person's own vault, each shown to them: propose_newsletter_senders (proposals on the Newsletters card; the filter is made by them in Gmail), write_thesis (a proposal they approve on the Theses screen, after get_theses has read the thesis; an evidence entry alone is added at once), record_decision (an entry in their Decision Log, in their words, only for what they decided), rate_finding (their rating of an agent's finding, only as they gave it), write_study (a study's sections, every figure from its brief) and report_price_checks (which of their own levels and triggers are met, from their broker's prices, never the prices). Write plainly; no advice to buy or sell; the person decides.",
+  "Nothing here places, changes or cancels an order, or touches a broker. A few tools write to the person's own vault, each shown to them: propose_newsletter_senders (proposals on the Newsletters card; the filter is made by them in Gmail), write_thesis (a proposal they approve on the Theses screen, after get_theses has read the thesis; an evidence entry alone is added at once), propose_methodology (a new version of their methodology, after get_methodology, as a draft they confirm on the Methodology screen), record_decision (an entry in their Decision Log, in their words, only for what they decided), rate_finding (their rating of an agent's finding, only as they gave it), write_study (a study's sections, every figure from its brief), write_research (a research PDF on a thesis laid out in the app's own sections, every figure from the document) and report_price_checks (which of their own levels and triggers are met, from their broker's prices, never the prices). Write plainly; no advice to buy or sell; the person decides.",
 ].join("\n");

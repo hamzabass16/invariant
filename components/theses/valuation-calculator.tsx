@@ -65,7 +65,8 @@ export function ValuationCalculator({ symbol, kept, keptDcf, seed, dcfSeeds, rea
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+      {/* The five-year chart sits beside the calculator; with no history to draw, its sentence goes under it and the calculator takes the width (Hamza, 3 Dec 2026: no empty side). */}
+      <div className={cn("grid gap-4 lg:items-start", Object.values(histories?.byMetric ?? {}).some((x) => x?.now) && "lg:grid-cols-2")}>
         <div className="card px-4 py-4">
           <div className="space-y-3">
             <div className="rounded-[12px] bg-surface-2 px-3 py-3">

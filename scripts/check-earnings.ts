@@ -783,7 +783,7 @@ async function callChecks() {
     const words = deckWaitWords(["call", "brief"]);
     const readyDoc = { at: day(1), sig: "abcd1234", ready: true, drop: [], held: [] };
     check("the screen says what the report waits for in one sentence, and nothing once it reads whole", /^The earnings report is made once .+ and .+ are in, and emailed then; after 5 days/.test(words) && DECK_NEEDS.length === 5 && deckWaiting({ ...full, status: "complete", doc: null, call: null }, true, day(1)) !== null && deckWaiting({ ...ready, status: "complete", doc: readyDoc }, true, day(1)) === null && /read through before it is sent/.test(deckWaiting({ ...ready, status: "complete", doc: { ...readyDoc, ready: false, held: ["x"] } }, true, day(1)) ?? ""), words);
-    const kept = { ...ready, status: "complete" as const, date: "2026-11-05", updatedAt: "2026-11-05T22:00:00.000Z", doc: { ...readyDoc, at: "2026-11-07T08:00:00.000Z" } };
+    const kept = { ...ready, status: "complete" as const, date: "2026-11-05", builtAt: "2026-11-05T22:00:00.000Z", updatedAt: "2026-11-05T22:00:00.000Z", doc: { ...readyDoc, at: "2026-11-07T08:00:00.000Z" } };
     const notes = reportNotices({ ...EMPTY_EARNINGS, reports: [kept] }, "2026-11-07");
     const docNote = notes.find((n) => n.key.endsWith(":deck"));
     const before = reportNotices({ ...EMPTY_EARNINGS, reports: [{ ...kept, date: "2026-10-28" }] }, "2026-10-30");
@@ -793,6 +793,12 @@ async function callChecks() {
     // Hamza, 6 Nov 2026: "why is there two notifications of the same event": the whole report takes the stage's place.
     check("once the report reads whole it is the results' one alert, carrying the revenue and the reading; until then the stage stands", notes.length === 1 && !!docNote && /^The earnings report is ready\. Revenue/.test(docNote.detail ?? "") && stages.length === 1, notes.map((n) => n.key).join(","));
     check("from 4 Nov 2026 the release and figures stages stay on Notifications but are never emailed; only the whole report is", stages.length > 0 && stages.every((n) => !emailWorthy(n)) && !!docNote && emailWorthy(docNote) && reportNotices({ ...EMPTY_EARNINGS, reports: [{ ...kept, date: "2026-10-28" }] }, "2026-10-29").filter((n) => /:(release|figures)$/.test(n.key)).every((n) => emailWorthy(n)), stages.map((n) => n.key).join(","));
+    // Hamza, 1 Dec 2026: the same September-quarter reports were emailed two and three times, each time the report was read through again.
+    const reread = { ...kept, updatedAt: "2026-11-20T03:00:00.000Z", doc: { ...kept.doc, at: "2026-11-20T03:00:00.000Z", readyAt: "2026-11-07T08:00:00.000Z" } };
+    const keptBefore = { ...kept, date: "2026-10-28", builtAt: "2026-10-29T22:00:00.000Z", updatedAt: "2026-11-20T03:00:00.000Z" };
+    check("a report read through again, or rewritten for a study laid on it later, is not announced again: the alert keeps the day it was first ready, or the day its stage was reached", !reportNotices({ ...EMPTY_EARNINGS, reports: [reread] }, "2026-11-20").length && reportNotices({ ...EMPTY_EARNINGS, reports: [reread] }, "2026-11-08").some((n) => n.key.endsWith(":deck") && n.date === "2026-11-07") && !reportNotices({ ...EMPTY_EARNINGS, reports: [keptBefore] }, "2026-11-20").length && reportNotices({ ...EMPTY_EARNINGS, reports: [keptBefore] }, "2026-10-30").length === 1);
+    const alertsRun = read("lib/alerts-run.ts");
+    check("a report on a company not held is kept on Earnings and Notifications and marked sent without an email (Hamza, 1 Dec 2026: \"Email held holdings only\")", /!heldKeys\.has\(symbolKey\(r\.symbol\)\)/.test(alertsRun) && /markEmailed\(file, candidates\.filter\(quiet\)/.test(alertsRun) && /const send = candidates\.filter\(\(i\) => !quiet\(i\)\)/.test(alertsRun));
     const pdfName = `${earningsDocName(kept)}.pdf`;
     const since = { pct: 4.2, basis: "release" as const, session: "post" as const, at: "5 Nov, 17:40", benchmarkPct: 0.6 };
     const docMail = earningsReportEmail(kept, "https://example.app", [pdfName], { deck: true, since });

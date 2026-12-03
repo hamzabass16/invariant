@@ -191,7 +191,8 @@ export default async function TradeSymbolPage({ params, searchParams }: { params
           )}
         </div>
 
-        <div className="flow-cols">
+        {/* Both lists run across the page, three to a row, so the long one never leaves a column empty beside it (Hamza, 3 Dec 2026). */}
+        <div>
           <ListSection grid header={`Fills · ${fills.length}`} footer={hasLog ? "Each sale shows whether a Decision Log entry names the holding within a week either side." : undefined} className="mb-8">
             {fills
               .slice()

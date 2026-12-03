@@ -4,7 +4,7 @@ import { cache } from "react";
 import type { z } from "zod";
 
 import { SyncError } from "@/lib/sync-error";
-import { VAULT_KEYS, type VaultKey } from "@/lib/vault-keys";
+import { RESEARCH_FILE_NAME, VAULT_KEYS, type VaultKey } from "@/lib/vault-keys";
 
 /**
  * The person's own "Portfolio OS" folder in their Google Drive: the only place
@@ -297,6 +297,46 @@ export async function savePdf(token: string, key: ReportKey, name: string, pdf: 
   }
   const url = out.webViewLink && /^https:\/\/drive\.google\.com\//.test(out.webViewLink) ? out.webViewLink : `https://drive.google.com/file/d/${out.id}/view`;
   return { id: out.id, url };
+}
+
+/** The tag every research file carries; the listing never names it, so a thesis's documents stay out of the files read by key. */
+const RESEARCH_TAG = "research_file";
+
+/**
+ * Keeps a research file (a thesis's PDF or one of its charts) in the person's
+ * folder as it is, under its research name (lib/vault-keys.ts); returns
+ * Drive's id for it.
+ */
+export async function saveResearchFile(token: string, name: string, mime: string, bytes: Uint8Array): Promise<string> {
+  if (!RESEARCH_FILE_NAME.test(name)) throw new SyncError("That file cannot be kept in your Drive.", "research name malformed");
+  const folder = await ensureFolder(token);
+  const { body, type } = multipart({ name, parents: [folder], mimeType: mime, appProperties: { [TAG]: RESEARCH_TAG } }, mime, bytes);
+  const res = await call(token, `${UPLOAD}?uploadType=multipart&fields=id`, { method: "POST", headers: { "content-type": type }, body: body as BodyInit }, 60_000);
+  const out = (await res.json()) as { id?: string };
+  if (!out.id) throw new SyncError("Could not keep the research in your Drive.", "research create had no id");
+  return out.id;
+}
+
+/** A research file read back; refuses any file the app did not keep as one. */
+export async function readResearchFile(token: string, id: string): Promise<{ mime: string; bytes: Uint8Array }> {
+  if (!DRIVE_ID.test(id)) throw new SyncError("That research file is not in your Drive.", "research id malformed");
+  const meta = (await (await call(token, `${API}/${id}?fields=name,mimeType,trashed,appProperties`)).json()) as { name?: string; mimeType?: string; trashed?: boolean; appProperties?: Record<string, string> };
+  if (meta.appProperties?.[TAG] !== RESEARCH_TAG || !RESEARCH_FILE_NAME.test(meta.name ?? "") || meta.trashed) throw new SyncError("That file is not research Invariant keeps in your Drive.", "not a research file");
+  const res = await call(token, `${API}/${id}?alt=media`, {}, 60_000);
+  return { mime: meta.mimeType ?? "", bytes: new Uint8Array(await res.arrayBuffer()) };
+}
+
+/** A research file to the person's Drive bin, where they can restore it; one already gone is left as it is. */
+export async function removeResearchFile(token: string, id: string): Promise<void> {
+  if (!DRIVE_ID.test(id)) return;
+  try {
+    const meta = (await (await call(token, `${API}/${id}?fields=appProperties`)).json()) as { appProperties?: Record<string, string> };
+    if (meta.appProperties?.[TAG] !== RESEARCH_TAG) return;
+    await call(token, `${API}/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ trashed: true }) });
+  } catch (e) {
+    if (e instanceof SyncError && e.logDetail === "drive 404") return;
+    throw e;
+  }
 }
 
 export async function removeFile(token: string, key: DriveKey): Promise<void> {

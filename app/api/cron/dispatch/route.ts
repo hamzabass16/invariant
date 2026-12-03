@@ -2,6 +2,7 @@ import { refuseUnlessCron } from "@/lib/cron-auth";
 import { dispatch, jobsAvailable } from "@/lib/jobs-run";
 import { logEvent } from "@/lib/log";
 import { SyncError } from "@/lib/sync-error";
+import { queueDue } from "@/lib/wake-run";
 
 export const dynamic = "force-dynamic";
 // Waits for the workers it starts, each its own function of 800 seconds on Vercel Pro.
@@ -22,6 +23,8 @@ export async function GET(request: Request) {
   const refused = refuseUnlessCron(request);
   if (refused) return refused;
   if (!jobsAvailable()) return Response.json({ status: "not-configured" }, { status: 503 });
+  // When the queue next holds a due job is kept in the data cache, so an hour with none leaves the database asleep (Hamza, 2 Dec 2026).
+  if (!(await queueDue(new Date()))) return Response.json({ status: "ok", skipped: "No job due." });
   try {
     const out = await dispatch(request);
     return Response.json({ status: out.failed ? "partial" : "ok", ...out });

@@ -285,7 +285,11 @@ price or payment code is added), and the public face is the demo.
   (`.term-grid`, `.term-cell`, `.term-label` in globals.css) of the value
   on its year's range, the allocation ring, every holding in a table with
   a sticky company column and `GRID_ROWS_SHOWN` before Show all, the day's
-  contributors and detractors and the book against the person's bases; net
+  contributors and detractors and the book against the person's bases (Hamza,
+  1 Dec 2026: Your fair value, the base per share, and Price against it,
+  `fair`, `fairGapPct` and `fairGapMoney` on the row, the price over the base,
+  negative while under it, with `GapTrack`'s line from the price to the
+  fair value, blue under and red over; `gridFair`'s `gapPct` the same); net
   worth and the day tile are then not drawn again under it. One with a figure over the market
   indicators is Markets' own (`marketSections`; the screen is named Macro, Hamza,
   19 Oct 2026, the first section's name under its title), so the Dashboard leaves it out while Markets is on (Hamza,
@@ -306,8 +310,11 @@ price or payment code is added), and the public face is the demo.
   Hamza, 4 Nov 2026): each listed holding's price against the base of its
   record's `ownValuation`, the bear and bull beside it, and the valued book
   by value, its fair value each holding's worth times base over price,
-  below, at (`AT_VALUE_PCT`) or above, the company page's `YourValueSection`
-  the same for one company; then the portfolio's P/E (`portfolio_pe`; `portfolioPe` in
+  under, at (`AT_VALUE_PCT`) or over, each gap the price over the fair value,
+  negative while under it, in percent and money (`gapPct`, `gapMoney`; Hamza,
+  1 Dec 2026, "change it to match" the grid, drawn with the grid's
+  `GapTrack` and `gapTone` from `components/ui/gap-track.tsx`), the company
+  page's `YourValueSection` the same for one company; then the portfolio's P/E (`portfolio_pe`; `portfolioPe` in
   the pure `lib/portfolio-pe.ts`: the harmonic mean of the listed
   holdings' `pe_ratio` by value, and the year's range from each holding's
   closes against its trailing EPS as known then, the filings' `epsTtm`
@@ -457,7 +464,23 @@ price or payment code is added), and the public face is the demo.
   figure it tests), the Resonance line (the rules not kept) and Holdings'
   class groups (the caps their weights are read against); below 1024px the
   margin is not drawn and the card's own inline section stays
-  (`cite-inline`). The search palette (`Palette` and `SearchButton` in
+  (`cite-inline`). Every check broken or near says how far it is from
+  its limit (`gap` on the finding and on each offender, `gapWords`) and
+  how it clears (`clears`, `clearsWords`; none for a watch), on
+  Methodology's checks, in `run_checks` and in each breach's notice; one on
+  one number over the holdings names the holdings it is made of (`parts`,
+  `partsOf` in `lib/methodology.ts`: the same recipe by symbol over the
+  whole, largest first), each linked to its record, and one counting
+  holdings by class says for each with no class why none places it
+  (`whyNoClass` in `lib/class-register.ts`: a line per class, the nearest
+  by gates then count, what it fell short on). Every rule yours to check
+  says what its words name today, what the app would need to measure it
+  (the methodology's own gaps for its section) and when it was last marked
+  checked, with Mark checked (`manualContext` in `lib/todo.ts`, the
+  Decision Log entry on `manual:<rule>`). Hamza, 1 Dec 2026: "it should
+  show me more context to truly understand it and to actively resolve
+  it", "make this a general rule as well for all checks", "and also for
+  the Yours to check". The search palette (`Palette` and `SearchButton` in
   `components/app/palette.tsx`, client; `paletteResults` in the pure
   `lib/palette.ts`) opens on ⌘K or Ctrl+K, the top bar's Search and the
   phone title bar's magnifier: the tickers held, watched and traded
@@ -930,6 +953,14 @@ price or payment code is added), and the public face is the demo.
   starts half a column in; a card that spans the row keeps it. A grid's
   only card fills the row, and two cards on a three-column row share it
   (Hamza, 19 Oct 2026).
+  No screen leaves a side empty beside its content from 1024px (Hamza,
+  3 Dec 2026: "there should never be black space like this ... one text
+  is on one side and it's black on the other side"): a section that runs
+  long goes under both columns, across the page, rather than in one of
+  them; a long report reads in two columns (`.report-cols`); small groups
+  sit side by side. `emptySides` in `scripts/fill-audit.ts` cuts the main
+  column into twelve and fails the smoke run on five or more empty
+  columns at a side for 320px or more; `SMOKE_WIDE=1` adds 1920px.
 - **Portfolios are filters on one book.** The vault's `portfolios` file
   (`lib/portfolios.ts`, pure) groups the book's accounts into named
   portfolios, each account in exactly one, and says whether one methodology
@@ -1334,6 +1365,44 @@ price or payment code is added), and the public face is the demo.
   for the quarter before, `balance`, `prices.yearEnds`), and every trigger
   carries its `reading`. The demo's theses (`data/samples/theses.json`,
   fictional) are read-only.
+- **Research on a thesis is kept whole and laid out in the app's own style**
+  (Hamza, 2 Dec 2026: "embed it within the app, so it looks like it's part
+  of the app rather than an attachment"; "in general for any research").
+  Slot `thesis_research` on a stock and a market thesis
+  (`components/theses/research-docs.tsx`; `lib/thesis-research.ts` pure,
+  `lib/thesis-research-run.ts` server-only; the vault's `thesis_research`
+  file by `researchKey`, at most `MAX_RESEARCH` a thesis, the oldest binned).
+  A PDF up to `MAX_RESEARCH_BYTES` (`addToThesisAction`, below) is kept as it is
+  with its charts as PNGs (`extractImages` from unpdf, `isFigurePicture`
+  leaving out icons and soft glows, `pngOf`) through the vault's research
+  files (`saveResearchFile`, `readResearchFile`, `removeResearchFile` on
+  all three adapters, named by `RESEARCH_FILE_NAME` in `lib/vault-keys.ts`
+  alone, Drive's tagged `research_file` and kept out of the listing), and
+  its text page by page (`pagedText`) and links; `/api/theses/research`
+  serves the original or a picture by number, only a file the document
+  keeps. The layout (`researchLayoutSchema`: sections of text, tiles,
+  table, points, a picture by number, a chart from printed values) is
+  written by the person's own Claude through `get_research_to_lay_out` and
+  `write_research` (the Ask your Claude card `lay_out_research`), or on the
+  app's key for the operator and the allowlist (`layOutResearchAction`,
+  reader step `research_layout`), and `checkLayout` keeps only what holds:
+  a block stating a figure the text does not print is left out and named,
+  a chart only from printed values (`replaces` its picture), a picture once
+  by a number the document has, a source's address only when the document
+  links it. The demo keeps none. `npm run check:theses`.
+- **Add to the thesis is one upload, and everything added is research**
+  (Hamza, 3 Dec 2026: "Anything I add to the thesis ... is a research
+  document"). `addToThesisAction` takes a PDF, text, Markdown, CSV or JSON
+  file from the one `FileAction` on `AddToThesis` (`drop`: it can be dragged
+  onto the box too); a PDF is kept under Research (`keepResearchInto`), then
+  laid out (`layOutResearchInto`) and read against the thesis
+  (`proposeFromDocument`) side by side, each half's failure a sentence after
+  what landed; another file is read and not kept. On `askClaude` the PDF is
+  kept and the cards ask the person's Claude. The Research section has no
+  upload of its own. Every `FileAction` is its file input's own label, so the
+  browser opens the picker from the press with no script, and a picker shut
+  within `PICKER_CLOSED_MS` (a tab an automation drives) is said in words.
+  `npm run check:theses`.
 - **Add to thesis runs in the app, on the person's own key, and nothing moves
   until they approve** (Hamza, 19 Oct 2026). On a stock or market thesis's
   page, one button (`AddToThesis`, `components/theses/add-to-thesis.tsx`, on
@@ -2030,7 +2099,12 @@ price or payment code is added), and the public face is the demo.
   shown on the Methodology screen with a Copy button. They are read by a
   person and land as ontology changes in this repository for everyone;
   nothing adapts itself in production, and a gap never carries a figure of
-  anyone's portfolio.
+  anyone's portfolio. The holding field `industry` (Hamza, 1 Dec 2026: a class gate
+  should follow the document's "banks and insurance", not all of GICS
+  Financials, which holds the card networks since 2023) is the GICS
+  sub-industry from the index lists, else `subIndustryOfSic` in
+  `lib/sectors.ts` for banks, insurers, airlines and freight carriers
+  alone, laid on by `applyFilings` and the screener's `asHolding`.
 - **The software fixes itself; the operator merges** (Hamza, 4 Nov 2026).
   What the app learns from everyone is counted in the registry
   (`lib/improvements.ts` pure, `lib/improvements-run.ts` server-only):
@@ -2079,14 +2153,14 @@ price or payment code is added), and the public face is the demo.
   `lib/preferences.ts`, `lib/report.ts`, `lib/review.ts`, `lib/class-register.ts`, `lib/ontology-graph.ts`, `lib/parity.ts`, `lib/synthetic.ts`,
   `lib/draft-prompt.ts`, `lib/research.ts`, `lib/edgar-facts.ts`,
   `lib/research-prompt.ts`, `lib/analyst.ts`, `lib/model-provider.ts`, `lib/connections.ts`,
-  `lib/statements.ts`, `lib/inbox.ts`, `lib/correlation.ts`, `lib/market-day.ts`, `lib/treemap.ts`, `lib/macro-sources.ts`, `lib/economies.ts`, `lib/donut-layout.ts`, `lib/compose-book.ts`, `lib/nport.ts`, `lib/look-through.ts`, `lib/alerts.ts`, `lib/review-pdf.ts`, `lib/review-html.ts`, `lib/newsletters.ts`, `lib/market-recap.ts`, `lib/custom-data.ts`, `lib/earnings.ts`, `lib/earnings-call.ts`, `lib/deck-brief.ts`, `lib/earnings-deck.ts`, `lib/portfolios.ts`, `lib/brokers.ts`, `lib/live.ts`, `lib/return-chart.ts`, `lib/freshness.ts`, `lib/mcp.ts`, `lib/mcp-tools.ts`, `lib/mcp-auth.ts`, `lib/greeting.ts`, `lib/dcf.ts`, `lib/theses.ts`, `lib/community.ts`, `lib/thesis-review.ts`, `lib/figure-range.ts`, `lib/company-news.ts`, `lib/portfolio-pe.ts`, `lib/holding-made.ts`, `lib/dividends.ts`, `lib/valuation-history.ts`, `lib/company.ts`, `lib/stealth.ts`, `lib/podcasts.ts`, `lib/thesis-hunter.ts`, `lib/thesis-pdf.ts`, `lib/push.ts`, `lib/reach.ts`, `lib/investigate.ts`, `lib/reaction-history.ts`, `lib/bull-bear.ts`, `lib/thesis-scorecard.ts`, `lib/watchers.ts`, `lib/screen-words.ts`, `lib/mcp-research.ts`, `lib/screener-table.ts`, `lib/forward.ts`, `lib/peers.ts`, `lib/watch-reference.ts`, `lib/earnings-email.ts`, `lib/agents.ts`, `lib/research-agent.ts`, `lib/methodology-evaluation.ts`, `lib/value-map.ts`, `lib/perf-insights.ts`, `lib/econ-exposure.ts`, `lib/event-history.ts`, `lib/event-sensitivity.ts`, `lib/calendar-agent.ts`, `lib/macro-report.ts`, `lib/macro-deck.ts`, `lib/metric-info.ts`, `lib/models.ts`, `lib/deployment.ts`, `lib/time.ts`, `lib/jobs.ts`, `lib/log.ts`, `lib/planner.ts`, `lib/lens-agents.ts`, `lib/custom-agents.ts`, `lib/printed-figures.ts`, `lib/extended-hours.ts`, `lib/resonance.ts`, `lib/palette.ts`, `lib/cite.ts`, `lib/licences.ts`, `lib/improvements.ts`, `lib/credit-stress.ts`, `lib/flow-notes.ts`, `lib/calendar-links.ts`, `lib/plans.ts`, `lib/clubs.ts`, `lib/open-rules.ts`, `lib/invariant-skill.ts`, `lib/zip-store.ts`, `lib/receipts.ts`, `lib/fund-creeds.ts`, `lib/methodology-versions.ts`, `lib/shadow.ts`, `lib/public-calls.ts`, `lib/badge.ts`, `lib/mentors.ts`, `lib/ask-claude.ts`, `lib/etf-flows.ts`, `lib/flows.ts`, `lib/portfolio-grid.ts`, `lib/ecosystem.ts`, `lib/db-usage.ts` import nothing server-only. `lib/analyst-graph.ts`, `lib/judgement.ts`, `lib/rule-packs.ts`, `lib/marketplace.ts`, `lib/open-data.ts`, `lib/households.ts` is the LangChain agent loop over a model
+  `lib/statements.ts`, `lib/inbox.ts`, `lib/correlation.ts`, `lib/market-day.ts`, `lib/treemap.ts`, `lib/macro-sources.ts`, `lib/economies.ts`, `lib/donut-layout.ts`, `lib/compose-book.ts`, `lib/nport.ts`, `lib/look-through.ts`, `lib/alerts.ts`, `lib/review-pdf.ts`, `lib/review-html.ts`, `lib/newsletters.ts`, `lib/market-recap.ts`, `lib/custom-data.ts`, `lib/earnings.ts`, `lib/earnings-call.ts`, `lib/deck-brief.ts`, `lib/earnings-deck.ts`, `lib/portfolios.ts`, `lib/brokers.ts`, `lib/live.ts`, `lib/return-chart.ts`, `lib/freshness.ts`, `lib/mcp.ts`, `lib/mcp-tools.ts`, `lib/mcp-auth.ts`, `lib/greeting.ts`, `lib/dcf.ts`, `lib/theses.ts`, `lib/community.ts`, `lib/thesis-review.ts`, `lib/figure-range.ts`, `lib/company-news.ts`, `lib/portfolio-pe.ts`, `lib/holding-made.ts`, `lib/dividends.ts`, `lib/valuation-history.ts`, `lib/company.ts`, `lib/stealth.ts`, `lib/podcasts.ts`, `lib/thesis-hunter.ts`, `lib/thesis-pdf.ts`, `lib/push.ts`, `lib/reach.ts`, `lib/investigate.ts`, `lib/reaction-history.ts`, `lib/bull-bear.ts`, `lib/thesis-scorecard.ts`, `lib/watchers.ts`, `lib/screen-words.ts`, `lib/mcp-research.ts`, `lib/screener-table.ts`, `lib/forward.ts`, `lib/peers.ts`, `lib/watch-reference.ts`, `lib/earnings-email.ts`, `lib/agents.ts`, `lib/research-agent.ts`, `lib/methodology-evaluation.ts`, `lib/value-map.ts`, `lib/perf-insights.ts`, `lib/econ-exposure.ts`, `lib/event-history.ts`, `lib/event-sensitivity.ts`, `lib/calendar-agent.ts`, `lib/macro-report.ts`, `lib/macro-deck.ts`, `lib/metric-info.ts`, `lib/models.ts`, `lib/deployment.ts`, `lib/time.ts`, `lib/jobs.ts`, `lib/log.ts`, `lib/planner.ts`, `lib/lens-agents.ts`, `lib/custom-agents.ts`, `lib/printed-figures.ts`, `lib/extended-hours.ts`, `lib/resonance.ts`, `lib/palette.ts`, `lib/cite.ts`, `lib/licences.ts`, `lib/improvements.ts`, `lib/credit-stress.ts`, `lib/flow-notes.ts`, `lib/calendar-links.ts`, `lib/plans.ts`, `lib/clubs.ts`, `lib/open-rules.ts`, `lib/invariant-skill.ts`, `lib/zip-store.ts`, `lib/receipts.ts`, `lib/fund-creeds.ts`, `lib/methodology-versions.ts`, `lib/shadow.ts`, `lib/public-calls.ts`, `lib/badge.ts`, `lib/mentors.ts`, `lib/ask-claude.ts`, `lib/etf-flows.ts`, `lib/flows.ts`, `lib/portfolio-grid.ts`, `lib/ecosystem.ts`, `lib/db-usage.ts`, `lib/wake.ts` import nothing server-only. `lib/analyst-graph.ts`, `lib/judgement.ts`, `lib/rule-packs.ts`, `lib/marketplace.ts`, `lib/open-data.ts`, `lib/households.ts` is the LangChain agent loop over a model
   the caller injects: no key, no network of its own, not for client components.
   `lib/workspace.ts`, `lib/vault.ts`, `lib/review-page-run.ts`, `lib/review-pdf-run.ts`, `lib/agent-ledger.ts`, `lib/agents-run.ts`, `lib/model-catalog.ts`, `lib/user-drive.ts`,
   `lib/google-user.ts`, `lib/methodology-draft.ts`, `lib/analyst-agent.ts`,
   `lib/edgar.ts`, `lib/markets-feed.ts`, `lib/property-watch-run.ts`,
   `lib/ibkr-flex.ts`, `lib/snaptrade-api.ts`, `lib/etoro-api.ts`, `lib/filings-run.ts`, `lib/daily-sync.ts`, `lib/report-run.ts`, `lib/report-mail.ts`, `lib/registry.ts`,
   `lib/pdf-text.ts`, `lib/statements-run.ts`, `lib/inbox-mail.ts`, `lib/inbox-run.ts`, `lib/benchmarks-run.ts`, `lib/alerts-run.ts`, `lib/market-recap-run.ts`, `lib/custom-data-run.ts`, `lib/podcast-feed.ts`, `lib/podcasts-run.ts`, `lib/thesis-hunter-run.ts`, `lib/thesis-pdf-run.ts`, `lib/push-send.ts`, `lib/notifications-run.ts`,
-  `lib/inbox-tag.ts`, `lib/mcp-run.ts`, `lib/earnings-run.ts`, `lib/earnings-call-run.ts`, `lib/theses-run.ts`, `lib/thesis-review-run.ts`, `lib/company-news-run.ts`, `lib/company-run.ts`, `lib/words-run.ts`, `lib/mcp-research-run.ts`, `lib/research-agent-run.ts`, `lib/methodology-evaluation-run.ts`, `lib/perf-insights-run.ts`, `lib/study-run.ts`, `lib/calendar-run.ts`, `lib/calendar-agent-run.ts`, `lib/macro-report-run.ts`, `lib/catch-up.ts`, `lib/jobs-run.ts`, `lib/rate-limit.ts`, `lib/hosted-model.ts`, `lib/model-meter.ts`, `lib/improvements-run.ts`, `lib/github-ops.ts`, `lib/clubs-run.ts`, `lib/beta-run.ts`, `lib/fund-creeds-run.ts`, `lib/open-data-run.ts`, `lib/public-calls-run.ts`, `lib/judgement-run.ts`, `lib/ask-claude-run.ts`, `lib/etf-flows-run.ts`, `lib/flows-run.ts`, `lib/zip-read.ts`, `lib/ecosystem-run.ts`, `lib/neon-usage.ts` and `lib/auth.ts` are server-only.
+  `lib/inbox-tag.ts`, `lib/mcp-run.ts`, `lib/earnings-run.ts`, `lib/earnings-call-run.ts`, `lib/theses-run.ts`, `lib/thesis-review-run.ts`, `lib/company-news-run.ts`, `lib/company-run.ts`, `lib/words-run.ts`, `lib/mcp-research-run.ts`, `lib/research-agent-run.ts`, `lib/methodology-evaluation-run.ts`, `lib/perf-insights-run.ts`, `lib/study-run.ts`, `lib/calendar-run.ts`, `lib/calendar-agent-run.ts`, `lib/macro-report-run.ts`, `lib/catch-up.ts`, `lib/jobs-run.ts`, `lib/rate-limit.ts`, `lib/hosted-model.ts`, `lib/model-meter.ts`, `lib/improvements-run.ts`, `lib/github-ops.ts`, `lib/clubs-run.ts`, `lib/beta-run.ts`, `lib/fund-creeds-run.ts`, `lib/open-data-run.ts`, `lib/public-calls-run.ts`, `lib/judgement-run.ts`, `lib/ask-claude-run.ts`, `lib/etf-flows-run.ts`, `lib/flows-run.ts`, `lib/zip-read.ts`, `lib/ecosystem-run.ts`, `lib/neon-usage.ts`, `lib/wake-run.ts` and `lib/auth.ts` are server-only.
 - **Reviews are the methodology's slots, in HCMP's order.** The weekly and
   monthly review (`lib/review.ts`, pure; composed in `lib/report.ts`) follow
   the Reviews screen's slots in `lib/ontology.ts`: verdict (the worse of two
@@ -2204,7 +2278,7 @@ price or payment code is added), and the public face is the demo.
   the analyst, `lib/analyst-agent.ts` alone; the guard holds that. What
   only Claude can do here (read a PDF, search the web) is refused on another
   provider with a sentence saying what to do instead, never attempted.
-  `npm run check:model` holds the translation. A turn Claude pauses mid-search (`pause_turn`) is sent back as its own turn and the parts read as one answer (`continuedRequest`, `joinedResponses`, `PAUSE_TURNS`, in `callModel`; Hamza, 29 Oct 2026). On a Claude key every call is
+  `npm run check:model` holds the translation. A turn Claude pauses mid-search (`pause_turn`) is sent back as its own turn and the parts read as one answer (`continuedRequest`, `joinedResponses`, `PAUSE_TURNS`, in `callModel`; Hamza, 29 Oct 2026). A web search's citation markup written into an answer (`<cite index="...">`) is dropped with its words kept, from every answer `callModel` returns, every vault read and every shared figure read (`withoutCiteTags` and `withoutCiteTagsDeep` in the pure `lib/cite.ts`; Hamza, 3 Dec 2026: a notification showed it). On a Claude key every call is
   sent with its prompt cached (`withPromptCache`, applied in `callModel`: a
   breakpoint on the system prompt, the automatic one on a conversation; the
   analyst's loop through `anthropicPromptCachingMiddleware`; Hamza, 24 Oct
@@ -2562,7 +2636,19 @@ price or payment code is added), and the public face is the demo.
   levels and price triggers are met as their Claude read their broker's
   prices, never a price; `brokerNotices` and `withBrokerChecks` in
   `lib/alerts.ts`, keyed `broker:`, kept open by every reconcile until a
-  later check says they no longer hold). The guard holds these writes to
+  later check says they no longer hold), and `propose_methodology` (Hamza,
+  1 Dec 2026: "through MCP we can update the methodology whenever it is
+  updated in Claude"): a change to the methodology in use by id
+  (`methodologyChangeSchema`, `withChange` in `lib/methodology.ts`: a
+  figure, class or rule replaced in place or added, `remove` through
+  `without`, gaps, dashboard and practices replaced whole), kept as the
+  vault's `methodology_draft` with origin `claude` and the lineage kept, for
+  the person to check and confirm on Methodology as any draft (confirming
+  seals the version and files it in the Decision Log); a change that does
+  not hold together comes back with its reasons, one that changes nothing
+  proposes nothing, and under one methodology per portfolio it names the
+  portfolio; `get_methodology` with `format: "json"` gives the ids and
+  recipes to change. The guard holds these writes to
   `lib/mcp-run.ts`, each once, and `npm run check:mcp` that only these
   tools are not listed read-only. A person adds the address as
   a custom connector in Claude (the guide is on Setup) and signs in with the
@@ -2717,7 +2803,26 @@ price or payment code is added), and the public face is the demo.
   `resultsWatchDue` says a followed company's results are out with no
   release read (the file's `upcoming`, kept by every earnings read through
   `upcomingOf`), reads them and emails the report at once, the app closed
-  (Hamza, 4 Nov 2026). The reviews are their own kind, `reviews`
+  (Hamza, 4 Nov 2026). No one is queued until something is due (Hamza,
+  2 Dec 2026: "remain on the free plan"; `lib/wake.ts` pure,
+  `lib/wake-run.ts` server-only): the results watch first asks, with no
+  database, the followed companies' results days (company_figures kind
+  `results`, under the company alone, kept by every earnings read when they
+  change and once a day, `keepWatch`, a row older than `WATCH_KEEP_DAYS`
+  dropped by `watchRows`, read into the data cache after the morning run,
+  `primeWatch`) and the SEC's filings of those whose hour has come
+  (`symbolsToAsk`, `secFilingsOf` on `resultsFilings`: an 8-K with item
+  2.02 or any 6-K), and wakes for a filing it has not woken for
+  (`resultsWakes`, `firstSeen` keeping each key in the data cache), a
+  company the SEC cannot be asked about at its hour, and an event as its
+  report can be read and once more `EARLY_RETRY_HOURS` later
+  (`eventWakes`, `EVENT_WAKE_HOURS`); the reviews run reads the hour the
+  next slot opens (`nextReviewAt`, `reviewsDue`, kept again after each run
+  by `primeReviews` and cleared by `enrol` and `keepZone`) and the
+  dispatcher when the queue next holds a due job (`queueNextAt`,
+  `queueDue`, cleared as a run starts, `forgetQueue`, and kept as it ends,
+  `primeQueue`); a hint not kept or not readable wakes the database
+  (`hintDue`). The reviews are their own kind, `reviews`
   (`/api/cron/reviews`, five past every hour): only the people whose slot is
   due are queued (`isDue`), so a review goes out at the person's own hour,
   not at the next morning run; a slot claimed by a run that was killed
@@ -2762,8 +2867,15 @@ price or payment code is added), and the public face is the demo.
   06:00 UTC (after the refresh and the reports) and 18:00 UTC
   (`/api/cron/alerts`), and "Check now" on Notifications runs the same
   check. What fired today or yesterday and was not emailed goes out in one
-  email through `lib/report-mail.ts`; a routine filings read does not. Each
-  alert is claimed in the registry before the send (`claimMail`,
+  email through `lib/report-mail.ts`; a routine filings read does not.
+  Hamza, 1 Dec 2026 (the same reports two and three times): an alert whose
+  key was emailed within `EMAIL_AGAIN_DAYS` is not emailed again
+  (`toEmail`); a results report's alert is dated by the first day it was
+  ready (`readyAt` on the report's `doc`) or the day its stage was reached
+  (`stageDay`), never by a later rewrite; a report on a company not held is
+  marked sent without an email ("Email held holdings only"); an event with
+  no outcome read is no alert; a person's own Community card makes none.
+  Each alert is claimed in the registry before the send (`claimMail`,
   `mail_claims`: a keyed fingerprint of the address and the alert, kept
   `MAIL_CLAIM_DAYS`), so checks side by side never send one twice, and a
   report after a company's results goes as its own email

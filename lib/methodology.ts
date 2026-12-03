@@ -20,9 +20,10 @@
  */
 import { z } from "zod";
 
+import { whyNoClass } from "@/lib/class-register";
 import type { Book } from "@/lib/holdings";
 import { COMPARATORS, DIMENSION_FIELD, FIELDS, FUNDAMENTAL_FIELDS, PANEL_IDS, PANELS, PRACTICES, evalCtx, fieldAvailable, inputsFor, type EvalCtx, type FieldId, type PanelId } from "@/lib/ontology";
-import { classFilters, classifier, classNeeds, classSchema, computeExpr, figureSchema, formatUnit, needsWords, runTest, testWords, type ClassDef, type Figure, type MeasureSpec, type Needs, type Point, type Result, type TestOutcome } from "@/lib/recipes";
+import { classFilters, classifier, classNeeds, classSchema, computeExpr, figureSchema, formatUnit, needsWords, runTest, testWords, type ClassDef, type Expr, type Figure, type MeasureSpec, type Needs, type Point, type Result, type TestOutcome } from "@/lib/recipes";
 import { INPUTS, type InputId, type Module, type ProfileId } from "@/lib/setup";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -162,8 +163,8 @@ export const methodologySchema = z
     ...body,
     /** The attached document. A Drive file id when stored there; null for the demo or a suggestion. */
     source: z.object({ title: z.string().max(120), fileId: z.string().nullable() }),
-    /** Where it came from: read from a document, suggested from the profile and book, adopted from the library of ready-made methodologies, or the demo's sample. */
-    origin: z.enum(["document", "suggested", "library", "sample"]).default("document"),
+    /** Where it came from: read from a document, suggested from the profile and book, adopted from the library of ready-made methodologies, the demo's sample, or written by the person's own Claude through the connector (`propose_methodology`). */
+    origin: z.enum(["document", "suggested", "library", "sample", "claude"]).default("document"),
     /** The methodology it was forked from (Hamza, 9 Nov 2026, the moat's "forks with lineage"): its name and its author's credit, kept through every change the person makes; null for one of their own. */
     lineage: z.object({ parent: z.string().min(1).max(120), credit: z.string().max(120).nullable(), source: z.enum(["library", "market"]) }).nullable().default(null),
   })
@@ -226,6 +227,100 @@ export function without(m: Methodology, drop: readonly string[]): Methodology {
   if (!fixed.length || !headline.length) throw new Error("A methodology needs at least one figure to lead with.");
   const evaluation = m.evaluation ? { tests: m.evaluation.tests.filter((t) => !t.class || classIds.has(t.class)) } : undefined;
   return methodologySchema.parse({ ...m, figures: fixed, classes, rules, ...(evaluation ? { evaluation } : {}), dashboard: { ...m.dashboard, headline, sections: sections.length ? sections : [{ kind: "panel", id: "allocation", view: "chart" }] } });
+}
+
+// ---------------------------------------------------------------------------
+// A new version from the person's own Claude (Hamza, 1 Dec 2026: "through MCP
+// we can update the methodology whenever it is updated in Claude")
+
+/**
+ * What `propose_methodology` takes: the changes to the methodology in use,
+ * by id. A figure, class or rule given replaces the one with its id, or is
+ * added; `remove` takes elements off (references follow, as in the builder);
+ * gaps, the dashboard and the practices, when given, replace the whole list.
+ * The result is a draft the person confirms, never applied by itself.
+ */
+export const methodologyChangeSchema = z.object({
+  title: z.string().min(1).max(120).describe("What this version is called in the person's own documents, e.g. 'Investment Methodology v3.6'. Shown as where the draft came from."),
+  name: z.string().min(1).max(80).optional().describe("A new name for the methodology; leave it out to keep the name."),
+  summary: z.string().max(600).optional().describe("A new summary; leave it out to keep it."),
+  adopted: isoDate.optional().describe("The day the new version was adopted (the vote), YYYY-MM-DD. Left out, the day the person confirms it."),
+  figures: z.array(figureSchema).max(40).optional().describe("Figures to add, or to replace by id. A recipe in the shape describe_recipes gives."),
+  classes: z.array(classSchema).max(8).optional().describe("Classes to add, or to replace by id. The order of classes is kept; a new one goes last."),
+  rules: z.array(ruleSchema).max(40).optional().describe("Rules to add, or to replace by id."),
+  remove: z.array(id).max(80).optional().describe("Ids of figures, classes or rules to take off. Rules that tested a removed figure become the person's to check."),
+  gaps: z.array(gapSchema).max(12).optional().describe("What the document asks for that the ontology cannot say yet. Replaces the list when given."),
+  dashboard: dashboardSchema.optional().describe("The dashboard's headline and sections. Replaces them when given."),
+  practices: z.array(z.enum(PRACTICES)).max(PRACTICES.length).optional().describe("The practices the document names. Replaces the list when given."),
+});
+export type MethodologyChange = z.infer<typeof methodologyChangeSchema>;
+
+/** What a change did to each part, by id, for the tool to say back. */
+export type ChangeOutcome = { added: string[]; replaced: string[]; removed: string[]; notFound: string[]; replacedLists: string[] };
+
+export class MethodologyChangeProblem extends Error {}
+
+/** Lays one element list's additions over a base: same id replaced in place, a new id appended. */
+function upsert<T extends { id: string }>(base: readonly T[], given: readonly T[] | undefined, out: ChangeOutcome): T[] {
+  if (!given) return [...base];
+  const list = [...base];
+  for (const x of given) {
+    const at = list.findIndex((y) => y.id === x.id);
+    if (at >= 0) {
+      list[at] = x;
+      out.replaced.push(x.id);
+    } else {
+      list.push(x);
+      out.added.push(x.id);
+    }
+  }
+  return list;
+}
+
+/**
+ * The methodology in use with a change laid on it, as a draft to confirm:
+ * written by the person's Claude, its lineage kept, not adopted until they
+ * confirm it (or adopted on the day the change names). Throws
+ * MethodologyChangeProblem with every reason the result does not hold
+ * together, so the model can fix the change and send it again.
+ */
+export function withChange(base: Methodology, c: MethodologyChange): { draft: Methodology; outcome: ChangeOutcome } {
+  const out: ChangeOutcome = { added: [], replaced: [], removed: [], notFound: [], replacedLists: [] };
+  const given = new Set([...(c.figures ?? []), ...(c.classes ?? []), ...(c.rules ?? [])].map((x) => x.id));
+  const known = new Set([...base.figures, ...base.classes, ...base.rules].map((x) => x.id));
+  const drop = (c.remove ?? []).filter((x) => !given.has(x));
+  for (const x of drop) (known.has(x) ? out.removed : out.notFound).push(x);
+  let trimmed: Methodology;
+  try {
+    trimmed = drop.length ? without(base, drop) : base;
+  } catch (e) {
+    throw new MethodologyChangeProblem(e instanceof Error ? e.message : "The removals leave the methodology without a figure to lead with.");
+  }
+  const figures = upsert(trimmed.figures, c.figures, out);
+  const classes = upsert(trimmed.classes, c.classes, out);
+  const rules = upsert(trimmed.rules, c.rules, out);
+  if (c.gaps) out.replacedLists.push("gaps");
+  if (c.dashboard) out.replacedLists.push("dashboard");
+  if (c.practices) out.replacedLists.push("practices");
+  if (c.name && c.name !== base.name) out.replacedLists.push("name");
+  if (c.summary !== undefined && c.summary !== base.summary) out.replacedLists.push("summary");
+  const parsed = methodologySchema.safeParse({
+    ...trimmed,
+    name: c.name ?? trimmed.name,
+    summary: c.summary ?? trimmed.summary,
+    adopted: c.adopted ?? null,
+    figures,
+    classes,
+    rules,
+    gaps: c.gaps ?? trimmed.gaps,
+    dashboard: c.dashboard ?? trimmed.dashboard,
+    ...(c.practices ? { practices: c.practices } : {}),
+    source: { title: c.title, fileId: null },
+    origin: "claude",
+    lineage: base.lineage,
+  });
+  if (!parsed.success) throw new MethodologyChangeProblem(`The new version does not hold together: ${parsed.error.issues.map((i) => `${i.path.join(".") || "methodology"}: ${i.message}`).join("; ")}.`);
+  return { draft: parsed.data, outcome: out };
 }
 
 // ---------------------------------------------------------------------------
@@ -316,28 +411,96 @@ export const inputLabel = (i: InputId) => INPUTS[i].label;
 
 export type FindingStatus = "pass" | "near" | "fail" | "manual" | "n/a";
 /** A holding (or group) on the wrong side of a grouped rule: its key, label, the symbol when the group is a holding, and the reading formatted. */
-export type Offender = { key: string; label: string; symbol: string | null; value: string };
-export type Finding = { rule: Rule; figure: Figure | null; status: FindingStatus; actual: string | null; limit: string | null; detail: string; needs: Needs[]; offenders: Offender[] };
+export type Offender = { key: string; label: string; symbol: string | null; value: string; /** How far it is past the limit ("1.2 points over"), or how close to it when near ("0.4 points from the limit"). */ gap: string | null };
+/**
+ * A holding that makes up a one-number reading over the holdings: its own
+ * share of the figure, and, when the figure counts holdings no class places,
+ * why none does (`why`, the nearest class, what fell short).
+ */
+export type Part = Offender & { classWhy: { why: string[]; nearest: string | null; short: string[] } | null };
+/** `gap` is the reading's distance from the limit, `clears` how the rule stops failing, both for a rule broken or near and never for a watch, which is a level to be told about. */
+export type Finding = { rule: Rule; figure: Figure | null; status: FindingStatus; actual: string | null; limit: string | null; detail: string; needs: Needs[]; offenders: Offender[]; parts: Part[]; gap: string | null; clears: string | null };
+
+const LIMIT_WORDS: Record<"lte" | "lt" | "gte" | "gt", string> = { lte: "at most", lt: "below", gte: "at least", gt: "above" };
+
+/** A reading's distance from its limit, in the figure's unit (points for a percentage): over or under when outside it, from the limit when inside. */
+export function gapWords(value: number | null, limit: number, is: "lte" | "lt" | "gte" | "gt", unit: Figure["unit"], ccy: string): string | null {
+  if (value === null) return null;
+  const ceiling = is === "lte" || is === "lt";
+  const past = ceiling ? value - limit : limit - value;
+  const amount = (x: number) => (unit === "pct" ? `${Math.abs(x).toFixed(1)} points` : formatUnit(Math.abs(x), unit, ccy));
+  if (past > 0) return `${amount(past)} ${ceiling ? "over" : "under"}`;
+  return `${amount(past)} from the limit`;
+}
+
+const GROUP_NOUN: Partial<Record<NonNullable<Figure["by"]>, string>> = { holding: "holding", symbol: "holding", class: "class", asset_class: "asset class", sector: "sector", country: "country", currency: "currency", account: "account", theme: "theme", fund: "fund" };
+
+/**
+ * How a rule broken or near stops failing, in one sentence. Holdings no
+ * class places clear by passing a class's test or leaving the book, never by
+ * a class set by hand; a grouped rule clears when every group is inside the
+ * limit; any other when its one reading is.
+ */
+export function clearsWords(rule: Rule, figure: Figure, limit: string, parts: readonly Part[]): string | null {
+  if (!rule.test || rule.severity === "watch") return null;
+  const cmp = LIMIT_WORDS[rule.test.is];
+  const unplaced = parts.filter((p) => p.classWhy).map((p) => p.symbol ?? p.label);
+  if (unplaced.length) {
+    const names = unplaced.length === 1 ? unplaced[0] : `${unplaced.slice(0, -1).join(", ")} and ${unplaced[unplaced.length - 1]}`;
+    return `It clears when ${unplaced.length === 1 ? `${names} passes` : `${names} each pass`} one of your classes' tests on ${unplaced.length === 1 ? "its" : "their"} filings, or ${unplaced.length === 1 ? "leaves" : "leave"} the book. A class is never set by hand: if the test reads a company wrongly, the change is to the class's rule.`;
+  }
+  if (figure.by) return `It clears when each ${GROUP_NOUN[figure.by] ?? "group"} is ${cmp} ${limit}.`;
+  return `It clears when ${figure.label.charAt(0).toLowerCase()}${figure.label.slice(1)} is ${cmp} ${limit}${parts.length ? ", from the holdings that make it up" : ""}.`;
+}
+
+/**
+ * The holdings behind a one-number reading over the holdings (a share, a
+ * sum, a count): the same recipe by symbol, each denominator over the whole,
+ * so each part is that holding's own piece of the reading, largest first. A
+ * figure over anything else, or already grouped, has none.
+ */
+export function partsOf(figure: Figure, ctx: EvalCtx, inputs: readonly InputId[], m: Pick<Methodology, "classes">, ccy: string): Part[] {
+  const { expr } = figure;
+  if (figure.by || (expr.op !== "measure" && expr.op !== "ratio")) return [];
+  if (!termsOf(figure).every((t) => t.over === "holdings")) return [];
+  const bySymbol: Expr = expr.op === "ratio" ? { ...expr, den: { ...expr.den, whole: true } } : expr;
+  const out = computeExpr(bySymbol, figure.unit, ctx, inputs, "symbol");
+  if (out.kind !== "series") return [];
+  const readsNoClass = termsOf(figure).some((t) => t.where.some((w) => w.field === "class"));
+  return out.points
+    .filter((p) => p.value !== null && p.value !== 0)
+    .map((p) => {
+      const h = ctx.book.holdings.find((x) => x.symbol === p.key);
+      const classWhy = readsNoClass && h && m.classes.length && ctx.classOf(h) === null ? whyNoClass(m.classes, h, ctx) : null;
+      return { key: p.key, label: p.label, symbol: h ? h.symbol : null, value: formatUnit(p.value, figure.unit, ccy), gap: null, classWhy };
+    });
+}
 
 export function evaluate(m: Methodology, book: Book, today: string, inputs: readonly InputId[]): Finding[] {
   const ctx = contextFor(book, today, m);
   const ccy = book.fx.base;
   const figs = new Map(m.figures.map((f) => [f.id, f]));
   return m.rules.map((rule) => {
-    if (!rule.test) return { rule, figure: null, status: "manual" as const, actual: null, limit: null, detail: "", needs: [], offenders: [] };
+    if (!rule.test) return { rule, figure: null, status: "manual" as const, actual: null, limit: null, detail: "", needs: [], offenders: [], parts: [], gap: null, clears: null };
     const figure = figs.get(rule.test.figure)!;
     const out: TestOutcome = runTest({ expr: figure.expr, unit: figure.unit, is: rule.test.is, limit: rule.test.limit, each: figure.by }, ctx, inputs);
     const limit = formatUnit(rule.test.limit, figure.unit, ccy);
-    if (out.needs.length) return { rule, figure, status: "n/a" as const, actual: null, limit, detail: needsWords(out.needs, inputLabel), needs: out.needs, offenders: [] };
+    if (out.needs.length) return { rule, figure, status: "n/a" as const, actual: null, limit, detail: needsWords(out.needs, inputLabel), needs: out.needs, offenders: [], parts: [], gap: null, clears: null };
     if (out.status === "n/a") {
       // A market figure with no reading is waiting on the feed, not on the person.
       const overMarkets = termsOf(figure).some((t) => t.over === "markets");
-      return { rule, figure, status: "n/a" as const, actual: null, limit, detail: overMarkets ? "Needs a reading from the market feed; none has arrived for this indicator." : figure.by ? "Nothing to test yet." : "No figure yet.", needs: [], offenders: [] };
+      return { rule, figure, status: "n/a" as const, actual: null, limit, detail: overMarkets ? "Needs a reading from the market feed; none has arrived for this indicator." : figure.by ? "Nothing to test yet." : "No figure yet.", needs: [], offenders: [], parts: [], gap: null, clears: null };
     }
     const detail = out.worst.length ? out.worst.slice(0, 3).map((p) => `${p.label} ${formatUnit(p.value, figure.unit, ccy)}`).join(", ") + (out.worst.length > 3 ? ` and ${out.worst.length - 3} more` : "") : figure.by ? `${out.tested} tested` : "";
     const symbolOf = (p: Point): string | null => (figure.by === "symbol" ? p.key : figure.by === "holding" ? (book.holdings.find((h) => h.id === p.key)?.symbol ?? null) : null);
-    const offenders: Offender[] = out.worst.map((p) => ({ key: p.key, label: p.label, symbol: symbolOf(p), value: formatUnit(p.value, figure.unit, ccy) }));
-    return { rule, figure, status: out.status, actual: formatUnit(out.actual, figure.unit, ccy), limit, detail, needs: [], offenders };
+    const test = rule.test;
+    const offenders: Offender[] = out.worst.map((p) => ({ key: p.key, label: p.label, symbol: symbolOf(p), value: formatUnit(p.value, figure.unit, ccy), gap: gapWords(p.value, test.limit, test.is, figure.unit, ccy) }));
+    // Every rule broken or near says what it is made of, how far it is from the limit and how it clears, so it can be understood and acted on (Hamza, 1 Dec 2026).
+    const open = out.status === "fail" || out.status === "near";
+    const parts = open ? partsOf(figure, ctx, inputs, m, ccy) : [];
+    const gap = open ? gapWords(out.actual, test.limit, test.is, figure.unit, ccy) : null;
+    const clears = open ? clearsWords(rule, figure, limit, parts) : null;
+    return { rule, figure, status: out.status, actual: formatUnit(out.actual, figure.unit, ccy), limit, detail, needs: [], offenders, parts, gap, clears };
   });
 }
 

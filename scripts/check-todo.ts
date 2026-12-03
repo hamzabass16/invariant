@@ -14,7 +14,8 @@ import { methodologySchema, type Methodology, type Rule } from "../lib/methodolo
 import { DEFAULT_PREFERENCES, EMPTY_RECORDS } from "../lib/preferences";
 import { deriveScreens } from "../lib/screen-data";
 import { shownWhen } from "../lib/screens";
-import { CHECKED_DAYS, DECIDED_DAYS, dutyOf, PER_HOLDING, todoCounts, todoFor, withDecisions, type TodoItem } from "../lib/todo";
+import { CHECKED_DAYS, DECIDED_DAYS, dutyOf, manualContext, PER_HOLDING, todoCounts, todoFor, withDecisions, type TodoItem } from "../lib/todo";
+import { contextFor } from "../lib/methodology";
 
 let failed = 0;
 let passed = 0;
@@ -98,6 +99,17 @@ check(`a hold older than ${DECIDED_DAYS} days asks again`, stale.group === "now"
 const check1 = item({ key: "manual:r1", group: "later", act: "check", title: "Yours to check: Never sell a call" });
 const checkedFile = decided("2026-10-08", { on: "manual:r1", outcome: "checked" }, "note");
 check(`a rule checked lasts ${CHECKED_DAYS} days`, one(check1, checkedFile).group === "decided" && /^Checked 2026-10-08: Never sell a call/.test(one(check1, checkedFile).title) && one(check1, checkedFile, "2026-10-15").group === "later");
+// A rule yours to check says what it names today, what the app would need, and when it was last marked checked (Hamza, 1 Dec 2026).
+{
+  const ctxM = contextFor(dani, today, hcmp);
+  const r1 = { id: "r1", section: "E.2(d)", text: "Every Compounding Machine and every fund passes the diversification test.", severity: "breach", test: null } as Rule;
+  const mGap = { ...hcmp, gaps: [{ section: "E.2(d), E.4", asks: "Beta to the book.", missing: "Per-holding beta against the book." }, { section: "D.6", asks: "x", missing: "Not this one." }] };
+  const c = manualContext(r1, mGap, ctxM, checkedFile, "2026-10-09");
+  const cm = hcmp.classes.find((x) => x.id === "cm")!;
+  check("manual: the classes and funds its words name, with the holdings in them today", c.appliesTo.some((a) => a.label === cm.label) && c.appliesTo.some((a) => a.label === "Funds"), JSON.stringify(c.appliesTo));
+  check("manual: the gap for its section says what the app would need, no other", c.needs.join("|") === "Per-holding beta against the book.", c.needs.join("|"));
+  check("manual: last marked checked, and stale after a week", c.checked?.date === "2026-10-08" && !c.stale && manualContext(r1, mGap, ctxM, checkedFile, "2026-10-20").stale && manualContext(r1, mGap, ctxM, null, today).checked === null);
+}
 const clock = item({ key: "dated:clock:BIRK", group: "due", date: "2026-11-07", act: "decide", reading: "2026-11-07" });
 check("a clock decided on its date is decided", one(clock, decided("2026-10-05", { on: "dated:clock:BIRK", reading: "2026-11-07" })).group === "decided");
 const moved = one({ ...clock, reading: "2027-02-07" }, decided("2026-10-05", { on: "dated:clock:BIRK", reading: "2026-11-07" }));

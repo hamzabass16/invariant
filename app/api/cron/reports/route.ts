@@ -4,6 +4,7 @@ import { registryAvailable } from "@/lib/registry";
 import { loadEconomies, loadMarketDay } from "@/lib/markets-feed";
 import { localDay } from "@/lib/time";
 import { SyncError } from "@/lib/sync-error";
+import { primeWatch } from "@/lib/wake-run";
 
 export const dynamic = "force-dynamic";
 // Reads what is the same for everyone, then enqueues one job per person and waits for the workers, each its own function (lib/jobs-run.ts).
@@ -32,6 +33,8 @@ export async function GET(request: Request) {
     // And the economies map, which changes at most daily, read in full here so no page waits on the publishers.
     const economies = await loadEconomies(localDay(), "full").catch(() => null);
     const run = await runAsJobs("morning", request, now, undefined, now.getTime());
+    // The followed companies' results days the morning's reads kept, read into the data cache while the database is awake, for the day's results watch.
+    await primeWatch(now);
     return Response.json({ status: run.failed ? "partial" : "ok", ...run, session: session.day ? { session: session.day.session, companies: session.day.moves.length } : null, economies: economies ? { year: economies.year, problems: economies.problems.length } : null }, { status: 200 });
   } catch (e) {
     console.error(`[report] run failed: ${e instanceof SyncError ? (e.logDetail ?? "failed") : "unexpected error"}`);

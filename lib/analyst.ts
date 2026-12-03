@@ -24,7 +24,9 @@
 import { z } from "zod";
 
 import type { Book } from "@/lib/holdings";
-import { computeFigure, contextFor, evaluate, inputLabel, testedAs, type Methodology } from "@/lib/methodology";
+import { computeFigure, contextFor, evaluate, inputLabel, testedAs, type Finding, type Methodology } from "@/lib/methodology";
+import { manualContext } from "@/lib/todo";
+import type { DecisionsFile } from "@/lib/decisions";
 import { describeOntology, FIELD_IDS, FIELDS, fieldValue, type FieldId } from "@/lib/ontology";
 import type { Records } from "@/lib/preferences";
 import { exprWords, figureSchema, formatUnit, needsWords, type Figure, type Result } from "@/lib/recipes";
@@ -275,15 +277,30 @@ export function runTasks(raw: unknown[], c: TaskContext): TaskRow[] {
 
 export const tasksText = (rows: TaskRow[]) => rows.map((r) => r.text).join("\n");
 
+/** The holdings a reading outside its limit is made of, each with its piece and, when no class places it, why. */
+function partsWords(f: Finding): string {
+  if (!f.parts.length) return "";
+  const one = (p: Finding["parts"][number]) => `${p.symbol ?? p.label} ${p.value}${p.classWhy ? ` (no class: ${p.classWhy.why.join("; ")}${p.classWhy.short.length ? `; nearest ${p.classWhy.nearest}, short on ${p.classWhy.short.join(", ")}` : ""})` : ""}`;
+  return ` · made up of ${f.parts.map(one).join(", ")}`;
+}
+
 /** The methodology's rules run on the book, each with its section, its figure and the result. */
-export function checksText(m: Methodology, book: Book, today: string, inputs: readonly InputId[], ruleIds?: string[]): string {
+export function checksText(m: Methodology, book: Book, today: string, inputs: readonly InputId[], ruleIds?: string[], decisions: DecisionsFile | null = null): string {
   const want = ruleIds?.length ? new Set(ruleIds) : null;
   const findings = evaluate(m, book, today, inputs).filter((f) => !want || want.has(f.rule.id));
+  const ctx = contextFor(book, today, m);
+  // A rule the app cannot measure says what it names today, what the app would need, and when it was last marked checked.
+  const manualWords = (f: Finding) => {
+    if (f.status !== "manual") return "";
+    const c = manualContext(f.rule, m, ctx, decisions, today);
+    const applies = c.appliesTo.map((a) => `${a.label} today: ${a.symbols.join(", ") || "none held"}`);
+    return [...applies, c.needs.length ? `to measure it the app would need ${c.needs.join(" ")}` : "", decisions ? (c.checked ? `last marked checked ${c.checked.date}${c.stale ? " (over a week ago)" : ""}` : "not marked checked yet") : ""].filter(Boolean).map((x) => ` · ${x}`).join("");
+  };
   if (!findings.length) return want ? `No rule has an id in ${[...want].join(", ")}. The rules are: ${m.rules.map((r) => `${r.id} (${r.section})`).join(", ")}.` : "The methodology has no rules.";
   return findings
     .map((f) => {
       const status = f.status === "manual" ? "yours to check (the app cannot measure it)" : f.status === "n/a" ? "not testable yet" : f.status;
-      return `[${status}] ${f.rule.section} ${f.rule.text} (${f.rule.severity}, id ${f.rule.id})${f.figure ? ` · tests ${f.figure.label}` : ""}${f.actual !== null ? ` · now ${f.actual}` : ""}${f.limit !== null ? ` · limit ${f.limit}` : ""}${f.detail ? ` · ${f.detail}` : ""}`;
+      return `[${status}] ${f.rule.section} ${f.rule.text} (${f.rule.severity}, id ${f.rule.id})${f.figure ? ` · tests ${f.figure.label}` : ""}${f.actual !== null ? ` · now ${f.actual}` : ""}${f.limit !== null ? ` · limit ${f.limit}` : ""}${f.gap ? ` · ${f.gap}` : ""}${f.detail ? ` · ${f.detail}` : ""}${partsWords(f)}${f.clears ? ` · ${f.clears}` : ""}${manualWords(f)}`;
     })
     .join("\n");
 }

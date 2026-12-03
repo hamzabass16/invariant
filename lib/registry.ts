@@ -16,6 +16,7 @@ import { connectionProblem } from "@/lib/connection-string";
 import { scheduleSchema, slotKey, type Schedule } from "@/lib/report";
 import { logEvent, who } from "@/lib/log";
 import { SyncError } from "@/lib/sync-error";
+import { withoutCiteTagsDeep } from "@/lib/cite";
 import { bucketConfigSchema, type BucketConfig } from "@/lib/user-bucket";
 
 /**
@@ -362,6 +363,7 @@ export async function enrol(email: string, schedule: Schedule, access: Enrolment
       provider = excluded.provider,
       last_outcome = null,
       last_slot = excluded.last_slot`);
+  await (await import("@/lib/wake-run")).forgetReviews();
 }
 
 /**
@@ -396,6 +398,8 @@ export async function renewAccess(email: string, access: EnrolmentAccess): Promi
  */
 export async function keepZone(email: string, zone: string): Promise<boolean> {
   const rows = (await run((q) => q`update report_enrolments set schedule = jsonb_set(schedule, '{zone}', to_jsonb(${zone}::text)) where email = ${email} and schedule->>'zone' is distinct from ${zone} returning email`)) as { email: string }[];
+  // The hour the next review is due moves with the zone (lib/wake-run.ts).
+  if (rows.length) await (await import("@/lib/wake-run")).forgetReviews();
   return rows.length > 0;
 }
 
@@ -649,8 +653,8 @@ export async function communityProfiles(): Promise<{ profiles: CommunityProfile[
   return { profiles, unreadable };
 }
 
-/** What a shared row is: the screener's row (lib/screener.ts), a company page's read (lib/filings.ts), what a top fund says it does, by the fund's id (lib/fund-creeds.ts), an ETF's monthly flows by its ticker, or a trust's N-PORT filings by series, by its CIK (lib/etf-flows.ts). */
-export type SharedKind = "screen" | "page" | "fund" | "etf_flow" | "nport_index" | "flow" | "eco";
+/** What a shared row is: the screener's row (lib/screener.ts), a company page's read (lib/filings.ts), what a top fund says it does, by the fund's id (lib/fund-creeds.ts), an ETF's monthly flows by its ticker, a trust's N-PORT filings by series, by its CIK (lib/etf-flows.ts), or a followed company's next results day for the results watch's gate (lib/wake.ts), never who follows it. */
+export type SharedKind = "screen" | "page" | "fund" | "etf_flow" | "nport_index" | "flow" | "eco" | "results";
 
 export type SharedFigures = { symbol: string; entry: unknown; readAt: string };
 
@@ -660,7 +664,7 @@ export type SharedFigures = { symbol: string; entry: unknown; readAt: string };
  */
 export async function sharedFigures(kind: SharedKind, symbols?: readonly string[]): Promise<SharedFigures[]> {
   const rows = (await run((q) => (symbols ? q`select symbol, entry, read_at from company_figures where kind = ${kind} and symbol = any(${[...symbols]}::text[])` : q`select symbol, entry, read_at from company_figures where kind = ${kind}`))) as { symbol: string; entry: unknown; read_at: string | Date }[];
-  return rows.map((r) => ({ symbol: r.symbol, entry: r.entry, readAt: new Date(r.read_at).toISOString() }));
+  return rows.map((r) => ({ symbol: r.symbol, entry: withoutCiteTagsDeep(r.entry), readAt: new Date(r.read_at).toISOString() }));
 }
 
 /**

@@ -75,14 +75,14 @@ function Verdict({ e }: { e: Evaluation }) {
   );
 }
 
-function AdherenceCard({ e }: { e: Evaluation }) {
+function AdherenceCard({ e, wide = false }: { e: Evaluation; wide?: boolean }) {
   const a = e.adherence;
   const judged = a.buys.placed + a.buys.unplaced.length;
   return (
     <section className="card px-4 py-4 lg:px-5">
       <p className="section-header">Are you investing under it</p>
       <p className={cn("mt-2 text-title-2 font-semibold", ADHERENCE_TONE[a.verdict] === "ok" ? "text-ok" : ADHERENCE_TONE[a.verdict] === "warn" ? "text-warn" : ADHERENCE_TONE[a.verdict] === "danger" ? "text-danger" : "text-text-secondary")}>{ADHERENCE_WORDS[a.verdict]}</p>
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className={cn("mt-3 grid grid-cols-2 gap-2", wide && "sm:grid-cols-4")}>
         <Stat label="Of the book in its classes" value={a.placedPct === null ? "–" : `${a.placedPct.toFixed(0)}%`} tone={a.placedPct !== null && a.placedPct >= 80 ? "ok" : a.placedPct !== null && a.placedPct < 50 ? "danger" : undefined} />
         <Stat label="Rules broken today" value={a.breaches} tone={a.breaches ? "danger" : a.tested ? "ok" : undefined} />
         <Stat label="Buys since placed by a class" value={judged ? `${a.buys.placed} of ${judged}` : "none"} />
@@ -276,8 +276,9 @@ export function EvaluationView({ e, file, m, editable, canSuggest, error, ask }:
     <div>
       <Verdict e={e} />
       {error ? <p className="mb-4 text-footnote text-danger">{error}</p> : null}
-      <div className="mb-6 grid gap-4 lg:grid-cols-2">
-        <AdherenceCard e={e} />
+      {/* Side by side only while the start card holds its form; alone it is one line, so both run across the page (Hamza, 3 Dec 2026: no empty side). */}
+      <div className={cn("mb-6 grid gap-4", editable && "lg:grid-cols-2")}>
+        <AdherenceCard e={e} wide={!editable} />
         <StartCard e={e} file={file} editable={editable} canSuggest={canSuggest} m={m} ask={ask} />
       </div>
       <h2 className="section-header mb-3 px-1">The tests</h2>

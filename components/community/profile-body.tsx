@@ -152,68 +152,75 @@ export function ProfileBody({ p, link, follow }: { p: CommunityProfile; link: bo
 
         {p.sharing.theses ? (
           <>
-            <section className="mb-8">
-              <h2 className="section-header mb-2 px-1">Market theses · {p.markets.length}</h2>
-              {p.markets.length ? (
-                p.markets.map((m) => (
-                  <div key={m.id} id={`market-${m.id}`} className="card mb-3 scroll-mt-20 px-4 py-4">
-                    <p className="font-semibold">{m.title}</p>
-                    {paragraphsOf(m.text).map((x, i) => (
-                      <p key={i} className="mt-2 text-body">
-                        {x}
-                      </p>
-                    ))}
-                    {m.pillars.length ? (
-                      <ul className="mt-3 space-y-1.5">
-                        {m.pillars.map((pl, i) => (
-                          <li key={i} className="text-subhead">
-                            <span className="font-medium">{pl.name}</span>
-                            {pl.text ? <span className="text-text-secondary"> {pl.text}</span> : null} <span className="text-caption text-text-tertiary">{testWords(pl.test)}</span>
-                          </li>
+            {/* With stock theses and no market thesis, the count above says so and no empty row stands alone (Hamza, 3 Dec 2026: no empty side). */}
+            {p.markets.length || !p.stocks.length ? (
+              <section className="mb-8">
+                <h2 className="section-header mb-2 px-1">Market theses · {p.markets.length}</h2>
+                {p.markets.length ? (
+                  <div className="pair-grid grid gap-3">
+                    {p.markets.map((m) => (
+                      <div key={m.id} id={`market-${m.id}`} className="card scroll-mt-20 px-4 py-4">
+                        <p className="font-semibold">{m.title}</p>
+                        {paragraphsOf(m.text).map((x, i) => (
+                          <p key={i} className="mt-2 text-body">
+                            {x}
+                          </p>
                         ))}
-                      </ul>
-                    ) : null}
-                    {m.watch.length ? <p className="mt-3 text-footnote text-text-secondary">Watch: {m.watch.join(" · ")}</p> : null}
-                    <p className="mt-2 text-caption text-text-tertiary">Updated {longDate(m.updatedAt.slice(0, 10))}</p>
-                    <ReceiptLine r={m.receipt} link={link} />
+                        {m.pillars.length ? (
+                          <ul className="mt-3 space-y-1.5">
+                            {m.pillars.map((pl, i) => (
+                              <li key={i} className="text-subhead">
+                                <span className="font-medium">{pl.name}</span>
+                                {pl.text ? <span className="text-text-secondary"> {pl.text}</span> : null} <span className="text-caption text-text-tertiary">{testWords(pl.test)}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                        {m.watch.length ? <p className="mt-3 text-footnote text-text-secondary">Watch: {m.watch.join(" · ")}</p> : null}
+                        <p className="mt-2 text-caption text-text-tertiary">Updated {longDate(m.updatedAt.slice(0, 10))}</p>
+                        <ReceiptLine r={m.receipt} link={link} />
+                      </div>
+                    ))}
                   </div>
-                ))
-              ) : (
-                <ListSection>
-                  <ListRow wrap label="No market thesis shared" />
-                </ListSection>
-              )}
-            </section>
+                ) : (
+                  <ListSection>
+                    <ListRow wrap label="No market thesis shared" />
+                  </ListSection>
+                )}
+              </section>
+            ) : null}
             <section className="mb-8">
               <h2 className="section-header mb-2 px-1">Stock theses · {p.stocks.length}</h2>
               {p.stocks.length ? (
-                p.stocks.map((t) => (
-                  <div key={t.symbol} id={`thesis-${t.symbol}`} className="card mb-3 scroll-mt-20 px-4 py-4">
-                    <p className="flex flex-wrap items-center gap-2">
-                      <span className="data font-semibold">{t.symbol}</span>
-                      {p.weights.find((w) => w.symbol === t.symbol) ? <StatusPill tone="neutral">{pct(p.weights.find((w) => w.symbol === t.symbol)!.weightPct, 1)} of their book</StatusPill> : null}
-                    </p>
-                    {paragraphsOf(t.text).map((x, i) => (
-                      <p key={i} className="mt-2 text-body">
-                        {x}
+                <div className="pair-grid grid gap-3">
+                  {p.stocks.map((t) => (
+                    <div key={t.symbol} id={`thesis-${t.symbol}`} className="card scroll-mt-20 px-4 py-4">
+                      <p className="flex flex-wrap items-center gap-2">
+                        <span className="data font-semibold">{t.symbol}</span>
+                        {p.weights.find((w) => w.symbol === t.symbol) ? <StatusPill tone="neutral">{pct(p.weights.find((w) => w.symbol === t.symbol)!.weightPct, 1)} of their book</StatusPill> : null}
                       </p>
-                    ))}
-                    {t.pathway ? <p className="mt-2 text-footnote text-text-secondary">Pathway: {t.pathway}</p> : null}
-                    {t.pillars.length ? (
-                      <ul className="mt-3 space-y-1.5">
-                        {t.pillars.map((pl, i) => (
-                          <li key={i} className="text-subhead">
-                            <span className="font-medium">{pl.name}</span>
-                            {pl.text ? <span className="text-text-secondary"> {pl.text}</span> : null} <span className="text-caption text-text-tertiary">{testWords(pl.test)}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                    {t.watch.length ? <p className="mt-3 text-footnote text-text-secondary">Watch: {t.watch.join(" · ")}</p> : null}
-                    <p className="mt-2 text-caption text-text-tertiary">Updated {longDate(t.updatedAt.slice(0, 10))}</p>
-                    <ReceiptLine r={t.receipt} link={link} />
-                  </div>
-                ))
+                      {paragraphsOf(t.text).map((x, i) => (
+                        <p key={i} className="mt-2 text-body">
+                          {x}
+                        </p>
+                      ))}
+                      {t.pathway ? <p className="mt-2 text-footnote text-text-secondary">Pathway: {t.pathway}</p> : null}
+                      {t.pillars.length ? (
+                        <ul className="mt-3 space-y-1.5">
+                          {t.pillars.map((pl, i) => (
+                            <li key={i} className="text-subhead">
+                              <span className="font-medium">{pl.name}</span>
+                              {pl.text ? <span className="text-text-secondary"> {pl.text}</span> : null} <span className="text-caption text-text-tertiary">{testWords(pl.test)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      {t.watch.length ? <p className="mt-3 text-footnote text-text-secondary">Watch: {t.watch.join(" · ")}</p> : null}
+                      <p className="mt-2 text-caption text-text-tertiary">Updated {longDate(t.updatedAt.slice(0, 10))}</p>
+                      <ReceiptLine r={t.receipt} link={link} />
+                    </div>
+                  ))}
+                </div>
               ) : (
                 <ListSection>
                   <ListRow wrap label="No stock thesis shared" />

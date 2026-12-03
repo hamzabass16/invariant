@@ -22,6 +22,7 @@ import type { Methodology } from "@/lib/methodology";
 import { evalCtx, FIELDS, FUNDAMENTAL_FIELDS, type FieldId } from "@/lib/ontology";
 import { classFilters, classTest, classWords, criterionLabel, type ClassDef } from "@/lib/recipes";
 import { daysBetween } from "@/lib/time";
+import { subIndustryOfSic } from "@/lib/sectors";
 
 /** Companies read in one scheduled run, and on opening the app. */
 export const SCREEN_PER_RUN = 90;
@@ -194,6 +195,7 @@ function asHolding(c: ScreenCompany, today: string): Holding {
     valuation: "estimate",
     country: null,
     sector: c.sector,
+    industry: c.subIndustry ?? subIndustryOfSic(c.sic),
     themes: [],
     fundamentals: c.values,
   } as Holding;

@@ -101,6 +101,7 @@ export default async function CompetitionPage({ params }: { params: Promise<{ id
           <section aria-labelledby="mine" className="mb-8">
             <h2 id="mine" className="section-header mb-2 px-1">Your virtual book</h2>
             {mine ? (
+              <>
               <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
                 <div className="min-w-0">
                   <ListSection footer={`${usd(mine.value)} in all: ${usd(mine.cash)} cash and ${mine.positions.length} ${mine.positions.length === 1 ? "holding" : "holdings"}.`}>
@@ -108,13 +109,6 @@ export default async function CompetitionPage({ params }: { params: Promise<{ id
                       mine.positions.map((p) => <ListRow key={p.symbol} label={<span className="data font-semibold">{p.symbol}</span>} detail={`${fmtShares(p.shares)} shares · cost ${usd(p.cost)}${p.price === null ? " · no close read" : ` · ${usd(p.shares * p.price)} at $${p.price.toFixed(2)}`}`} value={<span className="data">{p.weightPct.toFixed(1)}%</span>} />)
                     ) : (
                       <ListRow wrap label="All cash" detail="Buy below; every trade fills at the last close." />
-                    )}
-                  </ListSection>
-                  <ListSection header="Your trades">
-                    {mine.trades.length ? (
-                      [...mine.trades].reverse().map((t, i) => <ListRow key={`${t.day}-${t.symbol}-${i}`} wrap label={`${t.side === "buy" ? "Bought" : "Sold"} ${fmtShares(t.shares)} ${t.symbol} at $${t.price.toFixed(2)}`} detail={`${longDate(t.day)} close${t.reason ? ` · ${t.reason}` : " · no reason given"}`} />)
-                    ) : (
-                      <ListRow label="No trades yet" />
                     )}
                   </ListSection>
                 </div>
@@ -148,6 +142,15 @@ export default async function CompetitionPage({ params }: { params: Promise<{ id
                   </ActionForm>
                 </div>
               </div>
+              {/* The trades run across the page under the book and the form, a grid (Hamza, 3 Dec 2026: no empty side). */}
+              <ListSection grid header="Your trades" className="mt-4 mb-0">
+                {mine.trades.length ? (
+                  [...mine.trades].reverse().map((t, i) => <ListRow key={`${t.day}-${t.symbol}-${i}`} wrap label={`${t.side === "buy" ? "Bought" : "Sold"} ${fmtShares(t.shares)} ${t.symbol} at $${t.price.toFixed(2)}`} detail={`${longDate(t.day)} close${t.reason ? ` · ${t.reason}` : " · no reason given"}`} />)
+                ) : (
+                  <ListRow label="No trades yet" />
+                )}
+              </ListSection>
+              </>
             ) : (
               <div className="card px-4 py-4">
                 <p className="mb-3 text-subhead text-text-secondary">Enter with {usd(c.cash)} of virtual cash. Your name, your trades and their reasons are shown to the club; your own money is never part of it.</p>

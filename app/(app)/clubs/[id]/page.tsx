@@ -90,7 +90,7 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
                   <p className="text-footnote text-text-secondary">Add a lecture, a deck or notes in Drive and it is here at once.</p>
                 </div>
                 {demo ? (
-                  <ListSection footer="The demo's folder is fictional, so Google's view of it is not drawn. In your own copy this is the club's Drive folder, live.">
+                  <ListSection grid footer="The demo's folder is fictional, so Google's view of it is not drawn. In your own copy this is the club's Drive folder, live.">
                     {["Lectures", "Guest Speakers", "Club Curriculum", "Agenda and Departments", "Club Charter"].map((f) => (
                       <ListRow key={f} label={f} detail={f.includes("Curriculum") || f.includes("Charter") ? "Document" : f.includes("Agenda") ? "Spreadsheet" : "Folder"} />
                     ))}
@@ -801,84 +801,87 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
               ))}
             </ListSection>
 
-            {circle?.alumni.length ? (
-              <section className="mb-8" aria-labelledby="alumni">
-                <h2 id="alumni" className="section-header mb-2 px-1">Alumni</h2>
-                <div className="card px-4 py-3">
-                  {alumniByYear(circle.alumni).map((g) => (
-                    <p key={g.year} className="py-1 text-subhead">
-                      <span className="data mr-2 text-text-tertiary">{g.year}</span>
-                      {g.people.map((a) => `${a.name}${a.role === "member" ? "" : ` (${ROLE_WORDS[a.role].toLowerCase()})`}`).join(", ")}
-                    </p>
-                  ))}
-                </div>
-                <p className="mt-2 px-1 text-caption text-text-tertiary">Past members who chose to be listed when they left, by the year they left.</p>
-              </section>
-            ) : null}
-
-            {runs ? (
-              <div className="mb-8 grid gap-4 lg:grid-cols-2">
-                <section className="card px-4 py-4">
-                  <h2 className="section-header mb-2">Bring members in</h2>
-                  <p className="text-subhead text-text-secondary">Give this code to a member; they type it on Clubs. Anyone with it can join, so make a new one when it has gone further than the club.</p>
-                  <div className="mt-3 flex flex-wrap items-center gap-3">
-                    <span className="data rounded-control border border-hairline-strong bg-surface-2 px-3 py-1.5 text-title3 tracking-widest">{invite ?? "unreadable"}</span>
-                    {invite ? <CopyButton text={invite} label="Copy the code" /> : null}
+            {/* The alumni, bringing members in and the roles sit side by side, two to a row (Hamza, 3 Dec 2026: no empty side). */}
+            <div className="pair-grid mb-8 grid gap-4">
+              {circle?.alumni.length ? (
+                <section aria-labelledby="alumni">
+                  <h2 id="alumni" className="section-header mb-2 px-1">Alumni</h2>
+                  <div className="card px-4 py-3">
+                    {alumniByYear(circle.alumni).map((g) => (
+                      <p key={g.year} className="py-1 text-subhead">
+                        <span className="data mr-2 text-text-tertiary">{g.year}</span>
+                        {g.people.map((a) => `${a.name}${a.role === "member" ? "" : ` (${ROLE_WORDS[a.role].toLowerCase()})`}`).join(", ")}
+                      </p>
+                    ))}
                   </div>
-                  <ActionForm action={renewInviteAction} label="Make a new code" variant="secondary" size="sm" doneLabel="New code" className="mt-3">
-                    <input type="hidden" name="id" value={club.id} />
-                  </ActionForm>
-                  {club.folderId ? (
-                    <>
-                      <p className="mt-4 text-subhead text-text-secondary">Then share the club&apos;s Drive folder with them: open it in Drive, press Share, and paste these addresses.</p>
-                      <div className="mt-2 flex flex-wrap items-center gap-3">
-                        <a href={folderUrl(club.folderId)} target="_blank" rel="noreferrer" className="text-subhead text-accent-text">Open the folder in Drive</a>
-                        {addresses ? <CopyButton text={addresses} label={`Copy ${members.filter((m) => m.email).length} addresses`} /> : null}
-                      </div>
-                    </>
-                  ) : null}
+                  <p className="mt-2 px-1 text-caption text-text-tertiary">Past members who chose to be listed when they left, by the year they left.</p>
                 </section>
-                {role === "owner" ? (
+              ) : null}
+
+              {runs ? (
+                <>
                   <section className="card px-4 py-4">
-                    <h2 className="section-header mb-2">Officers and members</h2>
-                    <ActionForm action={setRoleAction} label="Save the role" variant="secondary" size="sm" doneLabel="Saved">
+                    <h2 className="section-header mb-2">Bring members in</h2>
+                    <p className="text-subhead text-text-secondary">Give this code to a member; they type it on Clubs. Anyone with it can join, so make a new one when it has gone further than the club.</p>
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      <span className="data rounded-control border border-hairline-strong bg-surface-2 px-3 py-1.5 text-title3 tracking-widest">{invite ?? "unreadable"}</span>
+                      {invite ? <CopyButton text={invite} label="Copy the code" /> : null}
+                    </div>
+                    <ActionForm action={renewInviteAction} label="Make a new code" variant="secondary" size="sm" doneLabel="New code" className="mt-3">
                       <input type="hidden" name="id" value={club.id} />
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <label className="block text-subhead">
-                          Member
+                    </ActionForm>
+                    {club.folderId ? (
+                      <>
+                        <p className="mt-4 text-subhead text-text-secondary">Then share the club&apos;s Drive folder with them: open it in Drive, press Share, and paste these addresses.</p>
+                        <div className="mt-2 flex flex-wrap items-center gap-3">
+                          <a href={folderUrl(club.folderId)} target="_blank" rel="noreferrer" className="text-subhead text-accent-text">Open the folder in Drive</a>
+                          {addresses ? <CopyButton text={addresses} label={`Copy ${members.filter((m) => m.email).length} addresses`} /> : null}
+                        </div>
+                      </>
+                    ) : null}
+                  </section>
+                  {role === "owner" ? (
+                    <section className="card px-4 py-4">
+                      <h2 className="section-header mb-2">Officers and members</h2>
+                      <ActionForm action={setRoleAction} label="Save the role" variant="secondary" size="sm" doneLabel="Saved">
+                        <input type="hidden" name="id" value={club.id} />
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <label className="block text-subhead">
+                            Member
+                            <select name="member" className={field} disabled={demo}>
+                              {members.filter((m) => m.role !== "owner" && m.email).map((m) => (
+                                <option key={m.email!} value={m.email!}>{m.name}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="block text-subhead">
+                            Role
+                            <select name="role" className={field} disabled={demo}>
+                              <option value="officer">Officer: links the folder, starts competitions, brings members in</option>
+                              <option value="adviser">Faculty adviser: an officer&apos;s rights, shown as the club&apos;s adviser</option>
+                              <option value="member">Member</option>
+                              <option value="alumnus">Alumni mentor: reads the library and reviews pitches, never competes or votes</option>
+                            </select>
+                          </label>
+                        </div>
+                        <div className="h-3" />
+                      </ActionForm>
+                      <ActionForm action={removeMemberAction} label="Remove from the club" variant="ghost" size="sm" doneLabel="Removed" className="mt-4">
+                        <input type="hidden" name="id" value={club.id} />
+                        <label className="mb-3 block text-subhead">
+                          Member to remove, with their entries
                           <select name="member" className={field} disabled={demo}>
                             {members.filter((m) => m.role !== "owner" && m.email).map((m) => (
                               <option key={m.email!} value={m.email!}>{m.name}</option>
                             ))}
                           </select>
                         </label>
-                        <label className="block text-subhead">
-                          Role
-                          <select name="role" className={field} disabled={demo}>
-                            <option value="officer">Officer: links the folder, starts competitions, brings members in</option>
-                            <option value="adviser">Faculty adviser: an officer&apos;s rights, shown as the club&apos;s adviser</option>
-                            <option value="member">Member</option>
-                            <option value="alumnus">Alumni mentor: reads the library and reviews pitches, never competes or votes</option>
-                          </select>
-                        </label>
-                      </div>
-                      <div className="h-3" />
-                    </ActionForm>
-                    <ActionForm action={removeMemberAction} label="Remove from the club" variant="ghost" size="sm" doneLabel="Removed" className="mt-4">
-                      <input type="hidden" name="id" value={club.id} />
-                      <label className="mb-3 block text-subhead">
-                        Member to remove, with their entries
-                        <select name="member" className={field} disabled={demo}>
-                          {members.filter((m) => m.role !== "owner" && m.email).map((m) => (
-                            <option key={m.email!} value={m.email!}>{m.name}</option>
-                          ))}
-                        </select>
-                      </label>
-                    </ActionForm>
-                  </section>
-                ) : null}
-              </div>
-            ) : null}
+                      </ActionForm>
+                    </section>
+                  ) : null}
+                </>
+              ) : null}
+            </div>
 
             <details className="card mb-8 px-4 py-3">
               <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-[10px] bg-surface-2 px-3 text-subhead text-text-secondary">{role === "owner" ? "Delete the club" : "Leave the club"}</summary>

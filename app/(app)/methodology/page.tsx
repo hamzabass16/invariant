@@ -27,6 +27,9 @@ import { benchmarkFor, evaluateMethodology, evaluationSymbols } from "@/lib/meth
 import { benchmarksOf, weightsFor } from "@/lib/screens";
 import { HISTORY_DAYS } from "@/lib/valuation-history";
 import { localDay, longDate } from "@/lib/time";
+import { manualContext, type ManualContext } from "@/lib/todo";
+import type { DecisionsFile } from "@/lib/decisions";
+import type { Book } from "@/lib/holdings";
 import { evaluationFor, screen, type Workspace } from "@/lib/workspace";
 
 import { addRulePackAction, confirmDraftAction, discardDraftAction, listMethodologyAction, restoreAction, unlistMethodologyAction } from "./actions";
@@ -79,6 +82,12 @@ async function versionReceipts(ws: Workspace): Promise<Map<string, string>> {
 }
 
 /** The Evaluation view's reading: since when, whether the person follows it, and each test on the book, the closes and the filings. */
+/** For each rule the person checks: the holdings it names, what the app would need and when it was last marked checked. */
+function manualNotes(findings: ReturnType<typeof evaluate>, m: Methodology, book: Book, today: string, decisions: DecisionsFile | null): Record<string, ManualContext> {
+  const ctx = contextFor(book, today, m);
+  return Object.fromEntries(findings.filter((f) => f.status === "manual").map((f) => [f.rule.id, manualContext(f.rule, m, ctx, decisions, today)]));
+}
+
 async function evaluationOf(ws: Workspace, m: Methodology, findings: ReturnType<typeof evaluate>, today: string) {
   const book = ws.book!;
   const { weights } = weightsFor(book, m, contextFor(book, today, m));
@@ -93,7 +102,7 @@ async function evaluationOf(ws: Workspace, m: Methodology, findings: ReturnType<
 export const metadata = { title: "Methodology · Invariant" };
 export const maxDuration = 800;
 
-const ORIGIN_WORDS = { document: "Read from", suggested: "Suggested from", library: "Adopted from the library:", sample: "The demo's" } as const;
+const ORIGIN_WORDS = { document: "Read from", suggested: "Suggested from", library: "Adopted from the library:", sample: "The demo's", claude: "Written by your Claude from" } as const;
 
 function Links({ draft }: { draft?: boolean }) {
   return (
@@ -206,7 +215,7 @@ export default async function MethodologyPage({ searchParams }: { searchParams: 
             </div>
             <ViewTabs current={view} counts={counts} base="/methodology" />
             <div data-tour="methodology-view">
-              {view === "checks" && findings ? <ChecksView findings={findings} m={m} ccy={book!.fx.base} /> : null}
+              {view === "checks" && findings ? <ChecksView findings={findings} m={m} ccy={book!.fx.base} manual={manualNotes(findings, m, book!, today, ws.decisions)} canRecord={ws.mode === "drive"} /> : null}
               {view === "evaluation" && judged && m ? <EvaluationView e={judged.e} file={judged.file} m={m} editable={ws.mode === "drive"} canSuggest={ws.mode === "drive" && !!ws.hasModelKey && !evalAsk.ask} error={judged.error} ask={evalAsk.ask ? <AskClaudeCard feature="evaluation" connected={evalAsk.connected} demo={ws.mode === "demo"} className="mt-1" /> : undefined} /> : null}
               {view === "classes" ? <ClassesView m={m} book={book} today={today} inputs={setup.inputs} editable={editable} /> : null}
               {view === "rules" ? <RulesView m={m} ccy={book?.fx.base ?? setup.baseCurrency} editable={editable} /> : null}
@@ -216,7 +225,8 @@ export default async function MethodologyPage({ searchParams }: { searchParams: 
               {view === "shadow" ? <ShadowView cmp={shadow} chosen={ws.preferences.shadow} editable={ws.mode === "drive"} /> : null}
               {view === "versions" ? <VersionsView entries={ws.decisions?.entries ?? []} sealed={sealed} /> : null}
             </div>
-            <div className="mt-8 grid grid-cols-1 gap-x-8 lg:grid-cols-2">
+            {/* The rule packs share the row only with the marketplace card; alone they run across it (Hamza, 3 Dec 2026: no empty side). */}
+            <div className={`mt-8 grid grid-cols-1 gap-x-8 ${editable ? "" : "lg:grid-cols-2"}`}>
               <ListSection header="Rule packs" grid footer="A few common rules, each with the figure it tests. Adding one makes a draft you check and confirm; a rule you already have is kept as it is. Remove any part of it with the × before confirming.">
                 {RULE_PACKS.map((p) => (
                   <ListRow

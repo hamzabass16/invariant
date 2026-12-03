@@ -2,6 +2,8 @@ import { AlertTriangle, Binoculars, CheckCircle2, CircleDashed, ClipboardCheck, 
 import Link from "next/link";
 import type { Route } from "next";
 
+import { decideAction } from "@/app/(app)/todo/actions";
+import { ActionForm } from "@/components/app/action-form";
 import { CopyButton } from "@/components/app/copy-button";
 import { RemoveButton } from "@/components/methodology/builder";
 import { Cited, type Citation } from "@/components/ui/cite";
@@ -11,6 +13,7 @@ import { classWaiting, computeFigure, contextFor, figureLinks, testedAs, type Fi
 import { PANELS } from "@/lib/ontology";
 import { criterionLabel, exprWords, formatUnit } from "@/lib/recipes";
 import type { InputId } from "@/lib/setup";
+import type { ManualContext } from "@/lib/todo";
 import { cn } from "@/lib/utils";
 
 /**
@@ -93,8 +96,120 @@ function pill(f: Finding) {
   return <StatusPill tone="neutral">{f.needs.length ? "Needs data" : "Not yet"}</StatusPill>;
 }
 
+/**
+ * The holdings a one-number reading is made of, each with its piece, a link
+ * to its record and, when no class places it, why: the line per class and
+ * what fell short of the nearest. Then how the reading clears. Nothing here
+ * sets a class or suggests a trade.
+ */
+function Parts({ f }: { f: Finding }) {
+  const noClass = f.parts.some((p) => p.classWhy);
+  return (
+    <div className="mt-3 border-t border-hairline pt-3">
+      <p className="mb-2 text-caption text-text-tertiary">What makes up the {f.actual}</p>
+      {/* The parts run in columns across the card, so a short line never leaves the card's right side empty (Hamza, 3 Dec 2026). */}
+      <ul className={noClass ? "grid gap-x-6 gap-y-3 sm:grid-cols-2" : "grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4"}>
+        {f.parts.map((p) => (
+          <li key={p.key}>
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              {p.symbol ? (
+                <Link href={`/holdings/${encodeURIComponent(p.symbol)}` as Route} className="text-subhead font-medium underline-offset-2 hover:underline">
+                  {p.symbol}
+                </Link>
+              ) : (
+                <span className="text-subhead font-medium">{p.label}</span>
+              )}
+              <span className="data text-footnote text-text-secondary">{p.value}</span>
+            </div>
+            {p.classWhy ? (
+              <div className="mt-1 space-y-1 text-footnote text-text-secondary">
+                <ul className="space-y-0.5">
+                  {p.classWhy.why.map((w) => (
+                    <li key={w} className="flex items-start gap-2">
+                      <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-hairline-strong" aria-hidden />
+                      {w}
+                    </li>
+                  ))}
+                </ul>
+                {p.classWhy.nearest && p.classWhy.short.length ? (
+                  <p className="text-text-tertiary">
+                    Nearest: {p.classWhy.nearest}. Not met: {p.classWhy.short.join("; ")}.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {f.clears ? (
+        <p className="mt-3 text-footnote text-text-secondary">
+          {f.clears}
+          {noClass ? (
+            <>
+              {" "}Every holding&apos;s readings are in the{" "}
+              <Link href={"/holdings#class-register" as Route} className="underline underline-offset-2">
+                Classification Register
+              </Link>
+              .
+            </>
+          ) : null}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * What a rule the app cannot measure asks of the person: the holdings its
+ * words name today, what the app would need to measure it (the
+ * methodology's own gaps), and when it was last marked checked, with the
+ * button that files that in the Decision Log.
+ */
+function ManualNotes({ f, c, canRecord }: { f: Finding; c: ManualContext; canRecord: boolean }) {
+  return (
+    <div className="mt-2 space-y-1.5 border-t border-hairline pt-2 text-footnote text-text-secondary">
+      {c.appliesTo.map((a) => (
+        <p key={a.label}>
+          <span className="text-text-tertiary">{a.label} today: </span>
+          {a.symbols.length
+            ? a.symbols.map((sym, i) => (
+                <span key={sym}>
+                  {i ? ", " : ""}
+                  <Link href={`/holdings/${encodeURIComponent(sym)}` as Route} className="underline-offset-2 hover:underline">
+                    {sym}
+                  </Link>
+                </span>
+              ))
+            : "none held"}
+        </p>
+      ))}
+      {c.needs.length ? (
+        <p>
+          <span className="text-text-tertiary">To measure it the app would need: </span>
+          {c.needs.join(" ")}
+        </p>
+      ) : (
+        <p className="text-text-tertiary">No gap in your methodology names what the app would need to measure it, so it stays your judgement.</p>
+      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className={c.checked && !c.stale ? "text-ok" : undefined}>{c.checked ? `Last marked checked ${c.checked.date}${c.stale ? ", over a week ago" : ""}.` : "Not marked checked yet."}</p>
+        {canRecord ? (
+          <ActionForm action={decideAction} label="Mark checked" pendingLabel="Filing" variant="secondary" size="sm">
+            <input type="hidden" name="act" value="check" />
+            <input type="hidden" name="on" value={`manual:${f.rule.id}`} />
+            <input type="hidden" name="symbol" value="" />
+            <input type="hidden" name="title" value={`Yours to check: ${f.rule.text}`.slice(0, 300)} />
+            <input type="hidden" name="reading" value="" />
+            <input type="hidden" name="outcome" value="checked" />
+          </ActionForm>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 /** The checks: a count per group, then each group as a card, the worst first; the rule's own words lead, the figure and the reading follow. */
-export function ChecksView({ findings, m, ccy }: { findings: Finding[]; m: Methodology; ccy: string }) {
+export function ChecksView({ findings, m, ccy, manual = {}, canRecord = false }: { findings: Finding[]; m: Methodology; ccy: string; manual?: Record<string, ManualContext>; canRecord?: boolean }) {
   const groups = GROUPS.map((g) => ({ g, rows: findings.filter(g.match) }));
   return (
     <div data-view="checks">
@@ -115,8 +230,8 @@ export function ChecksView({ findings, m, ccy }: { findings: Finding[]; m: Metho
             </div>
             <p className="mb-3 px-1 text-footnote text-text-tertiary">{g.about}</p>
             {g.id === "manual" ? (
-              // Cards in two columns with the accent, so a long list reads as items, not a block (Hamza, 15 Oct 2026).
-              <ul className="grid gap-2 lg:grid-cols-2">
+              // Cards in two columns with the accent, so a long list reads as items, not a block (Hamza, 15 Oct 2026); one alone takes the whole row and a last odd one sits centred (3 Dec 2026: no empty side).
+              <ul className={cn("grid gap-2", rows.length > 1 && "pair-grid lg:grid-cols-2")}>
                 {rows.map((f) => (
                   <li key={f.rule.id} id={`rule-${f.rule.id}`} className="scroll-mt-24">
                     <Cited cites={citeOf(f)} className="h-full">
@@ -129,6 +244,7 @@ export function ChecksView({ findings, m, ccy }: { findings: Finding[]; m: Metho
                           </span>
                         </div>
                         <p className="mt-2 text-subhead">{f.rule.text}</p>
+                        {manual[f.rule.id] ? <ManualNotes f={f} c={manual[f.rule.id]} canRecord={canRecord} /> : null}
                       </div>
                     </Cited>
                   </li>
@@ -168,6 +284,7 @@ export function ChecksView({ findings, m, ccy }: { findings: Finding[]; m: Metho
                             Limit <span className="data text-body text-text-secondary">{f.limit}</span>
                           </span>
                         ) : null}
+                        {f.gap ? <span className="data text-footnote text-text-secondary">{f.gap}</span> : null}
                       </div>
                     ) : null}
                     <p className="mt-1 text-footnote text-text-tertiary">{testedAs(f.rule, m, ccy)}.</p>
@@ -175,11 +292,20 @@ export function ChecksView({ findings, m, ccy }: { findings: Finding[]; m: Metho
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {f.offenders.slice(0, 8).map((o) => (
                           <Chip key={o.key} tone={g.id === "breach" ? "warn" : undefined}>
-                            {o.label} <span className="data ml-1">{o.value}</span>
+                            {o.symbol ? (
+                              <Link href={`/holdings/${encodeURIComponent(o.symbol)}` as Route} className="underline-offset-2 hover:underline">
+                                {o.label}
+                              </Link>
+                            ) : (
+                              o.label
+                            )}{" "}
+                            <span className="data ml-1">{o.value}</span>
+                            {o.gap ? <span className="data ml-1 opacity-80">· {o.gap}</span> : null}
                           </Chip>
                         ))}
                       </div>
                     ) : null}
+                    {f.parts.length ? <Parts f={f} /> : f.clears ? <p className="mt-2 text-footnote text-text-secondary">{f.clears}</p> : null}
                    </div>
                    </Cited>
                   </li>

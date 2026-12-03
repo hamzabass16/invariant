@@ -155,7 +155,8 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
                 <p className="mt-3 px-1 text-caption text-text-tertiary">Each item is a shared thesis, a card&apos;s weights that moved a point or more, or the card itself; in percent, never an amount. Not investment advice, theirs or anyone&apos;s.</p>
               </section>
 
-              <aside className="min-w-0 space-y-6">
+              {/* The rail stays in view beside the feed and scrolls on its own, so neither side runs on alone past the other (Hamza, 3 Dec 2026: no empty side). */}
+              <aside className="min-w-0 space-y-6 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
                 {index ? (
                   <section aria-labelledby="most-held">
                     <h2 id="most-held" className="section-header mb-2 px-1">Most held</h2>

@@ -56,6 +56,8 @@ export const EMPTY_ALERTS: AlertsFile = { version: 1, items: [], checkedAt: null
 
 /** Cleared alerts are kept this many days, then dropped. */
 export const KEEP_CLEARED_DAYS = 30;
+/** Days before the same alert, fired again after it cleared, is emailed again; Notifications shows it at once. Shorter than KEEP_CLEARED_DAYS, so the last email is still on file. */
+export const EMAIL_AGAIN_DAYS = 7;
 /** The keys of watchlist levels: only a check with prices can say they cleared. */
 export const WATCH_PREFIX = "watch:";
 /** The keys of a holding's 2% move in a session: only a check with the recaps can say they cleared. */
@@ -162,7 +164,10 @@ export function reconcile(prev: AlertsFile | null, current: readonly Notice[], n
  */
 export function toEmail(file: AlertsFile, now: string): AlertItem[] {
   const since = new Date(Date.parse(`${now.slice(0, 10)}T00:00:00.000Z`) - 86_400_000).toISOString();
-  return file.items.filter((i) => i.clearedAt === null && i.dismissedAt === null && i.emailedAt === null && i.firedAt >= since && emailWorthy(i));
+  // A condition that cleared and held again (a price back over a level and under it once more) is emailed again only after EMAIL_AGAIN_DAYS (Hamza, 1 Dec 2026: the same alert two days running).
+  const again = new Date(Date.parse(now) - EMAIL_AGAIN_DAYS * 86_400_000).toISOString();
+  const lately = new Set(file.items.filter((i) => i.emailedAt !== null && i.emailedAt >= again).map((i) => i.key));
+  return file.items.filter((i) => i.clearedAt === null && i.dismissedAt === null && i.emailedAt === null && i.firedAt >= since && emailWorthy(i) && !lately.has(i.key));
 }
 
 /** Marks alerts emailed, so the next check does not send them again. */

@@ -9,7 +9,7 @@ import { execSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 import { groupNav, initialsOf, NAV, NAV_GROUPS, navFor, SETTINGS, settingsHrefsFor, tabsFor } from "../components/app/nav-items";
-import { alertsEmail, alertsFileSchema, alertsView, dismiss, emailWorthy, levelNotices, newsWorthy, markEmailed, newTrades, NEW_TRADE_DAYS, readIds, reconcile, reconcilePrefix, statementNotices, toEmail, TRADE_PREFIX, tradeNotices, tradeWords, triggerNotices, unreadAlerts, WATCH_PREFIX } from "../lib/alerts";
+import { alertsEmail, alertsFileSchema, alertsView, dismiss, EMAIL_AGAIN_DAYS, emailWorthy, levelNotices, newsWorthy, markEmailed, newTrades, NEW_TRADE_DAYS, readIds, reconcile, reconcilePrefix, statementNotices, toEmail, TRADE_PREFIX, tradeNotices, tradeWords, triggerNotices, unreadAlerts, WATCH_PREFIX } from "../lib/alerts";
 import { COMMUNITY_PREFIX } from "../lib/community";
 import { parseScreenWordsResponse, screenClass, screenFilterWords } from "../lib/screen-words";
 import { screenWith } from "../lib/screener";
@@ -40,6 +40,11 @@ import type { TodoItem } from "../lib/todo";
 import { mayReload, mendsOnReload, pageFailedWords, RELOAD_GUARD_MS, unreachedKind, unreachedSentence, DIRECT_UPLOAD_MAX_BYTES, UPLOAD_MAX_BYTES, uploadTooLarge } from "../lib/reach";
 import { closeRecap, deviceLabel, EMPTY_PUSH, MAX_DEVICES, recapDue, recapItems, recapSent, subscriptionSchema, withDevice, withoutDevices } from "../lib/push";
 import { HUNTER_PREFIX } from "../lib/alerts";
+import { ECON_EVENTS } from "../lib/econ-calendar";
+import { readFrom, reportable } from "../lib/macro-report";
+import { resultsFilings, type ResultsFiling } from "../lib/reaction-history";
+import { slotKey, type Schedule } from "../lib/report";
+import { EVENT_WAKE_HOURS, eventWakes, hintDue, nextReviewAt, resultsWakes, symbolsToAsk, watchRows } from "../lib/wake";
 import { bookAfter, checkTrade } from "../lib/trade-check";
 import { decisionsFileSchema } from "../lib/decisions";
 import { filingsFileSchema } from "../lib/filings";
@@ -223,8 +228,10 @@ const modsInd = modulesFor(setup({ methodology: mInd }), dani);
   const images = readFileSync("components/newsletters/newsletter-images.tsx", "utf8");
   {
     // Hamza, 23 Oct 2026: never a long card beside an empty column. A two-column page flows its sections through both columns, and a half column's grid keeps two to a row.
-    const pages = ["holdings/[symbol]", "theses/[symbol]", "theses/market/[id]", "trades/[symbol]", "trades", "account", "more", "help", "check"].map((p) => readFileSync(`app/(app)/${p}/page.tsx`, "utf8"));
+    const pages = ["holdings/[symbol]", "theses/[symbol]", "theses/market/[id]", "trades", "account", "more", "help", "check"].map((p) => readFileSync(`app/(app)/${p}/page.tsx`, "utf8"));
     const css = readFileSync("app/globals.css", "utf8");
+    // Hamza, 3 Dec 2026: no screen leaves a side empty. A company's fills and lots run across the page, and the smoke run fails on an empty side.
+    check("a company's fills and closed lots run across the page, and the smoke run checks every screen for an empty side", !readFileSync("app/(app)/trades/[symbol]/page.tsx", "utf8").includes('className="flow-cols"') && /emptySides\(page\)/.test(readFileSync("scripts/smoke.ts", "utf8")) && /MIN_EMPTY_COLUMNS = 5/.test(readFileSync("scripts/fill-audit.ts", "utf8")));
     check("two-column pages flow their sections through both columns, so neither ends long before the other", pages.every((s) => s.includes('className="flow-cols"') && !s.includes('className="grid gap-8 lg:grid-cols-2"')) && /\.flow-cols \{ column-count: 2;/.test(css) && /\.flow-col \{ display: contents; \}/.test(css) && /\.flow-cols \.trio-grid \{ grid-template-columns: repeat\(4/.test(css));
     const holding = readFileSync("app/(app)/holdings/[symbol]/page.tsx", "utf8");
     check("a holding's triggers and rules are lists, its geography a donut, its amounts shortened", /<ListSection header=\{`Triggers and kill signals/.test(holding) && /<ListSection header=\{`Rules on this holding/.test(holding) && /<CompanyGeography geography=/.test(holding) && /fieldText\(k, v,/.test(holding) && readFileSync("app/(app)/community/page.tsx", "utf8").includes("<details className=\"card px-4 py-3\">"));
@@ -354,6 +361,11 @@ for (const width of [240, 311, 343, 480, 560, 900]) {
   check("the email carries what fired today or yesterday, never an old firing or a routine filings read", mail.length === first.file.items.length && !mail.some((i) => i.key === "study:x" || i.key === "filings") && !emailWorthy({ key: "filings", tone: "ok" }) && emailWorthy({ key: "filings", tone: "warn" }));
   const sent = markEmailed(first.file, mail.map((i) => i.id), t0);
   check("an emailed alert is not emailed again", toEmail(sent, `${today}T18:00:00.000Z`).length === 0 && toEmail(reconcile(sent, notices, `${today}T18:00:00.000Z`).file, `${today}T18:00:00.000Z`).length === 0);
+  // Hamza, 1 Dec 2026: the same price level and five-year low emailed again a day or a week after the last.
+  const relapsed = reconcile(reconcile(sent, [], `${tomorrow}T06:00:00.000Z`).file, notices.map((n) => ({ ...n, date: tomorrow })), `${tomorrow}T18:00:00.000Z`);
+  const weekOn = "2026-10-19";
+  const relapsedLater = reconcile(reconcile(sent, [], `${weekOn}T06:00:00.000Z`).file, notices.map((n) => ({ ...n, date: weekOn })), `${weekOn}T18:00:00.000Z`);
+  check(`an alert that clears and holds again is on Notifications at once but emailed again only after ${EMAIL_AGAIN_DAYS} days`, relapsed.fired.length === notices.length && toEmail(relapsed.file, `${tomorrow}T18:00:00.000Z`).length === 0 && toEmail(relapsedLater.file, `${weekOn}T18:00:00.000Z`).length === notices.length);
   const dismissed = dismiss(first.file, first.file.items[0].id, t0);
   check("a dismissed alert leaves the view, the unread count and the email, and stays dismissed while it holds", !alertsView(dismissed).now.some((i) => i.id === first.file.items[0].id) && alertsView(dismissed).dismissed === 1 && !unreadAlerts(dismissed, null).some((i) => i.id === first.file.items[0].id) && !toEmail(dismissed, t0).some((i) => i.id === first.file.items[0].id) && reconcile(dismissed, notices, `${today}T18:00:00.000Z`).file.items.find((i) => i.id === first.file.items[0].id)?.dismissedAt === t0);
   check("unread is what fired after the person last marked everything read", unreadAlerts(first.file, null).length === first.file.items.length && unreadAlerts(first.file, `${today}T09:00:00.000Z`).length === 0 && unreadAlerts(first.file, "2026-10-10T20:00:00.000Z").length === first.file.items.length);
@@ -910,6 +922,41 @@ for (const width of [240, 311, 343, 480, 560, 900]) {
   const routes = ["dispatch", "results", "alerts", "evening", "hunter", "reports", "screener"].map((c) => `app/api/cron/${c}/route.ts`).concat("app/api/jobs/run/route.ts");
   check("dispatcher: a cron once an hour, past the reviews' run so the database wakes once (Hamza, 25 Nov 2026), the crons and workers given 800 seconds, and a job's lock outlives any function", crons.some((c) => c.path === "/api/cron/dispatch" && c.schedule === "6 * * * *") && crons.some((c) => c.path === "/api/cron/reviews" && c.schedule.startsWith("5 ")) && routes.every((f) => /export const maxDuration = 800;/.test(readFileSync(f, "utf8"))) && LOCK_MINUTES * 60 > 800 && WORKER_START_MS < 800_000 && /refuseUnlessCron\(request\)/.test(readFileSync("app/api/cron/dispatch/route.ts", "utf8")));
   check("results watch: a cron every quarter hour, queuing anyone only in the results hours or after a calendar event (Hamza, 7 Nov 2026), each run its own quarter hour", crons.filter((c) => c.path === "/api/cron/results").map((c) => c.schedule).join("|") === "*/15 * * * *" && resultsHours(new Date("2026-11-04T12:44:59Z")) && !resultsHours(new Date("2026-11-04T16:00:00Z")) && !resultsHours(new Date("2026-11-07T12:00:00Z")) && /!resultsHours\(now\) && !eventWindowOpen\(ECON_EVENTS, now\)/.test(readFileSync("app/api/cron/results/route.ts", "utf8")) && runSlot("results", new Date("2026-11-04T12:44:59Z")) === "2026-11-04T12:30" && runSlot("results", new Date("2026-11-04T12:45:00Z")) === "2026-11-04T12:45" && expired("results", at, new Date("2026-11-02T07:30:00Z")));
+  {
+    // The database sleeps unless a run has something to do (Hamza, 2 Dec 2026: "remain on the free plan").
+    const ny = { date: "2026-12-02", minutes: 16 * 60 + 45 };
+    const now = new Date("2026-12-02T21:45:00Z");
+    const fresh = now.toISOString();
+    const rows = watchRows(
+      [
+        { symbol: "MSFT", entry: { date: "2026-12-02", time: "post" }, readAt: fresh },
+        { symbol: "ASML", entry: { date: "2026-12-02", time: "pre" }, readAt: fresh },
+        { symbol: "XYZ", entry: { date: "2026-12-02", time: "pre" }, readAt: fresh },
+        { symbol: "OLD", entry: { date: "2026-12-02", time: "pre" }, readAt: "2026-11-20T06:00:00Z" },
+        { symbol: "BAD", entry: { date: "tomorrow" }, readAt: fresh },
+      ],
+      now,
+    );
+    check("wake: the followed list leaves out a row no read has kept for a week and one that does not parse", rows.map((r) => r.symbol).join(",") === "MSFT,ASML,XYZ");
+    const submissions = { filings: { recent: { accessionNumber: ["0001-26-000101", "0001-26-000102", "0001-26-000103", "0001-26-000104", "0001-26-000090"], form: ["8-K", "8-K", "6-K", "10-Q", "8-K"], filingDate: ["2026-12-02", "2026-12-02", "2026-12-02", "2026-12-02", "2026-11-20"], acceptanceDateTime: ["2026-12-02T16:05:00.000Z", "2026-12-02T09:00:00.000Z", "2026-12-02T07:00:00.000Z", "2026-12-02T16:10:00.000Z", "2026-11-20T16:05:00.000Z"], items: ["2.02,9.01", "5.02", "", "", "2.02"] } } };
+    const filed = resultsFilings(submissions, "2026-11-30");
+    check("wake: the filings that may carry results are an 8-K with item 2.02 and any 6-K, dated and timed by the SEC's acceptance", filed.map((f) => `${f.form}:${f.accession}:${f.time}`).join("|") === "8-K:0001-26-000101:post|6-K:0001-26-000103:pre", JSON.stringify(filed));
+    const found = new Map<string, ResultsFiling[] | null>([["MSFT", filed.filter((f) => f.form === "8-K")], ["ASML", []], ["XYZ", null]]);
+    check("wake: a filing wakes the watch once its company's hour has come, a company the SEC cannot be asked about wakes it at its hour, and one with nothing filed does not", resultsWakes(rows, found, ny).join("|") === "filing:MSFT:0001-26-000101|results:XYZ:2026-12-02" && resultsWakes(rows, found, { ...ny, minutes: 16 * 60 + 10 }).join("|") === "results:XYZ:2026-12-02", resultsWakes(rows, found, ny).join("|"));
+    check("wake: the SEC is asked only for companies whose hour has come, and, where no calendar is read, for every company followed", symbolsToAsk(rows, { date: "2026-12-02", minutes: 6 * 60 }).length === 0 && symbolsToAsk(rows, { date: "2026-12-02", minutes: 8 * 60 }).join(",") === "ASML,XYZ" && symbolsToAsk(rows, { date: "2026-12-04", minutes: 8 * 60 }).length === 0 && symbolsToAsk([{ symbol: "NVDA", entry: { date: null, time: null }, readAt: fresh }], { date: "2026-12-02", minutes: 6 * 60 }).join(",") === "NVDA");
+    const event = reportable(ECON_EVENTS)[0];
+    const from = readFrom(event);
+    const at = (ms: number) => eventWakes([event], new Date(from + ms));
+    check("wake: an event wakes the watch as its report can be read and once more an early retry later, each within three hours", at(-60_000).length === 0 && at(10 * 60_000).length === 1 && at(2 * 3_600_000 + 10 * 60_000).length === 2 && at(5 * 3_600_000 + 30 * 60_000).length === 0 && EVENT_WAKE_HOURS === 3);
+    const sunday: Schedule = { day: 0, hour: 8, zone: "Europe/Athens", prose: false, cadence: "both" };
+    const wednesday = new Date("2026-12-02T10:30:00Z");
+    const settled = { schedule: sunday, lastSlot: slotKey(sunday, wednesday), lastOutcome: "sent 2026-11-29T06:05:00.000Z" };
+    check("wake: the reviews' hint is the hour the next slot opens, on the person's own clock", nextReviewAt([settled], wednesday)?.toISOString() === "2026-12-06T06:00:00.000Z", String(nextReviewAt([settled], wednesday)?.toISOString()));
+    check("wake: a review due now, or a claim still running, wakes the database now or at the next hour, and no one enrolled is no hint", nextReviewAt([settled, { ...settled, lastSlot: null }], wednesday)?.getTime() === wednesday.getTime() && nextReviewAt([settled, { ...settled, lastOutcome: "running 2026-12-02T10:20:00.000Z" }], wednesday)?.toISOString() === "2026-12-02T11:00:00.000Z" && nextReviewAt([], wednesday) === null);
+    check("wake: a hint not kept wakes the database, a hint of nothing never does, and a time wakes it once it has come", hintDue(undefined, wednesday) && !hintDue(null, wednesday) && hintDue("2026-12-02T10:00:00.000Z", wednesday) && !hintDue("2026-12-02T11:00:00.000Z", wednesday));
+    const src = (f: string) => readFileSync(f, "utf8");
+    check("wake: the results watch, the reviews and the dispatcher ask their hint before the database, the runs keep it after, and the earnings read keeps the followed days for no one by name", /await resultsWake\(now\)/.test(src("app/api/cron/results/route.ts")) && /reviewsDue\(now\)/.test(src("app/api/cron/reviews/route.ts")) && /primeReviews\(\)/.test(src("app/api/cron/reviews/route.ts")) && /queueDue\(/.test(src("app/api/cron/dispatch/route.ts")) && /primeQueue\(\)/.test(src("lib/jobs-run.ts")) && /forgetQueue\(\)/.test(src("lib/jobs-run.ts")) && /primeWatch\(now\)/.test(src("app/api/cron/reports/route.ts")) && /keepWatch\(/.test(src("lib/earnings-run.ts")) && /forgetReviews\(\)/.test(src("lib/registry.ts")) && !/email|owner/.test(src("lib/wake-run.ts").slice(src("lib/wake-run.ts").indexOf("export async function keepWatch"), src("lib/wake-run.ts").indexOf("export async function primeWatch"))));
+  }
   check("sign-up: codes are limited per address and per network across instances", /allow\(limitKey\("code-address", email\), CODES_PER_ADDRESS, 3600\)/.test(readFileSync("app/sign-up/actions.ts", "utf8")) && (readFileSync("app/sign-up/actions.ts", "utf8").match(/await codeLimit\(email\)/g) ?? []).length === 2);
 }
 
@@ -950,12 +997,12 @@ for (const width of [240, 311, 343, 480, 560, 900]) {
   const own = (base: number) => ({ low: null, base, high: null, asOf: "2026-11-01", basis: null });
   const rows = gridRows(p, { AAA: { classLabel: "Compounder", fields: { pfcf_ratio: 25, forward_pe: 30, consensus_forward_pe: 28, roic_pct: null }, own: own(120) }, BBB: { classLabel: null, fields: { pfcf_ratio: -4 }, own: null } });
   check("the grid's rows are the positions, largest first, each weight a share of net worth and the day and the gain points of the book", rows.map((r) => r.symbol).join(",") === "AAA,BBB,CCC" && rows[0].weight === 60 && rows[0].dayPts === 1.2 && rows[1].dayPts === -0.6 && rows[0].totalPts === -2 && rows[2].dayPts === null, rows.map((r) => `${r.symbol}:${r.weight}:${r.dayPts}`).join(" "));
-  check("the move to the person's base is their own arithmetic on the price, null without a base or a price", rows[0].toFairPct === 20 && rows[0].toFairMoney === 120 && rows[1].toFairPct === null && rows[2].toFairPct === null);
+  check("the price against the person's fair value is their own arithmetic, negative while under it, null without a base or a price", rows[0].fair === 120 && rows[0].fairGapPct === -16.67 && rows[0].fairGapMoney === -120 && rows[1].fairGapPct === null && rows[2].fair === null && rows[2].fairGapPct === null, JSON.stringify(rows[0]));
   check("Fwd P/E reads the analysts' before the filings', FCF yield is the inverse of a positive P/FCF, and a figure not read is null, never zero", cellOf(rows[0], "fwd_pe") === 28 && cellOf(rows[0], "fcf_yield") === 4 && cellOf(rows[1], "fcf_yield") === null && cellOf(rows[0], "roic_pct") === null && cellOf(rows[2], "pe_ratio") === null);
   const mv = dayMovers(rows);
   check("contributors and detractors are the day's money each way, an unread day in neither", mv.up.map((r) => r.symbol).join() === "AAA" && mv.down.map((r) => r.symbol).join() === "BBB");
   const fair = gridFair(rows);
-  check("the book against the person's bases counts only the holdings with one and says how much of the listed book that is", fair?.value === 600 && fair.fair === 720 && fair.toFairPct === 20 && fair.coveredPct === 60 && fair.count === 1 && gridFair(rows.slice(1)) === null);
+  check("the book against the person's bases counts only the holdings with one and says how much of the listed book that is", fair?.value === 600 && fair.fair === 720 && fair.gapPct === -16.67 && fair.coveredPct === 60 && fair.count === 1 && gridFair(rows.slice(1)) === null);
   const slices = ["A", "B", "C", "D", "E", "F", "G"].map((k, i) => ({ key: k, label: k, value: 14 - i, color: "x", group: "g" })).concat([{ key: "cash", label: "Cash", value: 5, color: "c", group: "Cash" }]);
   const fold = foldAllocation(slices, "o");
   check("the allocation names the five largest holdings, folds the rest into Other with its count and keeps cash apart", fold.slices.map((s) => s.label).join(",") === "A,B,C,D,E,Other (2),Cash" && fold.topShare === 60 && fold.count === 7 && fold.slices.find((s) => s.key === "other")?.value === 17, fold.slices.map((s) => `${s.label}:${s.value}`).join(" "));

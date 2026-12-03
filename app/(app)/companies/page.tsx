@@ -27,6 +27,10 @@ const TICKER = /^[A-Z][A-Z0-9.-]{0,9}$/;
  * watched is read when its page is opened (lib/company-run.ts
  * publicCompanyEntry). The demo searches the companies it carries.
  */
+// A list takes a column for each company it shows, up to the whole row.
+const gridFor = (n: number) => (n === 2 ? ("wide" as const) : n > 0);
+const spanFor = (n: number) => (n >= 3 ? "lg:col-span-3" : n === 2 ? "lg:col-span-2" : undefined);
+
 export default async function CompaniesPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const ws = await screen("overview");
   const demo = ws.mode === "demo";
@@ -84,37 +88,40 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
           </button>
         </form>
 
-        {typed ? (
-          <ListSection grid={results.length > 0} header={results.length ? `Matches · ${results.length}${results.length >= SEARCH_MAX ? "+" : ""}` : "Matches"} footer={demo ? "The demo searches the companies it carries." : `From the SEC's list of every company that files with it, the largest first.${results.length >= SEARCH_MAX ? " Type more of the name to narrow it." : ""}`}>
-            {results.length ? (
-              results.map((r) => card(r.ticker, r.title, where(r.ticker) ?? undefined))
-            ) : problem ? (
-              <ListRow wrap label={problem} />
-            ) : !demo && !contact ? (
-              TICKER.test(asTicker) ? (
-                <ListLinkRow href={companyHref(asTicker) as Route} label={`Open ${asTicker}`} detail="Confirm the contact the SEC will see, on Setup under Company filings, to search by name and read any company's filings." />
+        {/* Short lists sit side by side, a column for each company, so a list of one never leaves its row empty (Hamza, 3 Dec 2026: no empty side). */}
+        <div className="lg:grid lg:grid-cols-3 lg:gap-x-6">
+          {typed ? (
+            <ListSection grid={gridFor(results.length)} className={spanFor(results.length)} header={results.length ? `Matches · ${results.length}${results.length >= SEARCH_MAX ? "+" : ""}` : "Matches"} footer={demo ? "The demo searches the companies it carries." : `From the SEC's list of every company that files with it, the largest first.${results.length >= SEARCH_MAX ? " Type more of the name to narrow it." : ""}`}>
+              {results.length ? (
+                results.map((r) => card(r.ticker, r.title, where(r.ticker) ?? undefined))
+              ) : problem ? (
+                <ListRow wrap label={problem} />
+              ) : !demo && !contact ? (
+                TICKER.test(asTicker) ? (
+                  <ListLinkRow href={companyHref(asTicker) as Route} label={`Open ${asTicker}`} detail="Confirm the contact the SEC will see, on Setup under Company filings, to search by name and read any company's filings." />
+                ) : (
+                  <ListRow wrap label="Confirm the contact the SEC will see, on Setup under Company filings, and every company that files with the SEC can be found by name." />
+                )
               ) : (
-                <ListRow wrap label="Confirm the contact the SEC will see, on Setup under Company filings, and every company that files with the SEC can be found by name." />
-              )
-            ) : (
-              <ListRow wrap label={`No company the SEC lists matches "${typed}". A company listed only abroad files nothing with the SEC.`} />
-            )}
+                <ListRow wrap label={`No company the SEC lists matches "${typed}". A company listed only abroad files nothing with the SEC.`} />
+              )}
+            </ListSection>
+          ) : null}
+
+          <ListSection grid={gridFor(held.length)} className={spanFor(held.length)} header={`Your holdings · ${held.length}`}>
+            {held.length ? held.map((h) => card(h.symbol, names.get(h.symbol), h.weight !== null ? `${h.weight.toFixed(1)}%` : undefined)) : <ListRow wrap label="No listed company in the book yet." />}
           </ListSection>
-        ) : null}
 
-        <ListSection grid={held.length > 0} header={`Your holdings · ${held.length}`}>
-          {held.length ? held.map((h) => card(h.symbol, names.get(h.symbol), h.weight !== null ? `${h.weight.toFixed(1)}%` : undefined)) : <ListRow wrap label="No listed company in the book yet." />}
-        </ListSection>
-
-        <ListSection grid={watched.length > 0} header={`Your watchlist · ${watched.length}`} footer={watched.length ? undefined : "Add to watchlist on a company's page puts it here, and its filings are then read each morning."}>
-          {watched.length ? watched.map((s) => card(s, names.get(s) ?? "On your watchlist")) : <ListRow wrap label="Nothing on the watchlist yet." />}
-        </ListSection>
-
-        {traded.length ? (
-          <ListSection grid header={`Traded before · ${traded.length}`}>
-            {traded.map((s) => card(s, names.get(s) ?? "No longer held"))}
+          <ListSection grid={gridFor(watched.length)} className={spanFor(watched.length)} header={`Your watchlist · ${watched.length}`} footer={watched.length ? undefined : "Add to watchlist on a company's page puts it here, and its filings are then read each morning."}>
+            {watched.length ? watched.map((s) => card(s, names.get(s) ?? "On your watchlist")) : <ListRow wrap label="Nothing on the watchlist yet." />}
           </ListSection>
-        ) : null}
+
+          {traded.length ? (
+            <ListSection grid={gridFor(traded.length)} className={spanFor(traded.length)} header={`Traded before · ${traded.length}`}>
+              {traded.map((s) => card(s, names.get(s) ?? "No longer held"))}
+            </ListSection>
+          ) : null}
+        </div>
 
         <p className="px-1 text-caption text-text-tertiary">Each page is the company&rsquo;s filings, price, insiders, short interest and news. Not investment advice.</p>
       </PageBody>

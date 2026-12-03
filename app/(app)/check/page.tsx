@@ -67,57 +67,56 @@ export default async function CheckPage({ searchParams }: { searchParams: Promis
     <>
       <PageHeader fresh={<ScreenFreshness />} title="Trade check" subtitle={m ? `Before any order: the weight after the trade against its cap, and every rule of ${m.name} run again.` : "Before any order: the weight after the trade. Rules come once a methodology is confirmed."} />
       <PageBody>
-        <div className="flow-cols">
-          <div className="flow-col">
-            {slots.includes("trade_form") ? (
-              <ListSection header="Trade" className="mb-8">
-                <form method="get" className="space-y-4 px-4 py-4">
-                  <fieldset>
-                    <legend className={label}>Side</legend>
-                    <div className="mt-1 inline-flex rounded-[10px] bg-surface-2 p-1">
-                      {(["buy", "sell"] as const).map((s) => (
-                        <label key={s} className={`inline-flex h-9 cursor-pointer items-center rounded-[8px] px-4 text-subhead ${side === s ? "bg-surface text-text" : "text-text-secondary"}`}>
-                          <input type="radio" name="side" value={s} defaultChecked={side === s} className="sr-only" />
-                          {s === "buy" ? "Buy" : "Sell"}
-                        </label>
+        {/* The form runs across the page in one row from 1024px, the result under it (Hamza, 3 Dec 2026: no empty side). */}
+        {slots.includes("trade_form") ? (
+          <ListSection header="Trade" className="mb-8">
+            <form method="get" className="grid gap-4 px-4 py-4 lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
+              <fieldset>
+                <legend className={label}>Side</legend>
+                <div className="mt-1 inline-flex rounded-[10px] bg-surface-2 p-1">
+                  {(["buy", "sell"] as const).map((s) => (
+                    <label key={s} className={`inline-flex h-9 cursor-pointer items-center rounded-[8px] px-4 text-subhead ${side === s ? "bg-surface text-text" : "text-text-secondary"}`}>
+                      <input type="radio" name="side" value={s} defaultChecked={side === s} className="sr-only" />
+                      {s === "buy" ? "Buy" : "Sell"}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <label className={label}>
+                Holding or watched symbol
+                <select name="symbol" defaultValue={symbol} className={field} required>
+                  <option value="">Choose</option>
+                  <optgroup label="Holdings">
+                    {held.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </optgroup>
+                  {watched.length ? (
+                    <optgroup label="Watchlist">
+                      {watched.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
                       ))}
-                    </div>
-                  </fieldset>
-                  <label className={label}>
-                    Holding or watched symbol
-                    <select name="symbol" defaultValue={symbol} className={field} required>
-                      <option value="">Choose</option>
-                      <optgroup label="Holdings">
-                        {held.map((s) => (
-                          <option key={s} value={s}>
-                            {s}
-                          </option>
-                        ))}
-                      </optgroup>
-                      {watched.length ? (
-                        <optgroup label="Watchlist">
-                          {watched.map((s) => (
-                            <option key={s} value={s}>
-                              {s}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ) : null}
-                    </select>
-                  </label>
-                  <label className={label}>
-                    Amount in {ccy}
-                    <input name="amount" type="number" min={1} step="any" defaultValue={asked ? amount : ""} className={field} required inputMode="decimal" />
-                  </label>
-                  <button type="submit" className={buttonStyles({ variant: "primary" })}>
-                    Check
-                  </button>
-                  <p className="text-footnote text-text-tertiary">A symbol not listed is added on the Watchlist first. Nothing here places an order.</p>
-                </form>
-              </ListSection>
-            ) : null}
-          </div>
+                    </optgroup>
+                  ) : null}
+                </select>
+              </label>
+              <label className={label}>
+                Amount in {ccy}
+                <input name="amount" type="number" min={1} step="any" defaultValue={asked ? amount : ""} className={field} required inputMode="decimal" />
+              </label>
+              <button type="submit" className={buttonStyles({ variant: "primary" })}>
+                Check
+              </button>
+              <p className="text-footnote text-text-tertiary lg:col-span-4">A symbol not listed is added on the Watchlist first. Nothing here places an order.</p>
+            </form>
+          </ListSection>
+        ) : null}
 
+        <div className="flow-cols">
           <div className="flow-col">
             {result ? (
               <>

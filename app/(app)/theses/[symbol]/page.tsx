@@ -19,6 +19,7 @@ import { DeckEmbed } from "@/components/theses/deck-embed";
 import { EvidenceList } from "@/components/theses/evidence-list";
 import { FigureGrid } from "@/components/theses/figure-grid";
 import { HunterFinds } from "@/components/theses/hunter-finds";
+import { ResearchDocs } from "@/components/theses/research-docs";
 import { NoteForm } from "@/components/theses/note-form";
 import { ThesisForm } from "@/components/theses/thesis-form";
 import { ValuationCalculator } from "@/components/theses/valuation-calculator";
@@ -47,12 +48,13 @@ import { valuationDefaults } from "@/lib/valuation";
 import { proposalFor } from "@/lib/thesis-review";
 import { huntFor, huntKey } from "@/lib/thesis-hunter";
 import { pricedFactsFrom } from "@/lib/research-agent";
-import { earningsFor, researchFor, screen, screenerFor, thesesFor, thesisHunterFor, thesisProposalsFor, thesisWritesFor } from "@/lib/workspace";
+import { earningsFor, researchFor, screen, screenerFor, thesesFor, thesisHunterFor, thesisProposalsFor, thesisResearchFor, thesisWritesFor } from "@/lib/workspace";
+import { researchOf } from "@/lib/thesis-research";
 
 import { removeThesisAction, saveValuationAction } from "../actions";
 
 // Hunt now runs the Thesis Hunter on the person's model, with a few web searches.
-export const maxDuration = 300;
+export const maxDuration = 800;
 
 export async function generateMetadata({ params }: { params: Promise<{ symbol: string }> }) {
   const { symbol } = await params;
@@ -88,7 +90,7 @@ export default async function ThesisPage({ params }: { params: Promise<{ symbol:
   const symbol = decodeURIComponent(raw).toUpperCase();
   if (!/^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol)) notFound();
   const today = localDay();
-  const [{ file, error }, earnings, proposals, hunter, claudeWrites, ask] = await Promise.all([thesesFor(ws), earningsFor(ws), thesisProposalsFor(ws), thesisHunterFor(ws), thesisWritesFor(ws), askState(ws)]);
+  const [{ file, error }, earnings, proposals, hunter, claudeWrites, ask, docs] = await Promise.all([thesesFor(ws), earningsFor(ws), thesisProposalsFor(ws), thesisHunterFor(ws), thesisWritesFor(ws), askState(ws), thesisResearchFor(ws)]);
   const holding = book?.holdings.find((h) => h.symbol.toUpperCase() === symbol) ?? null;
   const thesis = thesisFor(file, symbol);
   if (!holding && !thesis) notFound();
@@ -194,38 +196,42 @@ export default async function ThesisPage({ params }: { params: Promise<{ symbol:
           </ListSection>
         ) : null}
 
+        {/* The thesis's parts flow down two columns, each kept whole, so both end near the same height;
+            what was added to it runs under them across the page (Hamza, 3 Dec 2026: no empty side). */}
         <div className="flow-cols">
           <div className="flow-col">
             {on("thesis_pillars") ? (
-              <section id="thesis" className="mb-8 scroll-mt-20">
-                <h2 className="section-header mb-2 px-4">The thesis</h2>
-                {f.thesis?.text.trim() ? (
-                  <div className="card mb-3 px-4 py-4">
-                    {paragraphsOf(f.thesis.text).map((p, i) => (
-                      <p key={i} className={i ? "mt-3 text-body" : "text-body"}>
-                        {p}
-                      </p>
-                    ))}
-                    {f.thesis.pathway ? <p className="mt-3 text-footnote text-text-secondary">Pathway: {f.thesis.pathway}</p> : null}
-                    <p className="mt-3 text-caption text-text-tertiary">Updated {longDate(f.thesis.updatedAt.slice(0, 10))}</p>
-                  </div>
-                ) : null}
+              <>
+                <section id="thesis" className="mb-8 scroll-mt-20">
+                  <h2 className="section-header mb-2 px-4">The thesis</h2>
+                  {f.thesis?.text.trim() ? (
+                    <div className="card px-4 py-4">
+                      {paragraphsOf(f.thesis.text).map((p, i) => (
+                        <p key={i} className={i ? "mt-3 text-body" : "text-body"}>
+                          {p}
+                        </p>
+                      ))}
+                      {f.thesis.pathway ? <p className="mt-3 text-footnote text-text-secondary">Pathway: {f.thesis.pathway}</p> : null}
+                      <p className="mt-3 text-caption text-text-tertiary">Updated {longDate(f.thesis.updatedAt.slice(0, 10))}</p>
+                    </div>
+                  ) : null}
+                </section>
                 {f.pillars.length ? (
-                  <ListSection header="Pillars, read today" className="mb-3">
+                  <ListSection header="Pillars, read today">
                     {f.pillars.map((p) => (
                       <ListRow key={p.pillar.id} wrap label={p.pillar.name} detail={`${p.pillar.text}${p.words ? ` ${p.words}` : ""}`} value={<StatusPill tone={TAG_TONE[p.tag]}>{PILLAR_TAG_LABEL[p.tag]}</StatusPill>} />
                     ))}
                   </ListSection>
                 ) : null}
                 {f.thesis?.watch.length ? (
-                  <ListSection header="Watch" className="mb-3">
+                  <ListSection header="Watch">
                     {f.thesis.watch.map((x) => (
                       <ListRow key={x} wrap label={x} />
                     ))}
                   </ListSection>
                 ) : null}
                 {editable ? (
-                  <details className="group" open={!f.thesis?.text.trim()}>
+                  <details className="group mb-8" open={!f.thesis?.text.trim()}>
                     <summary className="cursor-pointer px-4 py-2 text-subhead text-accent-text">{f.thesis ? "Edit the thesis and its pillars" : "Write the thesis"}</summary>
                     <div className="mt-2">
                       <ThesisForm symbol={symbol} thesis={f.thesis} />
@@ -237,9 +243,9 @@ export default async function ThesisPage({ params }: { params: Promise<{ symbol:
                     </div>
                   </details>
                 ) : (
-                  <p className="px-4 text-footnote text-text-tertiary">The demo&apos;s theses are fictional and read-only. In your own copy you write each one here.</p>
+                  <p className="mb-8 px-4 text-footnote text-text-tertiary">The demo&apos;s theses are fictional and read-only. In your own copy you write each one here.</p>
                 )}
-              </section>
+              </>
             ) : null}
             {on("thesis_hunter") && f.thesis?.text.trim() ? <HunterFinds hunt={huntFor(hunter.file, huntKey({ kind: "stock", symbol }))} subject={{ kind: "stock", id: symbol }} editable={editable} hasModel={ws.hasModelKey} /> : null}
           </div>
@@ -256,24 +262,27 @@ export default async function ThesisPage({ params }: { params: Promise<{ symbol:
               </ListSection>
             ) : null}
             {on("thesis_evidence") ? (
-              <>
+              <div className="mb-8">
                 {proposals.error ? <p className="mb-2 px-1 text-footnote text-danger">{proposals.error}</p> : null}
-                <AddToThesis ask={ask.ask ? <AskClaudeCard id="add" feature="add_to_thesis" subject={symbol} connected={ask.connected} demo={ws.mode === "demo"} className="card mb-3" /> : undefined} subject={{ kind: "stock", symbol }} pending={proposalFor(proposals.file, { kind: "stock", symbol })} editable={editable} hasModel={ws.hasModelKey} />
+                <AddToThesis ask={ask.ask ? <AskClaudeCard feature="add_to_thesis" subject={symbol} connected={ask.connected} demo={ws.mode === "demo"} className="card mb-3" /> : undefined} subject={{ kind: "stock", symbol }} pending={proposalFor(proposals.file, { kind: "stock", symbol })} editable={editable} hasModel={ws.hasModelKey} />
                 {editable ? (
-                  <details className="group mb-4">
+                  <details className="group">
                     <summary className="cursor-pointer px-4 py-2 text-subhead text-accent-text">Add a note yourself</summary>
                     <div className="mt-2">
                       <NoteForm subject={{ kind: "stock", symbol }} />
                     </div>
                   </details>
                 ) : null}
-                <EvidenceList evidence={f.thesis?.evidence ?? []} />
-              </>
+              </div>
             ) : null}
           </div>
         </div>
 
+        {on("thesis_evidence") ? <EvidenceList evidence={f.thesis?.evidence ?? []} /> : null}
+
         {on("thesis_figures") ? <FigureGrid figures={f.thesis?.figures ?? []} subject={{ kind: "stock", id: symbol }} editable={editable} /> : null}
+
+        {on("thesis_research") ? <ResearchDocs subject={{ kind: "stock", symbol }} docs={researchOf(docs.file, { kind: "stock", symbol })} error={docs.error} editable={editable} ask={ask.ask ? () => <AskClaudeCard feature="lay_out_research" subject={symbol} connected={ask.connected} demo={ws.mode === "demo"} className="card mb-3" /> : undefined} /> : null}
 
         {on("thesis_dcf") ? (
           <section id="valuation" className="mb-8 scroll-mt-20">

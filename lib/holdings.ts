@@ -146,6 +146,8 @@ export const holdingSchema = z.object({
   valuation: z.enum(VALUATION_SOURCES),
   country: z.string().nullable(),
   sector: z.string().nullable(),
+  /** The GICS sub-industry, laid on from the filings file (lib/filings.ts); absent when nothing places it. */
+  industry: z.string().nullable().optional(),
   themes: z.array(z.string()),
   option: optionFields.optional(),
   bond: bondFields.optional(),

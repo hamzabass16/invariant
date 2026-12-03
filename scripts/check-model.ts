@@ -7,6 +7,8 @@
  *
  * Run: npm run check:model
  */
+import { withoutCiteTags, withoutCiteTagsDeep } from "../lib/cite";
+import { parseMacroResponse } from "../lib/macro-report";
 import { draftRepairBody, draftRequestBody, parseDraftResponse } from "../lib/draft-prompt";
 import { bookSchema, type Holding } from "../lib/holdings";
 import { completionsUrl, continuedRequest, fromOpenAIResponse, joinedResponses, pausedTurn, keyLooksValid, modelFor, modelProviderOf, providerCannot, providerLooksValid, providerProblem, scrubKey, secretsSchema, summarizeProvider, toOpenAIRequest, withPromptCache, type ModelProvider, type ModelRequest } from "../lib/model-provider";
@@ -200,6 +202,23 @@ function betaChecks() {
   check("an account made here may add the connector, asked at every token and call", /export async function mayConnect/.test(mcp) && /withAccess\(\(allowed\)/.test(mcp) && /withAccess/.test(readFileSync("app/api/mcp/oauth/token/route.ts", "utf8")));
 }
 betaChecks();
+
+// --- citation tags from a web search (Hamza, 3 Dec 2026) ----------------------
+{
+  const jolts = 'BLS: <cite index="26-1">job openings were little changed at 7.7 million in October</cite> (7.739 million); <cite index="26-3">hires 5.36';
+  check("a web search's citation tags are dropped and their words kept", withoutCiteTags(jolts) === "BLS: job openings were little changed at 7.7 million in October (7.739 million); hires 5.36");
+  check("a tag cut off at the end of a clipped line goes too", withoutCiteTags('quits were <cite index="15-9') === "quits were " && withoutCiteTags("hires fell</cit") === "hires fell</cit" && withoutCiteTags("a < b and <citation>") === "a < b and <citation>");
+  const answer = { content: [{ type: "text", text: 'Read <cite index="1-1">this</cite>.' }, { type: "tool_use", name: "record_outcome", input: { decided: jolts, expected: 'About 7.4 million, <cite index="11-7">down from 7.5 million</cite>.', final: true, points: [{ line: '<cite index="2-1">Hires fell</cite>', source: { url: "https://www.bls.gov/news.release/jolts.nr0.htm", title: "JOLTS" } }] } }] };
+  const clean = withoutCiteTagsDeep(answer);
+  check("an answer is cleaned through every string, text and tool call alike", !JSON.stringify(clean).includes("cite") && clean.content[0].text === "Read this." && (clean.content[1].input as { final: boolean }).final === true);
+  const read = parseMacroResponse(clean, "jolts");
+  check("the event's outcome then reads with no tag", read.ok && !/<\/?cite/.test(`${read.outcome.decided} ${read.outcome.expected} ${read.outcome.points.map((p) => p.line).join(" ")}`));
+  const kept = { alerts: [{ id: "a", title: "After JOLTS: plain", at: "2026-12-02" }] };
+  check("a kept file with no tag comes back as the same object", withoutCiteTagsDeep(kept) === kept);
+  const draft = readFileSync("lib/methodology-draft.ts", "utf8");
+  const vault = readFileSync("lib/vault.ts", "utf8");
+  check("every model answer and every vault and shared read is cleaned", /return withoutCiteTagsDeep\(answer\)/.test(draft) && (vault.match(/\.then\(withoutCiteTagsDeep\)/g) ?? []).length === 3 && /entry: withoutCiteTagsDeep\(r\.entry\)/.test(readFileSync("lib/registry.ts", "utf8")));
+}
 
 void hostedChecks().then(() => {
   console.log(`\n${passed} ok, ${failed} missed`);

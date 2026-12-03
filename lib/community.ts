@@ -308,17 +308,18 @@ export function refreshedCard(prev: CommunityProfile, next: CommunityProfile, no
  * by symbol or title and says when the weights moved. A card the person does
  * not follow, or one that has not changed since it was shared, makes none.
  */
-export function communityNotices(profiles: readonly CommunityProfile[], following: readonly string[], today: string): Notice[] {
-  const set = new Set(following);
+export function communityNotices(profiles: readonly CommunityProfile[], following: readonly string[], today: string, own: string | null = null): Notice[] {
+  // Never an alert about the person's own card (Hamza, 1 Dec 2026: "Hamza Bassatne changed their weights").
+  const set = new Set(following.filter((h) => h !== own));
   const out: Notice[] = [];
   for (const p of profiles) {
     if (!set.has(p.handle) || !p.changed) continue;
     const day = p.changed.at.slice(0, 10);
     if (day > today || daysBetween(day, today) >= CHANGE_NOTICE_DAYS) continue;
-    const what = [p.changed.theses.length ? (p.changed.theses.length === 1 ? "a thesis" : "theses") : null, p.changed.weights ? "weights" : null].filter(Boolean).join(" and ");
+    const what = [p.changed.theses.length ? (p.changed.theses.length === 1 ? "a thesis" : "their theses") : null, p.changed.weights ? "their weights" : null].filter(Boolean).join(" and ");
     if (!what) continue;
     const detail = [p.changed.theses.length ? `Theses: ${p.changed.theses.slice(0, 8).join(", ")}${p.changed.theses.length > 8 ? ` and ${p.changed.theses.length - 8} more` : ""}.` : null, p.changed.weights ? `A holding came or went, or a weight moved by ${WEIGHT_CHANGE_PTS} point${WEIGHT_CHANGE_PTS === 1 ? "" : "s"} or more.` : null, `Open @${p.handle} to read it.`].filter(Boolean).join(" ");
-    out.push({ key: `${COMMUNITY_PREFIX}${p.handle}:${day}`, date: day, tone: "info", title: `${p.name} changed their ${what}`, detail, href: `/community/${encodeURIComponent(p.handle)}` });
+    out.push({ key: `${COMMUNITY_PREFIX}${p.handle}:${day}`, date: day, tone: "info", title: `${p.name} changed ${what}`, detail, href: `/community/${encodeURIComponent(p.handle)}` });
   }
   return out.sort((a, b) => b.date.localeCompare(a.date) || a.key.localeCompare(b.key));
 }

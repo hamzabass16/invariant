@@ -376,6 +376,8 @@ async function macroChecks() {
   check("event reports: kept newest first, the price reading it used let go", file.reports[0].key === macroKey(fed) && !file.priced[macroKey(fed)] && file.reports[0].tries === 1);
   const notes = macroNotices(file, "2026-10-29");
   check("event reports: each report is an alert for three days after its session, linked to its report on the Calendar", notes.length === 1 && notes[0].key === `${MACRO_PREFIX}${macroKey(fed)}` && /^After Fed rate decision: Cut\. The committee cut by 25 bp\./.test(notes[0].title) && !/your book|SPY|%/.test(notes[0].title + notes[0].detail) && notes[0].figures === undefined && /\/calendar\?event=/.test(notes[0].href) && macroNotices(file, "2026-11-05").length === 0);
+  // Hamza, 1 Dec 2026: "After CPI: the outcome is not read yet" was an email with nothing in it.
+  check("event reports: no alert until the outcome is read", macroNotices({ ...file, reports: [{ ...report, outcome: null }] }, "2026-10-29").length === 0);
   check("event reports: the book's move is never the alert's tone or its words", macroNotices({ ...file, reports: [{ ...report, book: { ...report.book!, movePct: -2.4 } }] }, "2026-10-28")[0].tone === "info");
   const notFinal = macroReportOf(fed, "2026-10-28", f, null, [], { outcome: { ...(ok.ok ? ok.outcome : ({} as never)), final: false }, note: null, tried: true }, null, "2026-10-28T20:40:00Z");
   const finalLater = macroReportOf(fed, "2026-10-28", f, null, [], { outcome: ok.ok ? ok.outcome : null, note: null, tried: true }, notFinal, "2026-10-29T06:00:00Z");

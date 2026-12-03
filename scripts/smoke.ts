@@ -14,6 +14,8 @@ import { chromium, type BrowserContext } from "playwright";
 
 import { DEFAULT_PREFERENCES, EMPTY_RECORDS } from "../lib/preferences";
 
+import { emptySides } from "./fill-audit";
+
 const BASE = process.env.SMOKE_URL ?? "http://localhost:3100";
 const SHOTS = process.env.SMOKE_SHOTS;
 /** "light" or "dark" renders every page in that theme; unset follows the default. */
@@ -23,7 +25,9 @@ const SCHEME = THEME === "light" ? "light" : "dark";
 const WIDTHS = [
   { name: "phone", width: 375, height: 812 },
   { name: "laptop", width: 1440, height: 900 },
-];
+  // SMOKE_WIDE=1 adds a large desktop screen, where an empty side shows most.
+  ...(process.env.SMOKE_WIDE ? [{ name: "wide", width: 1920, height: 1080 }] : []),
+].filter((w) => !process.env.SMOKE_WIDTHS || process.env.SMOKE_WIDTHS.split(",").includes(w.name));
 
 type Scenario = { name: string; setup: Record<string, unknown> | null; routes: string[] };
 const base = { version: 1, ownerName: "Sample", helperName: null, updated: "2026-10-11T00:00:00.000Z" };
@@ -129,6 +133,11 @@ async function main() {
           return out;
         });
         if (overlapping.length) failures.push(`${where}: chart labels overlap: ${overlapping.slice(0, 5).join(", ")}`);
+        // No page leaves a side of itself empty beside its content (Hamza, 3 Dec 2026).
+        if (size.width >= 1024) {
+          const empty = await emptySides(page);
+          if (empty.length) failures.push(`${where}: empty side ${empty.map((e) => `${e.from}-${e.to}% of the width for ${e.height}px at ${e.top}px`).join("; ")}`);
+        }
         if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${sc.name}-${size.name}${route === "/" ? "-overview" : route.replace(/[/?=]/g, "-")}.png`), fullPage: true });
       }
     }
@@ -210,7 +219,7 @@ async function main() {
     const init = await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "1" } } });
     if (init.status !== 200 || (init.json?.result?.serverInfo as { name?: string } | undefined)?.name !== "portfolio-os") failures.push(`mcp: initialize answered ${init.status}`);
     const listed = (await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json?.result?.tools as { name: string; annotations: { readOnlyHint: boolean; destructiveHint: boolean } }[] | undefined;
-    if (!listed?.length || !listed.every((t) => t.annotations.readOnlyHint === !["propose_newsletter_senders", "write_thesis", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "report_price_checks"].includes(t.name) && !t.annotations.destructiveHint)) failures.push("mcp: tools/list is empty or lists a tool that is not read-only (but those that write to the person's own vault for review) or is destructive");
+    if (!listed?.length || !listed.every((t) => t.annotations.readOnlyHint === !["propose_newsletter_senders", "write_thesis", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "write_research", "report_price_checks"].includes(t.name) && !t.annotations.destructiveHint)) failures.push("mcp: tools/list is empty or lists a tool that is not read-only (but those that write to the person's own vault for review) or is destructive");
     const over = (await rpc({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "get_overview", arguments: {} } })).json?.result as { content?: { text: string }[]; isError?: boolean } | undefined;
     if (!over || over.isError || !/Net worth: \$/.test(over.content?.[0]?.text ?? "")) failures.push(`mcp: get_overview did not read the showcase (${(over?.content?.[0]?.text ?? "no answer").slice(0, 120)})`);
     const sctx = await browser.newContext({ viewport: { width: 375, height: 812 }, colorScheme: SCHEME });

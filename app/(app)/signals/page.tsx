@@ -55,37 +55,40 @@ export default async function SignalsPage() {
         ) : !slots.includes("signal_groups") ? null : signals.length === 0 ? (
           <p className="mb-8 px-1 text-subhead text-text-secondary">The tested rules have nothing to read yet; a holding they apply to puts a signal here.</p>
         ) : (
-          SIGNAL_ORDER.map((status) => {
-            const items = signals.filter((s) => s.status === status);
-            if (!items.length) return null;
-            return (
-              <ListSection grid key={status} header={`${SIGNAL_GROUP[status]} · ${items.length}`}>
-                {items.map((s) => (
-                  <ListLinkRow
-                    key={s.key}
-                    href={(s.symbol ? `/holdings/${encodeURIComponent(s.symbol)}` : "/methodology") as Route}
-                    label={
-                      <span className="block whitespace-normal">
-                        {s.symbol ? <span className="data mr-2 font-semibold">{s.symbol}</span> : null}
-                        {s.rule.text}
-                      </span>
-                    }
-                    detail={
-                      <>
-                        <span className="data">{readingLine(s)}</span>
-                        {s.detail ? <span className="block">{s.detail}</span> : null}
-                        {(() => {
-                          const d = s.status === "red" ? decisionOn(ws.decisions, `red:${s.key}`) : null;
-                          return d?.action ? <span className="block text-text-tertiary">Decided {outcomeWords(d.action)} on {longDate(d.date)}; the to-do list says whether it still answers.</span> : null;
-                        })()}
-                      </>
-                    }
-                    value={<StatusPill tone={SIGNAL_TONE[status]}>{SIGNAL_LABEL[status]}</StatusPill>}
-                  />
-                ))}
-              </ListSection>
-            );
-          })
+          // Small groups sit side by side, a column for each signal, so a group of one never leaves the row empty beside it (Hamza, 3 Dec 2026).
+          <div className="lg:grid lg:grid-cols-3 lg:gap-x-6">
+            {SIGNAL_ORDER.map((status) => {
+              const items = signals.filter((s) => s.status === status);
+              if (!items.length) return null;
+              return (
+                <ListSection grid={items.length === 2 ? "wide" : true} key={status} header={`${SIGNAL_GROUP[status]} · ${items.length}`} className={items.length >= 3 ? "lg:col-span-3" : items.length === 2 ? "lg:col-span-2" : undefined}>
+                  {items.map((s) => (
+                    <ListLinkRow
+                      key={s.key}
+                      href={(s.symbol ? `/holdings/${encodeURIComponent(s.symbol)}` : "/methodology") as Route}
+                      label={
+                        <span className="block whitespace-normal">
+                          {s.symbol ? <span className="data mr-2 font-semibold">{s.symbol}</span> : null}
+                          {s.rule.text}
+                        </span>
+                      }
+                      detail={
+                        <>
+                          <span className="data">{readingLine(s)}</span>
+                          {s.detail ? <span className="block">{s.detail}</span> : null}
+                          {(() => {
+                            const d = s.status === "red" ? decisionOn(ws.decisions, `red:${s.key}`) : null;
+                            return d?.action ? <span className="block text-text-tertiary">Decided {outcomeWords(d.action)} on {longDate(d.date)}; the to-do list says whether it still answers.</span> : null;
+                          })()}
+                        </>
+                      }
+                      value={<StatusPill tone={SIGNAL_TONE[status]}>{SIGNAL_LABEL[status]}</StatusPill>}
+                    />
+                  ))}
+                </ListSection>
+              );
+            })}
+          </div>
         )}
         <p className="px-1 text-caption text-text-tertiary">Not investment advice.</p>
       </PageBody>

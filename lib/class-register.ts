@@ -133,3 +133,23 @@ export function classRegister(classes: readonly ClassDef[], holdings: readonly {
   const rows = all.filter((r) => r.classId !== null || Object.values(r.cells).some((c) => c.status === "pass" || c.status === "fail"));
   return { columns, rows, left: all.filter((r) => !rows.includes(r)).map((r) => r.symbol) };
 }
+
+/**
+ * Why no class of the methodology places one holding: a line per class (the
+ * same words as the register), then, for the class it came nearest to (the
+ * most passes against what it needs), each criterion that did not hold with
+ * its reading, or that it has none. This is what the holding would need to
+ * be placed; nothing here sets a class.
+ */
+export function whyNoClass(classes: readonly ClassDef[], holding: Holding, ctx: EvalCtx): { why: string[]; nearest: string | null; short: string[] } {
+  const tests = classes.map((c) => ({ c, t: classTest(c, holding, ctx) }));
+  // Nearest: the fewest required filters failing, then the most passes against what it needs.
+  const gap = (t: ReturnType<typeof classTest>) => t.required.filter((x) => !x.pass).length * 100 - (t.passes - t.needed);
+  const near = [...tests].sort((a, b) => gap(a.t) - gap(b.t))[0] ?? null;
+  const short = near
+    ? [...near.t.required, ...near.t.criteria]
+        .filter((x) => !x.pass)
+        .map((x) => `${filterLabel(x.filter)}: ${x.read ? readingText(x.field, x.value) : x.note?.startsWith("not measured") ? x.note : "no reading"}`)
+    : [];
+  return { why: tests.map(({ c, t }) => whyNot(c, t)), nearest: near ? `${near.c.label}, ${passWords(near.t)}` : null, short };
+}

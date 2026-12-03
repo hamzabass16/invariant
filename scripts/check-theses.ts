@@ -18,6 +18,8 @@ import { readFileSync } from "node:fs";
 import { bullBear } from "../lib/bull-bear";
 import { returnSince, scorecardSymbols, scorecardWords, thesisScorecard } from "../lib/thesis-scorecard";
 import { INVESTIGATIVE } from "../lib/investigate";
+import { checkLayout, EMPTY_THESIS_RESEARCH, isFigurePicture, layoutRequestBody, MAX_RESEARCH, pagedText, parseLayoutResponse, picturesShown, researchKey, researchTitle, subjectOfKey, withoutResearch, withResearch, type ResearchDoc, type ResearchLayout } from "../lib/thesis-research";
+import { RESEARCH_FILE_NAME, researchFileName } from "../lib/vault-keys";
 
 import { valuationLowNotices, VALUATION_LOW_PREFIX } from "../lib/alerts";
 import { addDays } from "../lib/performance";
@@ -285,13 +287,13 @@ const rnone = applyProposal(rthesis, rproposal, {}, wnow, "2026-10-19");
 check("denying everything keeps the thesis as it was and still records the document as evidence with nothing changed; a document with no date is dated today", rnone.thesis.text === rthesis.text && rnone.kept === 0 && rnone.thesis.evidence[0].changes === null && applyProposal(rthesis, { ...rproposal, date: null }, {}, wnow, "2026-10-19").thesis.evidence[0].at === "2026-10-19");
 const rfile = withProposal(EMPTY_PROPOSALS, rproposal, wnow.toISOString());
 check("one proposal is kept per thesis under its key, found by the subject whatever the symbol's case, and removed on apply or dismiss", proposalFor(rfile, { kind: "stock", symbol: "ma" })?.source === rread.source && proposalFor(rfile, { kind: "market", id: "x" }) === null && Object.keys(withoutProposal(rfile, proposalKey({ kind: "stock", symbol: "MA" }), wnow.toISOString()).byKey).length === 0 && proposalKey({ kind: "market", id: "rates" }) === "market:rates");
-check("Add to thesis is in the app: the upload on both thesis pages, the review with Approve, Deny and Amend, the three actions, the server half writing the proposals file alone, the vault key; the copy-into-Claude prompt for it is gone", /<AddToThesis/.test(read("app/(app)/theses/[symbol]/page.tsx")) && /<AddToThesis/.test(read("app/(app)/theses/market/[id]/page.tsx")) && /<FileAction/.test(read("components/theses/add-to-thesis.tsx")) && /wordDiff\(/.test(read("components/theses/proposal-review.tsx")) && /name=\{`d_\$\{c\.id\}`\}/.test(read("components/theses/proposal-review.tsx")) && /"approve", "deny", "amend"/.test(read("components/theses/proposal-review.tsx")) && ["proposeFromDocumentAction", "applyProposalAction", "dismissProposalAction"].every((f) => new RegExp(`export async function ${f}`).test(read("app/(app)/theses/actions.ts"))) && /vault\.writeJson\("thesis_proposals"/.test(read("lib/thesis-review-run.ts")) && !/writeJson\("theses"/.test(read("lib/thesis-review-run.ts")) && /"thesis_proposals"/.test(read("lib/vault-keys.ts")) && !/addToThesisPrompt|ADD_STEPS/.test(read("lib/theses.ts") + read("components/theses/claude-prompt.tsx") + read("app/(app)/theses/[symbol]/page.tsx")) && /add to a thesis/.test(read("app/privacy/page.tsx")) && /methodologyFor\(ws, subject\)/.test(read("app/(app)/theses/actions.ts")) && /checkCompany\(/.test(read("app/(app)/theses/actions.ts")) && /against the thesis\{proposal\.against/.test(read("components/theses/proposal-review.tsx")));
+check("Add to thesis is in the app: the upload on both thesis pages, the review with Approve, Deny and Amend, the three actions, the server half writing the proposals file alone, the vault key; the copy-into-Claude prompt for it is gone", /<AddToThesis/.test(read("app/(app)/theses/[symbol]/page.tsx")) && /<AddToThesis/.test(read("app/(app)/theses/market/[id]/page.tsx")) && /<FileAction/.test(read("components/theses/add-to-thesis.tsx")) && /wordDiff\(/.test(read("components/theses/proposal-review.tsx")) && /name=\{`d_\$\{c\.id\}`\}/.test(read("components/theses/proposal-review.tsx")) && /"approve", "deny", "amend"/.test(read("components/theses/proposal-review.tsx")) && ["addToThesisAction", "applyProposalAction", "dismissProposalAction"].every((f) => new RegExp(`export async function ${f}`).test(read("app/(app)/theses/actions.ts"))) && /vault\.writeJson\("thesis_proposals"/.test(read("lib/thesis-review-run.ts")) && !/writeJson\("theses"/.test(read("lib/thesis-review-run.ts")) && /"thesis_proposals"/.test(read("lib/vault-keys.ts")) && !/addToThesisPrompt|ADD_STEPS/.test(read("lib/theses.ts") + read("components/theses/claude-prompt.tsx") + read("app/(app)/theses/[symbol]/page.tsx")) && /add to a thesis/.test(read("app/privacy/page.tsx")) && /methodologyFor\(ws, subject\)/.test(read("app/(app)/theses/actions.ts")) && /checkCompany\(/.test(read("app/(app)/theses/actions.ts")) && /against the thesis\{proposal\.against/.test(read("components/theses/proposal-review.tsx")));
 
 check("the sample theses file carries one market thesis on the indicators and an evidence entry on a stock thesis, fictional and read-only", file.markets.length === 1 && file.markets[0].pillars.every((p) => !p.test || pillarFieldOk(p.test.field, "market")) && Object.values(file.bySymbol).some((t) => t.evidence.length) && Object.values(file.bySymbol).every((t) => t.evidence.every((e) => e.summary.length)));
 check("the market thesis page, the list's sections, the Add to thesis card and the note form are in place; the MCP server reads the theses and proposes a write for review, kept on approval through writeThesisInto", /marketThesisFor\(/.test(read("app/(app)/theses/market/[id]/page.tsx")) && /Market theses ·/.test(read("app/(app)/theses/page.tsx")) && /Watchlist ·/.test(read("app/(app)/theses/page.tsx")) && /fillThesesPrompt\(/.test(read("app/(app)/theses/page.tsx")) && /<AddToThesis/.test(read("app/(app)/theses/[symbol]/page.tsx")) && /<EvidenceList/.test(read("app/(app)/theses/[symbol]/page.tsx")) && /<NoteForm/.test(read("app/(app)/theses/[symbol]/page.tsx")) && /<HunterFinds/.test(read("app/(app)/theses/[symbol]/page.tsx")) && /<HunterFinds/.test(read("app/(app)/theses/market/[id]/page.tsx")) && /Export as PDF/.test(read("app/(app)/theses/[symbol]/page.tsx")) && /name: "get_theses"/.test(read("lib/mcp-tools.ts")) && /name: "write_thesis"/.test(read("lib/mcp-tools.ts")) && /proposeThesisWriteInto\(/.test(read("lib/mcp-run.ts")) && /vault\.writeJson\("thesis_writes"/.test(read("lib/theses-run.ts")) && /writeThesisInto\(/.test(read("app/(app)/theses/actions.ts")) && /<ClaudeWrites/.test(read("app/(app)/theses/page.tsx")) && /<ClaudeWrites/.test(read("app/(app)/theses/[symbol]/page.tsx")) && /<ClaudeWrites/.test(read("app/(app)/theses/market/[id]/page.tsx")) && /vault\.writeJson\("theses"/.test(read("lib/theses-run.ts")));
 
 // The ontology: the screen, its slots, the kit's skeletons.
-check("the Theses screen is in the ontology with its sixteen slots, the scorecard, the calibration, the market theses, the evidence, the charts and pictures, the Thesis Hunter, the record, the Valuation calculator and what the price assumes among them", SCREENS.theses !== undefined && SCREENS.theses.href === "/theses" && SCREENS.theses.slots.length === 16 && SCREENS.theses.slots.includes("thesis_calibration") && SCREENS.theses.slots.includes("thesis_priced_in") && SCREENS.theses.slots.includes("thesis_peers") && SCREENS.theses.slots.includes("thesis_figures") && SCREENS.theses.slots.includes("thesis_hunter") && SLOTS.thesis_hunter.label === "Added by Thesis Hunter" && SCREENS.theses.slots.includes("thesis_markets") && SCREENS.theses.slots.includes("thesis_evidence") && SLOTS.thesis_list.label === "Stock theses" && SCREENS.theses.slots.every((s) => s in SLOTS) && SCREENS.theses.slots.includes("thesis_dcf") && SLOTS.thesis_dcf.label === "Valuation calculator" && /Feroldi/.test(SLOTS.thesis_dcf.about) && EARNINGS_DOC.find((x) => x.key === "valuation")!.reads.includes("dcf"));
+check("the Theses screen is in the ontology with its seventeen slots, the scorecard, the research, the calibration, the market theses, the evidence, the charts and pictures, the Thesis Hunter, the record, the Valuation calculator and what the price assumes among them", SCREENS.theses !== undefined && SCREENS.theses.href === "/theses" && SCREENS.theses.slots.length === 17 && SCREENS.theses.slots.includes("thesis_research") && SCREENS.theses.slots.includes("thesis_calibration") && SCREENS.theses.slots.includes("thesis_priced_in") && SCREENS.theses.slots.includes("thesis_peers") && SCREENS.theses.slots.includes("thesis_figures") && SCREENS.theses.slots.includes("thesis_hunter") && SLOTS.thesis_hunter.label === "Added by Thesis Hunter" && SCREENS.theses.slots.includes("thesis_markets") && SCREENS.theses.slots.includes("thesis_evidence") && SLOTS.thesis_list.label === "Stock theses" && SCREENS.theses.slots.every((s) => s in SLOTS) && SCREENS.theses.slots.includes("thesis_dcf") && SLOTS.thesis_dcf.label === "Valuation calculator" && /Feroldi/.test(SLOTS.thesis_dcf.about) && EARNINGS_DOC.find((x) => x.key === "valuation")!.reads.includes("dcf"));
 check("the earnings report's skeleton is in the ontology: each page once, each with what it answers and what it reads, from the cover to the sources", EARNINGS_DOC[0].key === "cover" && EARNINGS_DOC.at(-1)!.key === "sources" && new Set(EARNINGS_DOC.map((x) => x.key)).size === EARNINGS_DOC.length && EARNINGS_DOC.every((x) => x.reads.length && x.what.length > 3) && ["thesis", "valuation", "test", "signals", "competition", "moats", "swot", "questions"].every((k) => EARNINGS_DOC.some((x) => x.key === k)));
 
 // Pure modules, the vault key, the nav.
@@ -540,13 +542,13 @@ check("the calculator runs the same functions the decks use, in the browser: the
     d,
   );
   // At the bases: 6000*100/80 + 4000*100/120 = 7500 + 3333.33 = 10833.33 over 10000 worth today.
-  check("the book's fair value is each holding's worth times its base over its price, by value", Math.abs(fb.fair - 10833.333) < 0.01 && Math.abs((fb.toFairPct ?? 0) - 8.3333) < 0.001 && fb.band === "under" && Math.abs((fb.pctOfFair ?? 0) - 92.3077) < 0.001, JSON.stringify({ fair: fb.fair, to: fb.toFairPct }));
-  check("each holding's price against its base, the most upside first, with where it sits among bear and bull", fb.rows.map((r) => `${r.symbol}:${r.toBasePct.toFixed(1)}:${r.band}:${r.zone}`).join() === "AAA:25.0:under:low_base,BBB:-16.7:over:base_high" && fb.rows[0].weightPct === 60, fb.rows.map((r) => `${r.symbol}:${r.toBasePct.toFixed(1)}:${r.band}:${r.zone}`).join());
+  check("the book's fair value is each holding's worth times its base over its price, by value, negative while under it", Math.abs(fb.fair - 10833.333) < 0.01 && Math.abs((fb.gapPct ?? 0) + 7.6923) < 0.001 && Math.abs((fb.gapMoney ?? 0) + 833.333) < 0.01 && fb.band === "under" && Math.abs((fb.pctOfFair ?? 0) - 92.3077) < 0.001, JSON.stringify({ fair: fb.fair, gap: fb.gapPct, money: fb.gapMoney }));
+  check("each holding's price against its base, the furthest under first, in percent and money, with where it sits among bear and bull", fb.rows.map((r) => `${r.symbol}:${r.gapPct.toFixed(1)}:${r.gapMoney.toFixed(0)}:${r.band}:${r.zone}`).join() === "AAA:-20.0:-1500:under:low_base,BBB:20.0:667:over:base_high" && fb.rows[0].weightPct === 60, fb.rows.map((r) => `${r.symbol}:${r.gapPct.toFixed(1)}:${r.gapMoney.toFixed(0)}:${r.band}:${r.zone}`).join());
   check("a holding with no valuation or no price is named, never counted", fb.missing.map((m) => `${m.symbol}:${m.why}`).join() === "CCC:no valuation of yours yet,DDD:no price to set against it" && Math.abs(fb.coveredPct - (10000 / 13000) * 100) < 1e-9);
   // Bears: AAA at 70, BBB has none so at its base: 6000*70/80 + 4000*100/120 = 5250 + 3333.33.
   check("the bear and bull count a holding with no case at its base, and say how many", !!fb.bear && Math.abs(fb.bear.fair - 8583.333) < 0.01 && fb.bear.atBase === 1 && !!fb.bull && fb.bull.atBase === 0 && Math.abs(fb.bull.fair - (6000 * 130 / 80 + 4000 * 140 / 120)) < 0.01);
-  check("within 5% of the base is at value; a valuation over a year old says so", bandOf(4.9) === "at" && bandOf(-4.9) === "at" && bandOf(5.1) === "under" && bandOf(-5.1) === "over" && fb.rows.find((r) => r.symbol === "BBB")!.stale && !fb.rows.find((r) => r.symbol === "AAA")!.stale);
-  check("the sentence says below, at or above, by how much and over what", /^Below your value: the 2 holdings you have valued \(77% of the listed book by value\) would rise 8\.3%/.test(fairSentence(fb)) && /None of your listed holdings/.test(fairSentence(fairValueBook([], d))), fairSentence(fb));
+  check("within 5% of the base is at value; a valuation over a year old says so", bandOf(4.9) === "at" && bandOf(-4.9) === "at" && bandOf(-5.1) === "under" && bandOf(5.1) === "over" && fb.rows.find((r) => r.symbol === "BBB")!.stale && !fb.rows.find((r) => r.symbol === "AAA")!.stale);
+  check("the sentence says under, at or over, by how much and over what", /^Under your fair value: the 2 holdings you have valued \(77% of the listed book by value\) trade 7\.7% under your base cases/.test(fairSentence(fb)) && /None of your listed holdings/.test(fairSentence(fairValueBook([], d))), fairSentence(fb));
   check("a price above the bull and below the bear are named", fairRow({ symbol: "X", name: "X", value: 1, price: 200, currency: null, own: own(100, 80, 150) }, d)?.zone === "above_high" && fairRow({ symbol: "X", name: "X", value: 1, price: 60, currency: null, own: own(100, 80, 150) }, d)?.zone === "below_low" && fairRow({ symbol: "X", name: "X", value: 1, price: 60, currency: null, own: own(0) }, d) === null);
 }
 
@@ -578,6 +580,66 @@ check("the calculator runs the same functions the decks use, in the browser: the
   const monthly = { kind: "monthly", sections: [{ heading: "Trades", lines: [], footer: null, slot: "review_trades" }, { heading: "Rules", lines: [], footer: null, slot: "review_rulebook" }] } as unknown as Parameters<typeof withDecidingLetter>[0];
   const laidLetter = withDecidingLetter(monthly, letter);
   check("the monthly letter is laid on a monthly review alone, right after the trades", laidLetter.sections.map((x) => x.slot).join() === "review_trades,review_letter,review_rulebook" && withDecidingLetter({ ...monthly, kind: "weekly" } as typeof monthly, letter).sections.length === 2);
+}
+
+// Research on a thesis (Hamza, 2 Dec 2026): any PDF on any thesis, kept whole, laid out in the app's own style, every figure checked.
+{
+  check("research: a thesis's key goes there and back, and a key that is not one is refused", subjectOfKey(researchKey({ kind: "stock", symbol: "nvda" }))?.kind === "stock" && researchKey({ kind: "market", id: "ai-capex" }) === "market:ai-capex" && subjectOfKey("stock:../x") === null && subjectOfKey("market:AI") === null);
+  check("research: a file is kept only under a research name, so no request can name another file", RESEARCH_FILE_NAME.test(researchFileName("0a1b2c3d4e")) && RESEARCH_FILE_NAME.test(researchFileName("0a1b2c3d4e", 12)) && !RESEARCH_FILE_NAME.test("theses.json") && !RESEARCH_FILE_NAME.test("research_0a1b2c3d4e.pdf/../x") && !RESEARCH_FILE_NAME.test("research_0a1b2c3d4e.exe"));
+  check("research: the title is the PDF's own, else the file's name", researchTitle("AI Silicon Economics", "x.pdf") === "AI Silicon Economics" && researchTitle("Untitled", "nvda_deep_dive.pdf") === "nvda deep dive" && researchTitle(null, "Report.PDF") === "Report");
+  const paged = pagedText(["One", "Two"]);
+  check("research: the text is kept page by page under its numbers", paged.text === "[Page 1]\nOne\n\n[Page 2]\nTwo" && !paged.cut && pagedText(["x".repeat(300_000)]).cut);
+  const solid = new Uint8Array(400 * 200 * 4).fill(255);
+  const glow = new Uint8Array(400 * 200 * 4).map((_, i) => (i % 4 === 3 ? 80 : 200));
+  check("research: a chart is kept as a picture; an icon and a soft glow are not", isFigurePicture(400, 200, 4, solid) && !isFigurePicture(400, 200, 4, glow) && !isFigurePicture(64, 64, 3, new Uint8Array(64 * 64 * 3)) && isFigurePicture(800, 400, 3, new Uint8Array(1)));
+  const doc: ResearchDoc = {
+    id: "0a1b2c3d4e", title: "AI Silicon Economics", name: "ai.pdf", bytes: 100, pages: 2, file: "f-pdf", addedAt: "2026-12-02T10:00:00Z",
+    text: "[Page 1]\nSECTION 01\nThe Market\nData-center revenue reached $51.2B in the quarter, up 66% on a year.\n[Page 2]\nCost per million tokens: 20% Util $4.00, 50% Util $1.60, 95% Util $0.84.",
+    cut: false, links: ["https://example.com/q3"], pictures: [{ n: 1, page: 2, width: 1500, height: 760, file: "f-1" }, { n: 2, page: 2, width: 1000, height: 500, file: "f-2" }], layout: null, laidOut: null, problem: null,
+  };
+  const layout: ResearchLayout = {
+    title: "AI Silicon Economics",
+    subtitle: "Up 66% on a year",
+    sections: [
+      { kicker: "Section 01", title: "The Market", blocks: [
+        { kind: "text", text: "Data-center revenue reached $51.2B in the quarter, up 66% on a year." },
+        { kind: "text", text: "Revenue will reach $90B next year." },
+        { kind: "tiles", tiles: [{ label: "Data center", value: "$51.2B", detail: "up 66%" }] },
+      ] },
+      { title: "Cost per token", blocks: [
+        { kind: "chart", title: "Cost per million tokens", chart: { type: "line", labels: ["20% Util", "50% Util", "95% Util"], series: [{ name: "GPU", values: [4, 1.6, 0.84] }], unit: "$" }, replaces: 1 },
+        { kind: "chart", title: "Made up", chart: { type: "bar", labels: ["A", "B"], series: [{ name: "x", values: [7.7, 1.6] }], unit: "" } },
+        { kind: "picture", picture: 1 },
+        { kind: "picture", picture: 2, caption: "Page 2" },
+        { kind: "picture", picture: 2 },
+        { kind: "picture", picture: 9 },
+      ] },
+      { title: "Invented", blocks: [{ kind: "text", text: "Margins will be 99.9%." }] },
+    ],
+    sources: [{ title: "Q3 release", url: "https://example.com/q3" }, { title: "Elsewhere", url: "https://evil.example/x" }],
+  };
+  const c = checkLayout(layout, doc);
+  const kinds = c.layout?.sections.map((s) => s.blocks.map((b) => b.kind).join("+")).join(" | ");
+  check("research: a block stating a figure the document does not print is left out and named; the rest stays word for word", kinds === "text+tiles | chart+picture" && c.dropped.some((d) => /90/.test(d)) && c.layout?.sections[0].blocks[0].kind === "text" && c.layout.sections[0].kicker === "Section 01", `${kinds} ${JSON.stringify(c.dropped)}`);
+  check("research: a chart is redrawn only from printed values and takes the place of the picture it names; a picture is placed once and only by a number the document has", c.dropped.some((d) => /Made up/.test(d) && /7\.7/.test(d)) && c.dropped.some((d) => /picture 9/.test(d)) && c.unplaced.length === 0 && (c.layout?.sections[1].blocks.filter((b) => b.kind === "picture").length ?? 0) === 1);
+  check("research: a section with nothing that held goes, and a source keeps its address only when the document links it", !c.layout?.sections.some((s) => s.title === "Invented") && c.layout?.sources[0].url === "https://example.com/q3" && c.layout?.sources[1].url === undefined);
+  check("research: before a layout every picture shows; after, the ones it places", picturesShown(doc).length === 2 && picturesShown({ ...doc, layout: c.layout }).map((p) => p.n).join() === "2");
+  const body = layoutRequestBody(doc) as { tool_choice: { name: string }; messages: { content: { text: string }[] }[]; system: string };
+  check("research: the app's own layout is one record_layout call, given the pictures by page and the text page by page", body.tool_choice.name === "record_layout" && /1: page 2, 1500 by 760/.test(body.messages[0].content[0].text) && /\[Page 2\]/.test(body.messages[0].content[0].text) && /word for word/.test(body.system));
+  check("research: an answer in words is not a layout; a call that fits is", !parseLayoutResponse({ content: [{ type: "text", text: "Here" }] }).ok && parseLayoutResponse({ content: [{ type: "tool_use", name: "record_layout", input: layout }] }).ok);
+  let file = EMPTY_THESIS_RESEARCH;
+  let dropped: ResearchDoc[] = [];
+  for (let i = 0; i <= MAX_RESEARCH; i++) ({ file, dropped } = withResearch(file, "stock:NVDA", { ...doc, id: `0a1b2c3d${String(i).padStart(2, "0")}` }, "now"));
+  check("research: past the limit the oldest document goes, handed back so its files go to the bin", file.byKey["stock:NVDA"].length === MAX_RESEARCH && dropped.length === 1 && dropped[0].id === "0a1b2c3d00" && !("stock:NVDA" in withoutResearch({ ...file, byKey: { "stock:NVDA": [doc] } }, "stock:NVDA", doc.id, "now").byKey));
+}
+
+{
+  const action = read("app/(app)/theses/actions.ts");
+  const upload = read("components/theses/add-to-thesis.tsx");
+  const research = read("components/theses/research-docs.tsx");
+  const fileAction = read("components/app/file-action.tsx");
+  check("one upload adds to a thesis: a PDF is kept under Research, then laid out and read against the thesis side by side; the Research section has no upload of its own (Hamza, 3 Dec 2026)", /export async function addToThesisAction/.test(action) && /keepResearchInto\(vault, subject, upload, now\)/.test(action) && /Promise\.allSettled\(\[[\s\S]*layOutResearchInto\([\s\S]*proposeFromDocument\(/.test(action) && !/export async function (addResearchAction|proposeFromDocumentAction)/.test(action) && /action=\{addToThesisAction\}/.test(upload) && /\bdrop\b/.test(upload) && !/<FileAction/.test(research) && (upload.match(/<FileAction/g) ?? []).length === 1);
+  check("a file button is its input's own label, so the browser opens the picker from the press; a dropped file needs no picker, and a picker the browser shut at once is said", /<label[\s\S]*<input[\s\S]*type="file"[\s\S]*<\/label>/.test(fileAction) && !/\.click\(\)/.test(fileAction) && /onDrop:/.test(fileAction) && /addEventListener\("cancel"/.test(fileAction) && /did not open in this window/.test(fileAction));
 }
 
 if (failed) {

@@ -7,8 +7,9 @@
  * thesis, by write_thesis or by hand on Records), per share in the price's
  * own currency; the low and high are the bear and bull. The book's reading
  * weighs each holding by what it is worth today: its fair value is each
- * holding's value times its base over its price, so the gap is the
- * value-weighted upside to the person's own bases. The person's arithmetic,
+ * holding's value times its base over its price. Every gap is the price over
+ * the fair value (Hamza, 1 Dec 2026, as on the Dashboard's grid): negative
+ * while the price is under it, positive while over. The person's arithmetic,
  * never the app's forecast and never a verdict.
  */
 
@@ -18,7 +19,7 @@ export const AT_VALUE_PCT = 5;
 export const STALE_VALUATION_DAYS = 365;
 
 export type FairBand = "under" | "at" | "over";
-export const BAND_LABEL: Record<FairBand, string> = { under: "Below your value", at: "At your value", over: "Above your value" };
+export const BAND_LABEL: Record<FairBand, string> = { under: "Under your fair value", at: "At your fair value", over: "Over your fair value" };
 /** Where the price sits among the bear, base and bull. */
 export type FairZone = "below_low" | "low_base" | "base_high" | "above_high";
 export const ZONE_LABEL: Record<FairZone, string> = { below_low: "under your bear case", low_base: "between your bear and base", base_high: "between your base and bull", above_high: "over your bull case" };
@@ -38,14 +39,16 @@ export type FairRow = {
   own: OwnValuation;
   /** The price as a share of the base, in percent (87 is 13% below it). */
   pctOfBase: number;
-  /** The move from the price to the base, in percent (+15 is 15% upside to the base). */
-  toBasePct: number;
+  /** The price against the base, in percent (−20 is 20% under it). */
+  gapPct: number;
+  /** The holding's worth today less its worth at the base (negative while under it). */
+  gapMoney: number;
   band: FairBand;
   zone: FairZone | null;
   stale: boolean;
 };
 
-export type FairCase = { fair: number; toFairPct: number; band: FairBand; atBase: number };
+export type FairCase = { fair: number; gapPct: number; gapMoney: number; band: FairBand; atBase: number };
 
 export type FairBook = {
   rows: FairRow[];
@@ -56,8 +59,10 @@ export type FairBook = {
   fair: number;
   /** The valued holdings' worth as a share of the base values, in percent. */
   pctOfFair: number | null;
-  /** The value-weighted move to the bases, in percent. */
-  toFairPct: number | null;
+  /** The valued holdings' worth against their worth at the bases, in percent (negative while under them). */
+  gapPct: number | null;
+  /** The same in money: worth today less worth at the bases. */
+  gapMoney: number | null;
   band: FairBand | null;
   /** The same on the bear and the bull, a holding with no bear or bull counted at its base (`atBase`). */
   bear: FairCase | null;
@@ -69,10 +74,10 @@ export type FairBook = {
 
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b.slice(0, 10)}T00:00:00Z`) - Date.parse(`${a.slice(0, 10)}T00:00:00Z`)) / 86_400_000);
 
-/** Below, at or above value from the move to the base. */
-export function bandOf(toPct: number): FairBand {
-  if (toPct > AT_VALUE_PCT) return "under";
-  if (toPct < -AT_VALUE_PCT) return "over";
+/** Under, at or over the fair value from the price's gap to it. */
+export function bandOf(gapPct: number): FairBand {
+  if (gapPct < -AT_VALUE_PCT) return "under";
+  if (gapPct > AT_VALUE_PCT) return "over";
   return "at";
 }
 
@@ -80,9 +85,9 @@ export function bandOf(toPct: number): FairBand {
 export function fairRow(i: FairInput, today: string): Omit<FairRow, "weightPct"> | null {
   if (!i.own || !(i.own.base > 0) || i.price === null || !(i.price > 0)) return null;
   const { low, base, high } = i.own;
-  const toBasePct = (base / i.price - 1) * 100;
+  const gapPct = (i.price / base - 1) * 100;
   const zone: FairZone | null = low !== null && i.price < low ? "below_low" : high !== null && i.price > high ? "above_high" : i.price <= base ? (low !== null ? "low_base" : null) : high !== null ? "base_high" : null;
-  return { symbol: i.symbol, name: i.name, value: i.value, price: i.price, currency: i.currency, own: i.own, pctOfBase: (i.price / base) * 100, toBasePct, band: bandOf(toBasePct), zone, stale: daysBetween(i.own.asOf, today) > STALE_VALUATION_DAYS };
+  return { symbol: i.symbol, name: i.name, value: i.value, price: i.price, currency: i.currency, own: i.own, pctOfBase: (i.price / base) * 100, gapPct, gapMoney: i.value - (i.value * base) / i.price, band: bandOf(gapPct), zone, stale: daysBetween(i.own.asOf, today) > STALE_VALUATION_DAYS };
 }
 
 function caseOf(rows: readonly FairRow[], value: number, pick: (r: FairRow) => number | null): FairCase | null {
@@ -93,8 +98,8 @@ function caseOf(rows: readonly FairRow[], value: number, pick: (r: FairRow) => n
     if (v === null || !(v > 0)) atBase += 1;
     return t + (r.value * (v !== null && v > 0 ? v : r.own.base)) / r.price;
   }, 0);
-  const toFairPct = (fair / value - 1) * 100;
-  return { fair, toFairPct, band: bandOf(toFairPct), atBase };
+  const gapPct = (value / fair - 1) * 100;
+  return { fair, gapPct, gapMoney: value - fair, band: bandOf(gapPct), atBase };
 }
 
 /** Every listed holding against its own fair value, and the book's reading over those valued, by value. */
@@ -103,14 +108,14 @@ export function fairValueBook(inputs: readonly FairInput[], today: string): Fair
   const valued = listed.map((i) => ({ i, r: fairRow(i, today) }));
   const kept = valued.filter((x): x is { i: FairInput; r: Omit<FairRow, "weightPct"> } => x.r !== null);
   const value = kept.reduce((t, x) => t + x.r.value, 0);
-  const rows: FairRow[] = kept.map((x) => ({ ...x.r, weightPct: value > 0 ? (x.r.value / value) * 100 : 0 })).sort((a, b) => b.toBasePct - a.toBasePct);
+  const rows: FairRow[] = kept.map((x) => ({ ...x.r, weightPct: value > 0 ? (x.r.value / value) * 100 : 0 })).sort((a, b) => a.gapPct - b.gapPct);
   const missing = valued
     .filter((x) => x.r === null)
     .map((x) => ({ symbol: x.i.symbol, name: x.i.name, value: x.i.value, why: !x.i.own ? "no valuation of yours yet" : !(x.i.own.base > 0) ? "a base of zero" : "no price to set against it" }))
     .sort((a, b) => b.value - a.value);
   const fair = rows.reduce((t, r) => t + (r.value * r.own.base) / r.price, 0);
   const listedValue = listed.reduce((t, i) => t + i.value, 0);
-  const toFairPct = rows.length && value > 0 ? (fair / value - 1) * 100 : null;
+  const gapPct = rows.length && fair > 0 ? (value / fair - 1) * 100 : null;
   const counts: Record<FairBand, number> = { under: 0, at: 0, over: 0 };
   for (const r of rows) counts[r.band] += 1;
   return {
@@ -119,8 +124,9 @@ export function fairValueBook(inputs: readonly FairInput[], today: string): Fair
     value,
     fair,
     pctOfFair: rows.length && fair > 0 ? (value / fair) * 100 : null,
-    toFairPct,
-    band: toFairPct === null ? null : bandOf(toFairPct),
+    gapPct,
+    gapMoney: rows.length ? value - fair : null,
+    band: gapPct === null ? null : bandOf(gapPct),
     bear: caseOf(rows, value, (r) => r.own.low),
     bull: caseOf(rows, value, (r) => r.own.high),
     coveredPct: listedValue > 0 ? (value / listedValue) * 100 : 0,
@@ -130,9 +136,9 @@ export function fairValueBook(inputs: readonly FairInput[], today: string): Fair
 
 /** The book's reading in a sentence. */
 export function fairSentence(b: FairBook): string {
-  if (b.toFairPct === null || !b.band) return "None of your listed holdings has a valuation of yours with a price to set against it yet.";
-  const pct = Math.abs(b.toFairPct).toFixed(1);
+  if (b.gapPct === null || !b.band) return "None of your listed holdings has a valuation of yours with a price to set against it yet.";
+  const pct = Math.abs(b.gapPct).toFixed(1);
   const of = `${b.rows.length} holding${b.rows.length === 1 ? "" : "s"} you have valued (${b.coveredPct.toFixed(0)}% of the listed book by value)`;
-  if (b.band === "at") return `At your value: the ${of} trade within ${AT_VALUE_PCT}% of your base cases by value, ${b.toFairPct >= 0 ? "+" : "−"}${pct}% to reach them.`;
-  return b.band === "under" ? `Below your value: the ${of} would rise ${pct}% by value to reach your base cases.` : `Above your value: the ${of} would fall ${pct}% by value to reach your base cases.`;
+  if (b.band === "at") return `At your fair value: the ${of} trade within ${AT_VALUE_PCT}% of your base cases by value, ${pct}% ${b.gapPct < 0 ? "under" : "over"} them.`;
+  return `${BAND_LABEL[b.band]}: the ${of} trade ${pct}% ${b.band} your base cases by value.`;
 }

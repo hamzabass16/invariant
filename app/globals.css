@@ -843,6 +843,18 @@
   .flow-cols .trio-grid > :only-child, .flow-cols .trio-grid > [class*="col-span-"] { grid-column: 1 / -1 !important; }
 }
 
+/* An earnings report's parts after its figures flow down two columns from
+   1024px, each kept whole (the call's questions may run on into the second),
+   so the report never leaves a side of itself empty (Hamza, 3 Dec 2026). The
+   call's own parts join the flow one by one. */
+.report-cols .call-parts { display: contents; }
+@media (min-width: 1024px) {
+  .report-cols { column-count: 2; column-gap: 2.5rem; }
+  .report-cols > *, .report-cols > .call-parts > * { break-inside: avoid; }
+  .report-cols > .call-parts > .report-split { break-inside: auto; }
+  .report-cols .report-split li { break-inside: avoid; }
+}
+
 /* Lists of things as card grids (Hamza, 19 Oct 2026). The rows keep the
    grouped list's markup; here each becomes a card: the label on top, wrapping,
    the detail under it, the figure large at the foot, the chevron gone. These

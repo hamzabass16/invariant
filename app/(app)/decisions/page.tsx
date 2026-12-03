@@ -84,7 +84,7 @@ function Entry({ d }: { d: Decision }) {
               </label>
               <label className="mt-3 mb-3 block text-subhead">
                 Text
-                <textarea name="text" rows={5} maxLength={4000} className={field} defaultValue={d.text} />
+                <textarea name="text" rows={4} maxLength={4000} className={field} defaultValue={d.text} />
               </label>
               {d.action ? <p className="mb-3 text-footnote text-text-tertiary">The decision it records ({outcomeWords(d.action)}) stays as filed; file a new one from the item to change it.</p> : null}
             </ActionForm>
@@ -150,11 +150,12 @@ export default async function DecisionsPage({ searchParams }: { searchParams: Pr
             ))}
           </ListSection>
         ) : null}
-        <div className="grid grid-cols-1 gap-x-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        {/* The form runs across the page, its fields side by side, and the entries under it as a grid (Hamza, 3 Dec 2026: no empty side). */}
+        <div>
           {slots.includes("decision_form") ? (
             <ListSection header="New entry" footer="A trade names the symbol and the reason; a vote records how you voted and why; a methodology entry records what changed in the document. The log is yours; nothing is sent anywhere.">
               <ActionForm action={addDecisionAction} label="File the entry" pendingLabel="Filing" variant="secondary" size="sm" className="px-4 pb-4">
-                <div className="grid grid-cols-2 gap-3 pt-3">
+                <div className="grid grid-cols-2 gap-3 pt-3 lg:grid-cols-4">
                   <label className="block text-subhead">
                     Date
                     <input name="date" type="date" className={`${field} data`} defaultValue={today} required />
@@ -169,18 +170,18 @@ export default async function DecisionsPage({ searchParams }: { searchParams: Pr
                       ))}
                     </select>
                   </label>
+                  <label className="col-span-2 block text-subhead lg:col-span-1">
+                    Symbol, if one
+                    <input name="symbol" className={`${field} data uppercase`} maxLength={40} defaultValue={SYMBOL.test(draftSymbol) ? draftSymbol : ""} autoComplete="off" />
+                  </label>
+                  <label className="col-span-2 block text-subhead lg:col-span-1">
+                    Title
+                    <input name="title" className={field} maxLength={120} defaultValue={(q.title ?? "").slice(0, 120)} required />
+                  </label>
                 </div>
-                <label className="mt-3 block text-subhead">
-                  Symbol, if one
-                  <input name="symbol" className={`${field} data uppercase`} maxLength={40} defaultValue={SYMBOL.test(draftSymbol) ? draftSymbol : ""} autoComplete="off" />
-                </label>
-                <label className="mt-3 block text-subhead">
-                  Title
-                  <input name="title" className={field} maxLength={120} defaultValue={(q.title ?? "").slice(0, 120)} required />
-                </label>
                 <label className="mt-3 mb-3 block text-subhead">
                   Text
-                  <textarea name="text" rows={5} maxLength={4000} className={field} defaultValue={(q.text ?? "").slice(0, 4000)} placeholder="What you decided, the rule it rests on, and what would change your mind." />
+                  <textarea name="text" rows={4} maxLength={4000} className={field} defaultValue={(q.text ?? "").slice(0, 4000)} placeholder="What you decided, the rule it rests on, and what would change your mind." />
                 </label>
               </ActionForm>
             </ListSection>

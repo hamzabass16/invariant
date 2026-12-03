@@ -71,7 +71,7 @@ export const methodologyState = ({ m, draft }: MethodologyProps): CardState => (
 
 export function MethodologyCard(p: MethodologyProps) {
   const { m, draft, demo, hasModel, mode, profile, sampleLabel } = p;
-  const origin = m ? (m.origin === "library" ? `Adopted from the library: ${m.source.title}` : m.origin === "suggested" ? "Suggested from your profile and portfolio" : m.origin === "sample" ? "The demo's methodology" : `Read from ${m.source.title}`) : null;
+  const origin = m ? (m.origin === "library" ? `Adopted from the library: ${m.source.title}` : m.origin === "suggested" ? "Suggested from your profile and portfolio" : m.origin === "sample" ? "The demo's methodology" : m.origin === "claude" ? `Written by your Claude from ${m.source.title}` : `Read from ${m.source.title}`) : null;
   const state = methodologyState(p);
   return (
     <SetupCard

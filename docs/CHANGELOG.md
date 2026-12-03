@@ -1,5 +1,70 @@
 # Changelog
 
+## 3 Dec 2026 (no empty side on any screen)
+
+- No screen leaves one side of the page empty beside its content at laptop width and wider. Pages that ran one long column beside a short one now run across the page, as grids or two balanced columns.
+- A thesis: the thesis, pillars and watch items on the left, the signals and Add to the thesis on the right, and what was added to the thesis runs under both, two to a row. The same on a market thesis.
+- Performance's Alpha card draws its chart under the reading, beside how alpha is found. Trade check's form is one row across the page; Decision Log's form and entries run across it too.
+- At the Close: a newsletter's pictures and points are three to a row. Methodology: the holdings a check is made of are four to a row, and Evaluation lays its two cards side by side.
+- The report after the results reads in two columns from 1024px, on Earnings and on a thesis. Holdings' Against your fair value puts the valued book across the top and the holdings three to a row under it.
+- Trades: the full list of fills runs under both columns; a company's fills and closed lots run across the page. A company page's brief lays the report after the results and the week's news each across the page.
+- Triggers and kill signals sets small groups side by side. A long answer on Analyst reads in two columns. Private funds sets the funds side by side. Companies sets its lists side by side. Community's rail of most held and people stays in view beside the feed as it scrolls; a profile's theses and a club's members are grids across the page, and a profile with no market theses leaves out that empty section.
+- The smoke run checks every screen at 1440 (and 1920 with SMOKE_WIDE=1) for an empty side and fails on one.
+
+## 3 Dec 2026 (one upload for a thesis)
+
+- A thesis has one upload, Add research, under Add to the thesis. A PDF is kept whole under Research in your own Drive, laid out in the app's own style and read against the thesis and your methodology, all from the one press; the changes it suggests wait for you to approve, deny or amend. A text, Markdown, CSV or JSON file is read against the thesis and not kept.
+- The Research section no longer has a button of its own.
+- Every upload button in the app now opens the file picker from the press itself, and on a thesis the file can also be dragged onto the box. When the browser shuts the picker before it shows (a tab Claude or another tool is controlling), the page says so instead of doing nothing.
+
+## 3 Dec 2026 (no citation tags in what the app writes)
+
+- A model reading the web sometimes wrote its own citation markup (`<cite index="26-1">`) into what it found, and an event's notification and email showed it, as in After Job openings (JOLTS). The markup is now dropped from every answer as it comes back, with its words kept, so a notification, an email, a recap, a report or a thesis shows plain words.
+- What was already kept with the markup (an event's report, its alert, a recap) reads clean from now on, on the screens and in the emails, with nothing to do.
+
+## 2 Dec 2026 (research on a thesis, in the app's own style)
+
+- Every stock and market thesis has a Research section. Add a research PDF (up to 4 MB) and it is kept whole in your own Drive, with the charts it carries and its text.
+- The document is laid out on the thesis in the app's own dark or light style: its sections, headings, words, headline figures, tables, lists and charts, in the order it prints them, so it reads as part of the thesis rather than an attachment. A chart is redrawn by the app when the document prints its values, otherwise shown as the document's own picture on the page's ground.
+- Every figure is checked against the document: a paragraph, tile or table stating a figure the document does not print is left out and named under What the check left out. Open the original or Download sits beside each document; Remove sends the PDF and its charts to your Drive's bin.
+- In the beta the layout is written by your own Claude: the card under the document has the prompt, and the connector gains get_research_to_lay_out and write_research. Until it is laid out, the document's charts show as they are.
+- The privacy and terms pages say what is kept for this.
+
+## 2 Dec 2026 (the database sleeps when nothing is due)
+
+- The results watch no longer starts everyone's run every quarter hour through the results hours. It asks the SEC first, with no database, and runs only when a company someone follows has filed results (an 8-K with item 2.02, or a 6-K) since it last ran, or a calendar event's report can be read, as it comes out and once more two hours later. A report is still emailed within about a quarter hour of the filing; later readings of an event whose outcome was not final come from the evening read, the morning refresh, the 18:00 check and opening the app.
+- The hourly reviews run and the hourly dispatcher keep, in the shared cache, the hour the next review opens and when the next job left in the queue comes due, and wake the database only then. A review still goes out at your own hour; a changed schedule or time zone is read again at once.
+- The privacy page says what is kept for this: each followed company's next results day, under the company alone.
+
+## 1 Dec 2026 (fair value on Holdings, the same way round)
+
+- Holdings' Against your fair value reads like the Dashboard's grid: each holding shows its price and your fair value per share, how far the price is under or over it in percent and in money (negative while under it), and a line from today's price to your fair value, blue while under and red while over. The valued book says the same: for example, 7.7% under your fair values, with the money difference. Under, at (within 5%) or over your fair value replaces below, at or above your value.
+- The company page's Against your fair value says how far the price is under or over your fair value, in the same words.
+
+## 1 Dec 2026 (fewer, non-repeating emails)
+
+- A results report is emailed once. Reading it through again later (a study laid on it, the call read, a wording change) updates it on Earnings without a new email; before, the same September-quarter report could arrive two or three times, weeks apart.
+- A results report on a company you only watch stays on Earnings and Notifications and is not emailed; reports on your holdings still are.
+- No email says an event's outcome "is not read yet": the event's email comes once its outcome is read.
+- An alert that clears and holds again, such as a price back under your level or near its five-year low once more, shows on Notifications at once but is emailed again only after 7 days.
+- No alert about your own Community card, and a card with one thesis changed reads "changed a thesis".
+
+## 1 Dec 2026 (your fair value, said plainly)
+
+- The Dashboard's holdings table names your fair value: the column "To your value" is now two, Your fair value (the base case of your own valuation, per share) and Price against it, which gives the gap in percent and in money on your position, negative while the price is under your fair value ("−26.5% · −$2,921", "price 26.5% under it"), with a line from today's price to your fair value: blue while the price is under it, red while over. The Valuation tab's column and the side card read the same way: your book is so many percent under or over your fair values.
+
+## 1 Dec 2026 (every check says what it is made of and how it clears)
+
+- Every rule that is broken or near its limit now says how far it is from the limit ("16.6 points over") and how it clears. A rule on one number over your holdings, such as the share of the book with no archetype, lists the holdings that make it up, each with its own share and a link to its record; a rule on each holding names each one with how far over it is.
+- A holding no class places says why, class by class, the class it came nearest to and each test it did not meet with its reading. The rule clears when it passes a class's test on its filings or leaves the book; a class is never set by hand. The Classification Register is linked.
+- Every rule yours to check now says which of your holdings its words name today (the classes and funds it mentions), what the app would need to measure it, from your methodology's own gaps, and when you last marked it checked, with a Mark checked button that files it in the Decision Log.
+- Notifications and their emails carry how far a broken rule is from its limit and how it clears, and your own Claude reads all of this through the connector's checks.
+- A new holding field, Industry: the GICS sub-industry (Regional Banks, Passenger Airlines, Transaction & Payment Processing Services), from the S&P 500 or Nasdaq-100 list where the company is listed, else from its SEC industry code for banks, insurers, airlines and freight carriers. A methodology can now exclude banks and insurers, or airlines, without excluding every Financials or Industrials company, and the screener reads it the same way.
+
+## 1 Dec 2026 (your Claude proposes a new methodology version)
+
+- Your own Claude can propose a new version of your methodology through the connector, for example after you vote an amendment: it sends only what changed (rules, classes and figures by id, what to remove, the gaps), and the result waits on the Methodology screen as a draft marked "Written by your Claude", for you to check, trim and confirm. Nothing changes until you confirm it, and confirming seals the version and files it in the Decision Log as before. A change that does not hold together is sent back to Claude with the reasons.
+
 ## 27 Nov 2026 (the allocation's count)
 
 - The number of holdings in the middle of the Dashboard's allocation ring is drawn in the page's text colour, so it reads in dark and light alike. Before, it was drawn almost black and could not be read on the dark page.

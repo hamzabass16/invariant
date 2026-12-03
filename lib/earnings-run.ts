@@ -6,7 +6,7 @@ import { composeBook } from "@/lib/compose-book";
 import { unstable_cache } from "next/cache";
 import { companyFacts, companySubmissions, filingLink, lookupCompany, operatorContact, releaseDocuments, segmentLines } from "@/lib/edgar";
 import { licensedOnly } from "@/lib/licences";
-import { releaseDays, type ReleaseDay } from "@/lib/reaction-history";
+import { releaseDays, resultsFilings, type ReleaseDay, type ResultsFiling } from "@/lib/reaction-history";
 import { fundamentalsOf, latestBalance, ttmPerShareHistory, type FactsTable } from "@/lib/edgar-facts";
 import { engineOf, withEngine, type SegmentRead } from "@/lib/edgar-segments";
 import { buildDetail, COMMENTARY_MODEL, POST_FROM, PRE_FROM, upcomingOf, buildReport, deckReadiness, candidateReleases, checkReleaseRead, EARLIER_RELEASES_PER_RUN, EARNINGS_MODEL, earningsFileSchema, earningsSubjects, EMPTY_EARNINGS, entriesFor, filingsAround, keepReport, looksLikeResults, missingQuarters, parseCommentaryResponse, parseReleaseResponse, commentaryRequestBody, contentDue, parseReactionResponse, reactionDue, reactionMove, reactionRequestBody, REACTION_BENCHMARK, releaseCoverage, releaseQuarterKey, releaseRequestBody, releaseText, reportDue, reported, reportKey, sameReport, secCalendar, secResultsDue, symbolKey, MAX_FOLLOWED, EARNINGS_BACK_DAYS, type EarningsEntry, type EarningsFile, type EarningsReport, type FiledAround, type FilingRef, type ReleaseFigures } from "@/lib/earnings";
@@ -39,6 +39,7 @@ import { SyncError } from "@/lib/sync-error";
 import { addedReads, addedSince, thesesFileSchema, thesisDetail, thesisFor, withThesisReads, type ThesesFile } from "@/lib/theses";
 import { addDays } from "@/lib/performance";
 import { localDay, daysBetween } from "@/lib/time";
+import { keepWatch } from "@/lib/wake-run";
 import type { Vault } from "@/lib/vault";
 
 /** Companies read in one run, so a long season never holds the morning refresh; the rest are read on the next. */
@@ -100,6 +101,9 @@ export async function readEarningsInto(vault: Vault, now: Date = new Date()): Pr
   // The followed dates, kept for the results watch (Hamza, 4 Nov 2026: a report emailed as soon as it is out, the app closed).
   const upcoming = upcomingOf(entries, ny.date);
   const upcomingChanged = JSON.stringify(prev?.upcoming ?? []) !== JSON.stringify(upcoming) || followedChanged;
+  // The results watch's gate reads the followed dates for everyone from the registry, with no one named (Hamza, 2 Dec 2026), kept when they change and once a day.
+  const firstToday = !prev?.updated || Number.isNaN(Date.parse(prev.updated)) || localDay(new Date(prev.updated)) !== today;
+  if (upcomingChanged || firstToday) await keepWatch(followed ? followed.map((symbol) => ({ symbol, entry: { date: null, time: null } })) : upcoming.map((u) => ({ symbol: u.symbol, entry: { date: u.date, time: u.time } })), now);
   const due = reported(entries, ny.date)
     .filter((e) => e.date < ny.date || ny.minutes >= (e.time === "post" ? POST_FROM : PRE_FROM))
     .filter((e) => reportDue(kept.get(reportKey(e)) ?? null, ny.date, now.toISOString()))
@@ -115,9 +119,9 @@ export async function readEarningsInto(vault: Vault, now: Date = new Date()): Pr
     const briefs = noted ? await withBriefs(noted.file, research?.studies ?? [], theses, provider, today, now) : null;
     const moved = (reads?.changed ?? 0) + (calls?.changed ?? 0) + (noted?.changed ?? 0) + (briefs?.changed ?? 0);
     const decked = briefs ? await withDecks(briefs.file, m?.name ?? null, now, provider, !!provider && !!prefs.edgarContact, { email: vault.owner, prefs }) : null;
-    if (decked) await vault.writeJson("earnings", earningsFileSchema.parse(decked));
+    if (decked) await vault.writeJson("earnings", earningsFileSchema.parse({ ...decked, updated: now.toISOString() }));
     else if (moved && briefs) await vault.writeJson("earnings", earningsFileSchema.parse({ ...briefs.file, updated: now.toISOString() }));
-    else if (expected.changed || upcomingChanged) await vault.writeJson("earnings", earningsFileSchema.parse({ ...(prev ?? EMPTY_EARNINGS), expected: expected.list, upcoming, followed, updated: now.toISOString() }));
+    else if (expected.changed || upcomingChanged || firstToday) await vault.writeJson("earnings", earningsFileSchema.parse({ ...(prev ?? EMPTY_EARNINGS), expected: expected.list, upcoming, followed, updated: now.toISOString() }));
     return null;
   }
 
@@ -227,7 +231,9 @@ async function withDecks(file: EarningsFile, methodology: string | null, now: Da
       }
     }
     const v = reviewVerdict(doc, notes, readiness.late);
-    const state = { at: now.toISOString(), sig: docSig(doc), ready: v.ready, drop: v.drop.slice(0, 40), held: v.held.slice(0, 40) };
+    // The first ready day stays: a report read through again is not announced again (Hamza, 1 Dec 2026). One kept before the field takes the day it was last ready.
+    const readyAt = r.doc?.readyAt ?? (r.doc?.ready ? r.doc.at : undefined) ?? (v.ready ? now.toISOString() : undefined);
+    const state = { at: now.toISOString(), sig: docSig(doc), ready: v.ready, readyAt, drop: v.drop.slice(0, 40), held: v.held.slice(0, 40) };
     reports = reports.map((x) => (reportKey(x) === reportKey(r) ? { ...x, doc: state } : x));
   }
   console.info(`[earnings] reports read through ${due.length}`);
@@ -629,6 +635,35 @@ async function secReleases(symbols: readonly string[], contact: EdgarContact | n
   }
   if (failed) console.error(`[earnings] SEC results: ${failed} companies not readable`);
   return { found, problems: failed ? [`SEC EDGAR's list of filings could not be read for ${failed} ${failed === 1 ? "company" : "companies"}; they are asked again at the next run.`] : [] };
+}
+
+/**
+ * For the results watch's gate (lib/wake-run.ts), with no database: each
+ * symbol's filings since `since` that may carry results (`resultsFilings`),
+ * from the same submissions list shared for SEC_POLL_MINUTES; null for a
+ * company the SEC lists none for or that could not be read. Empty with no
+ * deployment contact, so the gate falls back to the hour alone.
+ */
+export async function secFilingsOf(symbols: readonly string[], since: string, now: Date = new Date()): Promise<Map<string, ResultsFiling[] | null>> {
+  const out = new Map<string, ResultsFiling[] | null>();
+  const contact = operatorContact();
+  const slot = Math.floor(now.getTime() / (SEC_POLL_MINUTES * 60_000));
+  for (let i = 0; i < symbols.length; i += SEC_POLL_BATCH) {
+    const batch = symbols.slice(i, i + SEC_POLL_BATCH);
+    const read = await Promise.allSettled(
+      batch.map(async (symbol) => {
+        if (!contact) return null;
+        const company = await lookupCompany(symbol, contact);
+        if (!company) return null;
+        return unstable_cache(async () => resultsFilings(await companySubmissions(company.cik, contact), since), ["sec-filed", String(company.cik), since, String(slot)], { revalidate: SEC_POLL_MINUTES * 60 })();
+      }),
+    );
+    batch.forEach((symbol, k) => {
+      const r = read[k];
+      out.set(symbol, r.status === "fulfilled" ? r.value : null);
+    });
+  }
+  return out;
 }
 
 /** The calendar where no calendar may be read: the results each followed company filed in the last EARNINGS_BACK_DAYS. */

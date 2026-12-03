@@ -30,7 +30,7 @@ export async function screenAlerts(ws: Workspace, today = localDay()) {
   const cards = async () => {
     if (!ws.preferences.following.length) return [];
     if (ws.mode === "demo") return communityNotices((await communityFor(ws)).profiles, ws.preferences.following, today);
-    return (await import("@/lib/community-run")).followedNotices(ws.preferences.following, today);
+    return (await import("@/lib/community-run")).followedNotices(ws.preferences.following, today, ws.operator.email);
   };
   const found = async () => {
     const events = foundEvents((await calendarFoundFor(ws)).file);

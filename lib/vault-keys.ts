@@ -48,6 +48,10 @@
  *   thesis_proposals              the changes a document the person uploaded proposes to one of their theses
  *                                 (lib/thesis-review.ts; Hamza, 19 Oct 2026), pending until they approve, deny
  *                                 or amend each on the thesis page; the document itself is never kept
+ *   thesis_research               the research documents the person added to a thesis (lib/thesis-research.ts;
+ *                                 Hamza, 2 Dec 2026): each one's title, text and links, the ids of the PDF and
+ *                                 its charts kept beside it as research files, and its layout in the app's own
+ *                                 sections, checked against the text
  *   newsletter_senders            the newsletter senders the person's Claude proposed through the
  *                                 connector and what the person decided about each (lib/newsletters.ts)
  *   forwarding                    Gmail's forwarding confirmations the app made for the person's
@@ -96,5 +100,16 @@
  *
  * Pure, so adapters, screens and checks share one list.
  */
-export const VAULT_KEYS = ["setup", "book", "book_notes", "property_watch", "methodology_draft", "methodology_source", "secrets", "preferences", "records", "reports", "research", "research_template", "filings", "decisions", "analyst", "connections", "brokers", "sync", "statements", "benchmarks", "alerts", "newsletters", "recaps", "custom_data", "data_keys", "portfolios", "earnings", "theses", "thesis_proposals", "thesis_writes", "newsletter_senders", "forwarding", "podcasts", "thesis_hunter", "push", "screener", "funds", "research_cache", "agent_feedback", "evaluation", "perf_insights", "calendar_events", "macro_reports", "custom_agents", "probe"] as const;
+export const VAULT_KEYS = ["setup", "book", "book_notes", "property_watch", "methodology_draft", "methodology_source", "secrets", "preferences", "records", "reports", "research", "research_template", "filings", "decisions", "analyst", "connections", "brokers", "sync", "statements", "benchmarks", "alerts", "newsletters", "recaps", "custom_data", "data_keys", "portfolios", "earnings", "theses", "thesis_proposals", "thesis_research", "thesis_writes", "newsletter_senders", "forwarding", "podcasts", "thesis_hunter", "push", "screener", "funds", "research_cache", "agent_feedback", "evaluation", "perf_insights", "calendar_events", "macro_reports", "custom_agents", "probe"] as const;
 export type VaultKey = (typeof VAULT_KEYS)[number];
+
+/**
+ * Research files beside the list (lib/thesis-research.ts): a PDF the person
+ * added to a thesis, as it is, and the charts taken from it as PNGs. The only
+ * files kept outside the fixed names, each under a name of this shape alone,
+ * so a name or id from a request can never reach another file.
+ */
+export const RESEARCH_FILE_NAME = /^research_[a-f0-9]{10}(_[0-9]{1,2})?\.(pdf|png)$/;
+
+/** The research file's name: the PDF, or its picture `n`. */
+export const researchFileName = (doc: string, n?: number): string => (n === undefined ? `research_${doc}.pdf` : `research_${doc}_${n}.png`);

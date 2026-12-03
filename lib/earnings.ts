@@ -751,7 +751,7 @@ function factsQuarterKeys(latest: string): string[] {
 
 // ---------------------------------------------------------------------------
 /** A deck kept in Drive: Google Slides, or (`file`) the .pptx as it is when Drive would not convert it, shown in Drive's viewer. */
-export const reportDocStateSchema = z.object({ at: z.string(), sig: z.string().max(16), ready: z.boolean(), drop: z.array(z.string().max(400)).max(40).default([]), held: z.array(z.string().max(200)).max(40).default([]) });
+export const reportDocStateSchema = z.object({ at: z.string(), sig: z.string().max(16), ready: z.boolean(), /** When the report was first read through as ready; a later read keeps it, so the report is announced once (Hamza, 1 Dec 2026). */ readyAt: z.string().optional(), drop: z.array(z.string().max(400)).max(40).default([]), held: z.array(z.string().max(200)).max(40).default([]) });
 export type ReportDocState = z.infer<typeof reportDocStateSchema>;
 export const keptDeckSchema = z.object({ id: z.string().regex(/^[\w-]{10,200}$/), url: z.string().regex(/^https:\/\/(docs|drive)\.google\.com\//), at: z.string(), file: z.boolean().optional(), /** The deck layout it was drawn with; a deck drawn before DECK_LAYOUT is drawn again. */ layout: z.number().int().optional() });
 /** The decks' layout: raised when the slides change, so every kept deck is drawn again (29 Oct 2026: guidance, the call and the study's words on their own slides, nothing cut). */
@@ -1774,18 +1774,28 @@ const REPORT_ALERT_DAYS = 7;
 /** Results from this day on announce their deck by itself; earlier ones had theirs in the results email. */
 const DECK_MAIL_FROM = "2026-11-04";
 
+/** The day a report reached its stage: the release when it was first built, the figures when the filing that brings them was filed, never before the report was built. */
+function stageDay(r: Pick<EarningsReport, "builtAt" | "filing">, stage: "release" | "figures"): string {
+  const built = r.builtAt.slice(0, 10);
+  const filed = stage === "figures" ? (r.filing?.filed ?? null) : null;
+  return filed && filed > built ? filed : built;
+}
+
 /**
  * A report as an alert: once when the results are out, again when the
  * figures are in. Red when a kill signal is met, amber when a decision is
- * owed, else information. It clears a week after it was written.
+ * owed, else information. It clears a week after the stage was reached, or
+ * a week after the whole report was first ready, and a rewrite of the report
+ * never opens it again.
  */
 export function reportNotices(file: EarningsFile | null, today: string): Notice[] {
   const out: Notice[] = [];
   for (const r of file?.reports ?? []) {
     if (r.status !== "release" && r.status !== "complete") continue;
-    const day = r.updatedAt.slice(0, 10);
-    const recent = daysBetween(day, today) <= REPORT_ALERT_DAYS;
     const stage = r.status === "complete" ? "figures" : "release";
+    // The day the stage was reached, never the day the report was last rewritten: a study laid on later moves updatedAt, and the report was emailed again (Hamza, 1 Dec 2026).
+    const day = stageDay(r, stage);
+    const recent = daysBetween(day, today) <= REPORT_ALERT_DAYS;
     const killed = r.triggers.some((t) => t.kind === "kill" && t.met);
     const owed = /decision is owed/.test(r.headline);
     const fig = r.figures.find((f) => f.label === "Revenue");
@@ -1796,7 +1806,8 @@ export function reportNotices(file: EarningsFile | null, today: string): Notice[
     const tone = killed ? "danger" : owed ? "warn" : "info";
     // The report once whole and read through, as the one alert that is emailed (Hamza, 4 Nov 2026: one email per report, when complete).
     // It takes the stage's place on Notifications (Hamza, 6 Nov 2026: "why is there two notifications of the same event").
-    const docDay = r.doc?.ready ? r.doc.at.slice(0, 10) : null;
+    // Dated by the first time it was ready: a later read-through (a study, a call, a wording change) updates the report on Earnings and sends nothing (Hamza, 1 Dec 2026).
+    const docDay = r.doc?.ready ? (r.doc.readyAt ?? r.doc.at).slice(0, 10) : null;
     if (docDay && r.date >= DECK_MAIL_FROM && daysBetween(docDay, today) <= REPORT_ALERT_DAYS) {
       out.push({
         key: `${REPORT_PREFIX}${reportKey(r)}:deck`,

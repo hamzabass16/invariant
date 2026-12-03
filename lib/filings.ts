@@ -19,6 +19,7 @@ import { incomeFlowSchema } from "@/lib/income-flow";
 import { consensusSchema } from "@/lib/forward";
 import { insidersSchema } from "@/lib/insiders";
 import { shortInterestSchema } from "@/lib/short-interest";
+import { subIndustryOfSic } from "@/lib/sectors";
 
 export const filingEntrySchema = z.object({
   /** The holding's symbol as the book carries it. */
@@ -113,7 +114,7 @@ export function entryValues(e: FilingEntry): Record<string, number | null> {
   return "engine_growth_pct" in e.values ? e.values : { ...e.values, engine_growth_pct: e.values.revenue_growth_pct ?? null, engine_share_pct: e.values.revenue_growth_pct === null || e.values.revenue_growth_pct === undefined ? null : 100 };
 }
 
-/** The book with each holding's filings figures, sector, country and revenue by geography laid on; a holding's own figures and a sector, country or split the source supplied win where both exist. */
+/** The book with each holding's filings figures, sector, industry, country and revenue by geography laid on; a holding's own figures and a sector, country or split the source supplied win where both exist. */
 export function applyFilings(book: Book, filings: FilingsFile | null): Book {
   if (!filings || !Object.keys(filings.bySymbol).length) return book;
   return {
@@ -121,7 +122,7 @@ export function applyFilings(book: Book, filings: FilingsFile | null): Book {
     holdings: book.holdings.map((h) => {
       const e = filings.bySymbol[h.symbol.toUpperCase()];
       if (!e || e.error) return h;
-      return { ...h, fundamentals: { ...entryValues(e), ...(h.fundamentals ?? {}) }, sector: h.sector ?? e.sector ?? null, country: h.country ?? e.country ?? null, revenueGeography: h.revenueGeography ?? e.revenueGeography ?? null };
+      return { ...h, fundamentals: { ...entryValues(e), ...(h.fundamentals ?? {}) }, sector: h.sector ?? e.sector ?? null, industry: h.industry ?? e.subIndustry ?? subIndustryOfSic(e.sic) ?? null, country: h.country ?? e.country ?? null, revenueGeography: h.revenueGeography ?? e.revenueGeography ?? null };
     }),
   };
 }

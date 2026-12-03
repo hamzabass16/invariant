@@ -151,6 +151,9 @@ export function EarningsReportCard({ r, added }: { r: EarningsReport; added?: re
         </div>
       ) : null}
 
+      {/* From the quarter's figures on, the report's parts flow down two columns from 1024px, each kept whole,
+          so the card never runs one narrow column beside an empty side (Hamza, 3 Dec 2026). */}
+      <div className="report-cols">
       {figures.length ? (
         <div className="mt-5">
           <h3 className="section-header mb-2">{flow ? "The rest of the quarter" : "The quarter"}{r.period ? ` · ${r.period}` : ""}</h3>
@@ -313,6 +316,7 @@ export function EarningsReportCard({ r, added }: { r: EarningsReport; added?: re
           </p>
         </div>
       ) : null}
+      </div>
       <p className="mt-4 text-caption text-text-tertiary">Updated {longDate(r.updatedAt.slice(0, 10))}. Not investment advice.</p>
     </article>
   );

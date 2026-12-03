@@ -161,6 +161,45 @@ export default async function TradesPage({ searchParams }: { searchParams: Promi
     total > FILLS_SHOWN ? (allOf(key) ? <MoreLink href={moreHref(key, false)}>Show the latest only</MoreLink> : <MoreLink href={moreHref(key, true)}>{`Show all ${total} ${noun}`}</MoreLink>) : null;
   const some = <T,>(key: MoreKey, list: readonly T[], max = FILLS_ALL_MAX): T[] => (allOf(key) ? list.slice(0, max) : list.slice(0, FILLS_SHOWN));
 
+  const unloggedTile = on("unlogged") ? (
+    <StatTile
+      label="Without a Decision Log entry"
+      value={sells.length ? `${unlogged.length} of ${sells.length}` : "none to judge"}
+      tone={unlogged.length ? "danger" : sells.length ? "ok" : "neutral"}
+      detail={unlogged.length ? `${unlogged.slice(0, 3).map((f) => `${f.symbol} ${longDate(f.date)}`).join(", ")}${unlogged.length > 3 ? ` and ${unlogged.length - 3} more` : ""}` : "sales in the window, an entry naming the holding within a week"}
+    />
+  ) : null;
+
+  // All the fills run across the page under both columns, so the long list never leaves the other column empty (Hamza, 3 Dec 2026).
+  const fillsSection = on("fills") ? (
+    <ListSection grid
+      id="fills"
+      header={`Fills · ${fills.length}`}
+      footer={hasLog ? "Each sale shows whether a Decision Log entry names the holding within a week either side." : undefined}
+    >
+      {fills.length ? (
+        shown.map((f, i) => (
+          <ListRow
+            key={`${f.date}-${f.symbol}-${f.side}-${i}`}
+            label={
+              <span>
+                {f.side === "buy" ? "Bought" : "Sold"} <span className="data">{shares(f.quantity)} {f.symbol}</span>
+              </span>
+            }
+            detail={`${longDate(f.date)}${f.price !== null ? ` at ${unit(f.price, f.currency)}` : ""}${fillCosts(f, ccy) ? ` · ${fillCosts(f, ccy)}` : ""} · ${f.account}`}
+            value={money(f.amount, ccy)}
+            trailing={hasLog && f.side === "sell" ? <StatusPill tone={saleLogged(ws.decisions, f.symbol, f.date) ? "ok" : "danger"}>{saleLogged(ws.decisions, f.symbol, f.date) ? "Logged" : "No entry"}</StatusPill> : undefined}
+          />
+        ))
+      ) : (
+        <ListRow label="No fills in the window." />
+      )}
+      {!showAll && fills.length > FILLS_SHOWN ? <MoreLink href={fillsHref(true)}>{`Show all ${fills.length} fills`}</MoreLink> : null}
+      {showAll && fills.length > FILLS_ALL_MAX ? <ListRow label={`${fills.length - FILLS_ALL_MAX} earlier fills not shown.`} detail="Narrow the window to see them." /> : null}
+      {showAll && fills.length > FILLS_SHOWN ? <MoreLink href={fillsHref(false)}>Show the latest only</MoreLink> : null}
+    </ListSection>
+  ) : null;
+
   return (
     <>
       <PageHeader fresh={<ScreenFreshness />} title="Trades" subtitle={first && last ? `Ledger from ${longDate(first)} to ${longDate(last)} · ${all.length} fill${all.length === 1 ? "" : "s"} · lots matched first in, first out.` : "No fills in the statement yet."} />
@@ -290,23 +329,16 @@ export default async function TradesPage({ searchParams }: { searchParams: Promi
           </section>
         ) : null}
 
-        {on("unlogged") ? (
-          <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatTile
-              label="Without a Decision Log entry"
-              value={sells.length ? `${unlogged.length} of ${sells.length}` : "none to judge"}
-              tone={unlogged.length ? "danger" : sells.length ? "ok" : "neutral"}
-              detail={unlogged.length ? `${unlogged.slice(0, 3).map((f) => `${f.symbol} ${longDate(f.date)}`).join(", ")}${unlogged.length > 3 ? ` and ${unlogged.length - 3} more` : ""}` : "sales in the window, an entry naming the holding within a week"}
-            />
-          </div>
-        ) : null}
+        {/* The tile on sales without an entry sits with the scored reasons, so it is never alone on its row (Hamza, 3 Dec 2026: no empty side). */}
+        {unloggedTile && !(reasoned && reasoned.trades) ? <div className="mb-8 grid grid-cols-1 gap-3">{unloggedTile}</div> : null}
 
         {reasoned && reasoned.trades ? (
           <section className="mb-8" aria-labelledby="reasoned">
             <h2 id="reasoned" className="section-header mb-2 px-1">Your reasons, scored</h2>
-            <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className={`mb-3 grid grid-cols-2 gap-3 ${unloggedTile ? "lg:grid-cols-3 [&>*:last-child]:col-span-2 lg:[&>*:last-child]:col-span-1" : "lg:grid-cols-2"}`}>
               <StatTile label="Trades with a reason" value={`${reasoned.reasoned} of ${reasoned.trades}`} detail={`the past year's buys and sales with a Decision Log entry${reasoned.reasonedPct === null ? "" : ` · ${pct(reasoned.reasonedPct, 0)}`}`} tone={reasoned.reasonedPct === null ? "neutral" : reasoned.reasonedPct >= 80 ? "ok" : "warn"} />
               <StatTile label="Reasons borne out" value={reasoned.judged ? `${reasoned.right} of ${reasoned.judged}` : "none judged yet"} detail={reasoned.rightPct === null ? `a reason is judged ${JUDGE_AFTER_DAYS} days on, against SPY` : `${pct(reasoned.rightPct, 0)}: a buy that beat SPY since, a sale that then did worse`} tone={reasoned.rightPct === null ? "neutral" : reasoned.rightPct >= 50 ? "ok" : "warn"} />
+              {unloggedTile}
             </div>
             <ListSection grid footer="Scores the thinking, not the money: whether a trade carried a written reason, and whether the reasoned ones fared better than SPY since. Past trades, not a forecast or advice.">
               {reasoned.rows.filter((r) => r.reason).slice(0, 6).map((r) => (
@@ -374,36 +406,11 @@ export default async function TradesPage({ searchParams }: { searchParams: Promi
           </div>
 
           <div className="flow-col">
-            {on("fills") ? (
-              <ListSection grid
-                id="fills"
-                header={`Fills · ${fills.length}`}
-                footer={hasLog ? "Each sale shows whether a Decision Log entry names the holding within a week either side." : undefined}
-              >
-                {fills.length ? (
-                  shown.map((f, i) => (
-                    <ListRow
-                      key={`${f.date}-${f.symbol}-${f.side}-${i}`}
-                      label={
-                        <span>
-                          {f.side === "buy" ? "Bought" : "Sold"} <span className="data">{shares(f.quantity)} {f.symbol}</span>
-                        </span>
-                      }
-                      detail={`${longDate(f.date)}${f.price !== null ? ` at ${unit(f.price, f.currency)}` : ""}${fillCosts(f, ccy) ? ` · ${fillCosts(f, ccy)}` : ""} · ${f.account}`}
-                      value={money(f.amount, ccy)}
-                      trailing={hasLog && f.side === "sell" ? <StatusPill tone={saleLogged(ws.decisions, f.symbol, f.date) ? "ok" : "danger"}>{saleLogged(ws.decisions, f.symbol, f.date) ? "Logged" : "No entry"}</StatusPill> : undefined}
-                    />
-                  ))
-                ) : (
-                  <ListRow label="No fills in the window." />
-                )}
-                {!showAll && fills.length > FILLS_SHOWN ? <MoreLink href={fillsHref(true)}>{`Show all ${fills.length} fills`}</MoreLink> : null}
-                {showAll && fills.length > FILLS_ALL_MAX ? <ListRow label={`${fills.length - FILLS_ALL_MAX} earlier fills not shown.`} detail="Narrow the window to see them." /> : null}
-                {showAll && fills.length > FILLS_SHOWN ? <MoreLink href={fillsHref(false)}>Show the latest only</MoreLink> : null}
-              </ListSection>
-            ) : null}
+            {showAll ? null : fillsSection}
           </div>
         </div>
+
+        {showAll ? fillsSection : null}
 
         {/* Across the page, under both columns, so it never sits alone beside empty space (Hamza, 20 Oct 2026). */}
         <RealisedMap rows={realised} ccy={ccy} footer="Each tile is a holding sold in the window, sized by what its sales made or lost and coloured by that against the cost of the lots closed. Proceeds less cost: the broker's own realised P&L where the statement carries it, else first in, first out over the ledger; a holding only the broker's P&L prices has no cost and takes its sign's colour." />

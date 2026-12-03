@@ -10,7 +10,7 @@ export function EvidenceList({ evidence, id = "evidence" }: { evidence: readonly
   if (!evidence.length) return null;
   const rows = [...evidence].reverse();
   return (
-    <ListSection id={id} header={`Added to the thesis · ${rows.length}`} footer="Each entry says what the document, data or note said and what it changed; the thesis above is the result. Added by Claude means your own Claude read it through the connector." className="mb-8">
+    <ListSection grid="wide" id={id} header={`Added to the thesis · ${rows.length}`} footer="Each entry says what the document, data or note said and what it changed; the thesis above is the result. Added by Claude means your own Claude read it through the connector." className="mb-8">
       {rows.map((e) => (
         <ListRow
           key={e.id}

@@ -43,6 +43,7 @@ import { communityFileSchema, type CommunityProfile } from "@/lib/community";
 import { EMPTY_THESES, thesesFileSchema, type ThesesFile } from "@/lib/theses";
 import { EMPTY_PROPOSALS, proposalsFileSchema, type ProposalsFile } from "@/lib/thesis-review";
 import { EMPTY_THESIS_WRITES, thesisWritesFileSchema, type ThesisWritesFile } from "@/lib/thesis-writes";
+import { EMPTY_THESIS_RESEARCH, thesisResearchFileSchema, type ThesisResearchFile } from "@/lib/thesis-research";
 import { benchmarksOf, HEADLINE_BENCHMARKS, screensOn, shownWhen, type Shown } from "@/lib/screens";
 import { brokersFileSchema, withBrokers } from "@/lib/brokers";
 import { EMPTY_STATEMENTS, statementsFileSchema, withStatements, type StatementsFile } from "@/lib/statements";
@@ -1155,6 +1156,18 @@ export async function saveThesisProposals(file: ProposalsFile): Promise<void> {
   if (storageMode() === "demo") throw new SyncError("The demo's theses are fictional and read-only.", "thesis proposals in demo");
   const { openVault } = await import("@/lib/vault");
   await (await openVault()).writeJson("thesis_proposals", proposalsFileSchema.parse({ ...file, updated: new Date().toISOString() }));
+}
+
+/** The research documents kept on the person's theses (lib/thesis-research.ts); the demo has none. */
+export async function thesisResearchFor(ws: Workspace): Promise<{ file: ThesisResearchFile; error: string | null }> {
+  if (ws.mode === "demo") return { file: EMPTY_THESIS_RESEARCH, error: null };
+  try {
+    const { openVault } = await import("@/lib/vault");
+    return { file: (await (await openVault()).readJson("thesis_research", thesisResearchFileSchema)) ?? EMPTY_THESIS_RESEARCH, error: null };
+  } catch (e) {
+    if (!(e instanceof SyncError)) throw e;
+    return { file: EMPTY_THESIS_RESEARCH, error: e.message };
+  }
 }
 
 /** What the person's own Claude proposed to their theses through write_thesis, pending their review (lib/thesis-writes.ts); the demo has none. */

@@ -43,11 +43,11 @@ import { cadenceOf, fearGreedBand, fearGreedView, formatMarketFigure, keepFor, m
 import { parseBls, parseFearGreed, parseMtsReceipts, parseNyFedRates, parsePmms, parseSoma, parseUmich, trailingYear, yearOnYear } from "../lib/macro-sources";
 import { buildEconomies, cellStrength, csvCells, economiesSchema, growthOnYear, IMF, OECD_OUTLOOK, parseBisRates, parseImf, parseOecdOutlook, parseOecdSeries } from "../lib/economies";
 import { buildMarkets, earningsYield, parseMultpl, EMPTY_MARKETS, withCloses, yahooSymbol, formatChange, formatLevel, MARKETS, marketRangeOf, marketsSchema, marketSymbolsIn, parseFred, parseStooq, parseYahoo, rangeOf, rowFrom, withMarkets, type Fetched, type MarketRow } from "../lib/markets";
-import { contextFor, draftSchema, evaluate, graph, methodologySchema } from "../lib/methodology";
+import { contextFor, draftSchema, evaluate, graph, methodologySchema, partsOf, clearsWords, gapWords } from "../lib/methodology";
 import { describeOntology, evalCtx, fieldAvailable, FIELDS, inputsFor, SCREEN_IDS, SCREENS } from "../lib/ontology";
 import { DEFAULT_PREFERENCES, EMPTY_RECORDS, preferencesSchema } from "../lib/preferences";
 import { classRegister } from "../lib/class-register";
-import { classifier, classTest, classWords, computeExpr, criterionLabel, passWords, type ClassDef, type Criterion } from "../lib/recipes";
+import { classifier, classTest, classWords, computeExpr, criterionLabel, passWords, type ClassDef, type Criterion, type Figure } from "../lib/recipes";
 import { benchmarksOf, marketSections, marketsTitle, marketSymbolsOf, screensOn, shownWhen, slotsOn } from "../lib/screens";
 import { setupSchema } from "../lib/setup";
 import { setZoneSource } from "../lib/time";
@@ -257,6 +257,19 @@ check("HCMP sorts a fictional holding the same way", hcmpCls(withF({})) === "cm"
   const coverCol = shared.find((c) => /interest cover/i.test(c.label))!;
   check("register: an alternative that meets a criterion passes, with its reading and the note naming it", n.cells[coverCol.key]?.status === "pass" && /met by Net interest expense/.test(n.cells[coverCol.key]?.note ?? ""), JSON.stringify(n.cells[coverCol.key]));
   check("register: a holding no class places names the nearest class and why each class does not hold", x.classLabel === null && /^nearest, /.test(x.count) && x.why.length === 3, `${x.count} / ${x.why.join(" / ")}`);
+  // A one-number breach names its holdings, and a holding no class places says why (Hamza, 1 Dec 2026: the no-archetype breach "should show me more context to truly understand it and to actively resolve it").
+  const partsBook = { ...dani, holdings: [{ ...trH, symbol: "TRX" }, { ...noneH, symbol: "NON" }] };
+  const partsCtx = evalCtx(partsBook, today, classifier(hcmp.classes, evalCtx(partsBook, today)));
+  const unclassified = { id: "unclassified-weight", label: "No qualifying archetype", unit: "pct", view: "tile", expr: { op: "ratio", num: { measure: "sum", over: "holdings", field: "owner_value", where: [{ field: "class", is: "is_null" }, { field: "asset_class", is: "in", value: ["equity"] }] }, den: { measure: "sum", over: "holdings", field: "owner_value", where: [] } } } as unknown as Figure;
+  const parts = partsOf(unclassified, partsCtx, ["ibkr"], hcmp, "USD");
+  check("parts: a share of the book with no class names the holding behind it, its own share and why no class places it", parts.length === 1 && parts[0].symbol === "NON" && /%$/.test(parts[0].value) && parts[0].classWhy?.why.length === 3 && (parts[0].classWhy?.short.length ?? 0) > 0 && /^Compounding Machine, /.test(parts[0].classWhy?.nearest ?? ""), JSON.stringify(parts));
+  {
+    const rule = { id: "no-archetype", section: "2", text: "No archetype triggers a review.", severity: "breach", test: { figure: "unclassified-weight", is: "lte", limit: 0 } } as Parameters<typeof clearsWords>[0];
+    check("clears: holdings no class places clear by passing a class's test or leaving the book, never by a class set by hand", /^It clears when NON passes one of your classes' tests on its filings, or leaves the book\. A class is never set by hand/.test(clearsWords(rule, unclassified, "0.0%", parts) ?? ""), clearsWords(rule, unclassified, "0.0%", parts) ?? "none");
+    check("clears: a grouped rule clears when each group is inside, a watch has no clearing", clearsWords(rule, { ...unclassified, by: "symbol" } as Figure, "10.0%", []) === "It clears when each holding is at most 10.0%." && clearsWords({ ...rule, severity: "watch" }, unclassified, "0.0%", parts) === null);
+    check("gap: points past a percentage limit, under a floor, from the limit when inside", gapWords(16.6, 0, "lte", "pct", "USD") === "16.6 points over" && gapWords(1.5, 2, "gte", "pct", "USD") === "0.5 points under" && gapWords(9.5, 10, "lte", "pct", "USD") === "0.5 points from the limit");
+  }
+  check("parts: a grouped figure has none, since its groups are already named", partsOf({ ...unclassified, by: "symbol" } as Figure, partsCtx, ["ibkr"], hcmp, "USD").length === 0);
   check("register: a reading is in its field's unit", reg.rows[0].cells[shared[0].key]?.value === "13.3%", reg.rows[0].cells[shared[0].key]?.value ?? "none");
 }
 const shownH = shownWhen(hcmp, kept, EMPTY_RECORDS, null);

@@ -16,6 +16,7 @@ import { applyProposal, decisionsFrom, methodologyView, proposalFor, proposalKey
 import { localDay } from "@/lib/time";
 import { ownValuationFrom, runValuation, valuationInputsSchema } from "@/lib/valuation";
 import { huntKey, withDismissed } from "@/lib/thesis-hunter";
+import { researchKey } from "@/lib/thesis-research";
 import { chosenWrite, claudeWriteHref, withoutPendingWrite, WRITE_PARTS, type PendingWrite, type ThesisWritesFile, type WritePart } from "@/lib/thesis-writes";
 import type { Vault } from "@/lib/vault";
 import { getWorkspace, saveRecords, saveTheses, saveThesisHunter, saveThesisProposals, thesesFor, thesisHunterFor, thesisProposalsFor, thesisWritesFor } from "@/lib/workspace";
@@ -325,11 +326,6 @@ function subjectOf(form: FormData): Subject {
 const guardedSubject = (s: Subject, fn: () => Promise<void>): Promise<ThesisState> => (s.kind === "stock" ? guarded(s.symbol, fn) : guardedMarket(s.id, fn));
 
 /**
- * Reads the document or data the person chose with the AI against
- * this thesis, and keeps the proposed changes pending for them to approve,
- * deny or amend on the page. The document is read once and never kept.
- */
-/**
  * The methodology the document is read against beside the thesis (Hamza,
  * 19 Oct 2026), with where a stock stands under it today: the class its
  * tests give it, the rules its filings' figures can test, the figures and
@@ -353,30 +349,6 @@ function methodologyFor(ws: Awaited<ReturnType<typeof getWorkspace>>, subject: S
     }
   }
   return methodologyView(m, ws.setup.baseCurrency, standing);
-}
-
-export async function proposeFromDocumentAction(_prev: ThesisState, form: FormData): Promise<ThesisState> {
-  let subject: Subject;
-  try {
-    subject = subjectOf(form);
-  } catch (e) {
-    if (e instanceof SyncError) return { error: e.message };
-    throw e;
-  }
-  return guardedSubject(subject, async () => {
-    const ws = await getWorkspace();
-    if (ws.mode !== "drive") throw new SyncError("The demo's theses are fictional and read-only.", "thesis upload in demo");
-    assertHostedOnDemand(ws);
-    const file = form.get("document");
-    if (!(file instanceof File) || file.size === 0) throw new SyncError("Choose a document or a table first.", "thesis upload none");
-    const { openVault } = await import("@/lib/vault");
-    const { proposeFromDocument } = await import("@/lib/thesis-review-run");
-    const vault = await openVault();
-    const provider = await providerFor(vault);
-    if (!provider) throw new SyncError("The AI is not set up on this deployment yet.", "thesis upload no provider");
-    const label = subject.kind === "stock" ? `${subject.symbol}${ws.book?.holdings.find((h) => h.symbol.toUpperCase() === subject.symbol)?.name ? ` (${ws.book.holdings.find((h) => h.symbol.toUpperCase() === subject.symbol)!.name})` : ""}` : (marketThesisFor((await thesesFor(ws)).file, subject.id)?.title ?? subject.id);
-    await proposeFromDocument(vault, provider, subject, label, { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }, new Date(), methodologyFor(ws, subject));
-  });
 }
 
 /**
@@ -614,5 +586,117 @@ export async function takeFundThesisAction(_prev: ThesisState, form: FormData): 
       revalidatePath(`/theses/${encodeURIComponent(taken.key)}`);
     } else revalidatePath(`/theses/market/${encodeURIComponent(taken.key)}`);
     revalidatePath("/methodology/market");
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Research on a thesis (Hamza, 2 Dec 2026)
+
+/** The document a research form names, on the thesis it names. */
+function researchTarget(form: FormData): { subject: Subject; key: string; id: string } {
+  const subject = subjectOf(form);
+  const id = str(form, "doc");
+  if (!/^[a-f0-9]{10}$/.test(id)) throw new SyncError("That research is no longer on the thesis; the page may be out of date.", "research id");
+  return { subject, key: researchKey(subject), id };
+}
+
+/** A PDF by its first bytes, whatever its name says. */
+const isPdfBytes = (b: Uint8Array): boolean => b.length > 4 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46;
+
+/** What a failed half of the upload says, after the part that worked; anything not a sentence is thrown on. */
+function partWords(what: string, r: PromiseSettledResult<unknown>): string | null {
+  if (r.status === "fulfilled") return null;
+  if (r.reason instanceof SyncError) {
+    console.error(`[theses] add: ${r.reason.logDetail ?? "failed"}`);
+    return `${what}: ${r.reason.message}`;
+  }
+  throw r.reason;
+}
+
+/**
+ * Add to the thesis, one upload for everything (Hamza, 3 Dec 2026: "Anything
+ * I add to the thesis ... is a research document"). A PDF is kept whole under
+ * Research in the person's own vault with its charts and its text; then, side
+ * by side, it is laid out in the app's own style and read against the thesis
+ * and the methodology, the proposed changes kept pending for them to approve,
+ * deny or amend. A text, Markdown, CSV or JSON file is read against the thesis
+ * alone, once, and not kept. Where the AI on demand runs on the person's own
+ * Claude, the PDF is kept and the page's cards ask theirs for the rest.
+ */
+export async function addToThesisAction(_prev: ThesisState, form: FormData): Promise<ThesisState> {
+  let subject: Subject;
+  try {
+    subject = subjectOf(form);
+  } catch (e) {
+    if (e instanceof SyncError) return { error: e.message };
+    throw e;
+  }
+  return guardedSubject(subject, async () => {
+    const ws = await getWorkspace();
+    if (ws.mode !== "drive") throw new SyncError("The demo's theses are fictional and read-only.", "thesis add in demo");
+    const file = form.get("document");
+    if (!(file instanceof File) || file.size === 0) throw new SyncError("Choose a document or a table first.", "thesis add none");
+    const upload = { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
+    const pdf = isPdfBytes(upload.bytes);
+    if (!pdf) assertHostedOnDemand(ws);
+    const { openVault } = await import("@/lib/vault");
+    const vault = await openVault();
+    const now = new Date();
+    const { keepResearchInto, layOutResearchInto } = await import("@/lib/thesis-research-run");
+    const kept = pdf ? await keepResearchInto(vault, subject, upload, now) : null;
+    if (ws.askClaude) return;
+    const provider = await providerFor(vault);
+    if (!provider) throw new SyncError(`${kept ? "Kept under Research. " : ""}The AI is not set up on this deployment yet, so it was not read against the thesis.`, "thesis add no provider");
+    const { proposeFromDocument } = await import("@/lib/thesis-review-run");
+    const label = subject.kind === "stock" ? `${subject.symbol}${ws.book?.holdings.find((h) => h.symbol.toUpperCase() === subject.symbol)?.name ? ` (${ws.book.holdings.find((h) => h.symbol.toUpperCase() === subject.symbol)!.name})` : ""}` : (marketThesisFor((await thesesFor(ws)).file, subject.id)?.title ?? subject.id);
+    const [laid, read] = await Promise.allSettled([
+      kept && !kept.problem ? layOutResearchInto(vault, provider, researchKey(subject), kept.id, now) : Promise.resolve(null),
+      proposeFromDocument(vault, provider, subject, label, upload, now, methodologyFor(ws, subject)),
+    ]);
+    const failed = [partWords("The layout", laid), partWords("The reading against the thesis", read)].filter((x): x is string => x !== null);
+    if (!failed.length) return;
+    // What did land (the PDF, a layout or a proposal) is on the page all the same.
+    revalidatePath("/", "layout");
+    throw new SyncError(`${kept ? "Kept under Research. " : ""}${failed.join(" ")}`, "thesis add part failed");
+  });
+}
+
+/** Lays a kept document out in the app's own sections on the app's key; where the AI on demand runs on the person's Claude, the card asks theirs instead. */
+export async function layOutResearchAction(_prev: ThesisState, form: FormData): Promise<ThesisState> {
+  let target: ReturnType<typeof researchTarget>;
+  try {
+    target = researchTarget(form);
+  } catch (e) {
+    if (e instanceof SyncError) return { error: e.message };
+    throw e;
+  }
+  return guardedSubject(target.subject, async () => {
+    const ws = await getWorkspace();
+    if (ws.mode !== "drive") throw new SyncError("The demo's theses are fictional and read-only.", "research layout in demo");
+    assertHostedOnDemand(ws);
+    const { openVault } = await import("@/lib/vault");
+    const { layOutResearchInto } = await import("@/lib/thesis-research-run");
+    const vault = await openVault();
+    const provider = await providerFor(vault);
+    if (!provider) throw new SyncError("The AI is not set up on this deployment yet.", "research layout no provider");
+    await layOutResearchInto(vault, provider, target.key, target.id, new Date());
+  });
+}
+
+/** Takes a document off the thesis; its PDF and charts go to the vault's bin. */
+export async function removeResearchAction(_prev: ThesisState, form: FormData): Promise<ThesisState> {
+  let target: ReturnType<typeof researchTarget>;
+  try {
+    target = researchTarget(form);
+  } catch (e) {
+    if (e instanceof SyncError) return { error: e.message };
+    throw e;
+  }
+  return guardedSubject(target.subject, async () => {
+    const ws = await getWorkspace();
+    if (ws.mode !== "drive") throw new SyncError("The demo's theses are fictional and read-only.", "research remove in demo");
+    const { openVault } = await import("@/lib/vault");
+    const { removeResearchFrom } = await import("@/lib/thesis-research-run");
+    await removeResearchFrom(await openVault(), target.key, target.id, new Date());
   });
 }

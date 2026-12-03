@@ -263,3 +263,34 @@ export function todoCounts(items: readonly TodoItem[]): Record<TodoGroup, number
   const n = (g: TodoGroup) => items.filter((i) => i.group === g).length;
   return { now: n("now"), due: n("due"), later: n("later"), decided: n("decided") };
 }
+
+/**
+ * What a rule the app cannot measure needs from the person, so "yours to
+ * check" can be acted on: when it was last marked checked (the Decision Log
+ * entry answering `manual:<rule>`, stale after `CHECKED_DAYS`), the holdings
+ * it speaks of today (each class its words name, and the funds when it names
+ * funds), and what the app would need to measure it (the methodology's own
+ * gaps for its section). Nothing here measures the rule. Pure.
+ */
+export type ManualContext = { checked: { date: string; text: string } | null; stale: boolean; appliesTo: { label: string; symbols: string[] }[]; needs: string[] };
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** A gap's sections ("E.2(d), E.4") against a rule's: the same section, or the gap's covering it ("E" for "E.5"). */
+const gapCovers = (gapSection: string, ruleSection: string) => gapSection.split(/\s*,\s*/).some((g) => g === ruleSection || ruleSection.startsWith(`${g}.`) || ruleSection.startsWith(`${g} `) || g.startsWith(`${ruleSection} `));
+
+export function manualContext(rule: Rule, m: Pick<Methodology, "classes" | "gaps">, ctx: EvalCtx, decisions: DecisionsFile | null, today: string): ManualContext {
+  const d = decisionOn(decisions, `manual:${rule.id}`);
+  const checked = d && d.action?.outcome === "checked" ? { date: d.date, text: d.text } : null;
+  const listed = ctx.book.holdings.filter((h) => LISTED.has(h.assetClass));
+  const symbolsOf = (keep: (h: Holding) => boolean) => [...new Set(listed.filter(keep).map((h) => h.symbol.toUpperCase()))];
+  const appliesTo: ManualContext["appliesTo"] = [];
+  for (const c of m.classes) {
+    const names = [c.label, c.label.replace(/\s+(Holding|Stock|Machine)s?$/i, "")].filter((n) => n.length > 3);
+    if (!names.some((n) => new RegExp(`\\b${escapeRe(n)}`, "i").test(rule.text))) continue;
+    appliesTo.push({ label: c.label, symbols: symbolsOf((h) => ctx.classOf(h) === c.id) });
+  }
+  if (/\b(funds?|ETFs?)\b/i.test(rule.text)) appliesTo.push({ label: "Funds", symbols: symbolsOf((h) => h.assetClass === "etf") });
+  const needs = m.gaps.filter((g) => gapCovers(g.section, rule.section)).map((g) => g.missing);
+  return { checked, stale: checked ? daysBetween(checked.date, today) >= CHECKED_DAYS : false, appliesTo, needs };
+}

@@ -13,6 +13,7 @@ import { vaultForMcp, type Vault } from "@/lib/vault";
 import { proposeNewsletterSenders } from "@/lib/inbox-run";
 import { proposeThesisWriteInto } from "@/lib/theses-run";
 import { studiesToWrite, writeStudySectionsInto, type StudyContext } from "@/lib/study-run";
+import { researchToLayOut, writeResearchLayoutInto } from "@/lib/thesis-research-run";
 import { decisionFromWrite, decisionsFileSchema, DecisionWriteProblem, withDecision } from "@/lib/decisions";
 import { alertsFileSchema, unknownChecks, withBrokerChecks } from "@/lib/alerts";
 import { agentFeedbackSchema, EMPTY_FEEDBACK, withRating } from "@/lib/agents";
@@ -20,6 +21,7 @@ import { researchCacheSchema, type ResearchCache } from "@/lib/research-agent";
 import { thesisHunterFileSchema, type ThesisHunterFile } from "@/lib/thesis-hunter";
 import type { AgentFeedback } from "@/lib/agents";
 import { EMPTY_THESES, thesesFileSchema, type ThesesFile } from "@/lib/theses";
+import { methodologySchema } from "@/lib/methodology";
 import { earningsFor, newslettersAddress, showcaseWorkspace, thesesFor, vaultWorkspace, type Workspace } from "@/lib/workspace";
 import { EMPTY_EARNINGS, earningsFileSchema, earningsSubjects, entriesFor, type EarningsEntry, type EarningsFile } from "@/lib/earnings";
 import { loadEarnings } from "@/lib/markets-feed";
@@ -33,7 +35,7 @@ import { loadEarnings } from "@/lib/markets-feed";
  *
  * Nothing here writes but the tools that lay something on the person's own
  * vault for them to review (newsletter senders, a thesis proposal, a
- * Decision Log entry, a rating, a study's sections, the broker's verdicts on
+ * methodology draft to confirm, a Decision Log entry, a rating, a study's sections, a research document's layout, the broker's verdicts on
  * their own levels), and nothing logs a token or anything of the person: a
  * failure is a sentence for the model to relay, and the log gets the
  * scrubbed detail only.
@@ -138,6 +140,14 @@ function sourceOf(ws: Workspace, reports: ReportsFile | null, vault: Vault | nul
           return r.applied ? { pending: false, subject: r.outcome.subject, changed: r.outcome.changed, created: r.outcome.created } : { pending: true, subject: r.subject, parts: r.parts, isNew: r.isNew, replaced: r.replaced };
         }
       : null,
+    proposeMethodology: vault
+      ? async (draft) => {
+          // The draft the Methodology screen shows, exactly as an upload or a suggestion keeps it; confirming it there is what applies it.
+          const waiting = await vault.readJson("methodology_draft", methodologySchema).catch(() => null);
+          await vault.writeJson("methodology_draft", methodologySchema.parse(draft));
+          return { replaced: waiting ? waiting.source.title || waiting.name : null };
+        }
+      : null,
     recordDecision: vault
       ? async (w) => {
           const now = new Date().toISOString();
@@ -166,6 +176,8 @@ function sourceOf(ws: Workspace, reports: ReportsFile | null, vault: Vault | nul
       : null,
     studiesToWrite: vault && study ? (id) => studiesToWrite(study, vault, id) : null,
     writeStudy: vault && study ? (id, sections) => writeStudySectionsInto(study, vault, id, sections) : null,
+    researchToLayOut: vault ? (only) => researchToLayOut(vault, only) : null,
+    writeResearch: vault ? (key, id, layout) => writeResearchLayoutInto(vault, key, id, layout, new Date()) : null,
     reportChecks: vault
       ? async (checks) => {
           const unknown = unknownChecks(ws.records.bySymbol, checks);

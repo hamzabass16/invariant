@@ -8,6 +8,7 @@ import { answerCut, emptyAnswerWords, parseAnswerResponse, parseProseResponse, P
 import { afterCall, beforeCall } from "@/lib/agent-ledger";
 import { costOf, NO_USAGE, PRICES, tierAbove, usageOf, withLessons, type CallTag } from "@/lib/agents";
 import { SyncError } from "@/lib/sync-error";
+import { withoutCiteTagsDeep } from "@/lib/cite";
 
 export { ACCEPTED, MAX_DOCUMENT_BYTES, MAX_DRIVE_DOCUMENT_BYTES, bookOutline, keyLooksValid, type Draft, type DraftRequest } from "@/lib/draft-prompt";
 
@@ -143,7 +144,8 @@ export async function callModel(provider: ModelProvider, body: ModelRequest, tag
     throw e;
   }
   if (tag) await afterCall(tag, modelNameOf(provider, body), usageOf(answer), null, escalated);
-  return answer;
+  // A web search's citation tags written into the answer are dropped here, so no reader keeps them (lib/cite.ts).
+  return withoutCiteTagsDeep(answer);
 }
 
 /** The model a call ran on as the runs keep it: the app's model name on a Claude key, the endpoint's own on an open model. */

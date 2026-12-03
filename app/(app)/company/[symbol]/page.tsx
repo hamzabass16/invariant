@@ -219,61 +219,68 @@ export default async function CompanyPage({ params }: { params: Promise<{ symbol
           <h2 id="brief" className="section-header mb-2 px-1">
             Brief
           </h2>
-          {/* The brief is the company now, in parts (Hamza, 20 Oct 2026: the report after the results is one part of it, never the whole). */}
-          <div className={`grid grid-cols-1 gap-4 ${brief ? "lg:grid-cols-2 lg:items-start" : ""}`}>
+          {/* The brief is the company now, in parts (Hamza, 20 Oct 2026: the report after the results is one part of it, never the whole).
+              Each part runs across the page with its own two halves, so neither sits beside an empty side (Hamza, 3 Dec 2026). */}
+          <div className="grid grid-cols-1 gap-4">
             {brief ? (
-              <div className="card px-4 py-4 lg:px-6">
-                <p className="section-header text-accent-text">
-                  After the results{brief.quarter ? ` · ${quarterWords(brief.quarter)}` : ""} · reported {longDate(brief.date)}
-                </p>
-                <p className="mt-2 text-body">{brief.headline}</p>
-                <ReactionBlock r={brief} className="mt-4" />
-                {brief.commentary ? (
-                  <div className="mt-4">
-                    <h3 className="section-header mb-2">What the release and the call said</h3>
-                    <p className="text-subhead">{brief.commentary.summary}</p>
-                    {guidanceLine(brief.call, 3) ?? brief.commentary.guidance ? (
-                      <p className="mt-2 text-subhead">
-                        <span className="text-text-secondary">Guidance: </span>
-                        {guidanceLine(brief.call, 3) ?? brief.commentary.guidance}
-                      </p>
-                    ) : null}
-                    {beatsOf(brief).length ? (
-                      <p className="mt-2 text-subhead">
-                        <span className="text-text-secondary">Against expectations: </span>
-                        {beatsOf(brief)
-                          .slice(0, 4)
-                          .map((b) => `${b.line} ${RESULT_WORD[b.result].toLowerCase()}${b.by ? ` ${b.by}` : ""}`)
-                          .join("; ")}
-                        .
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-                <Link href={`/earnings?report=${encodeURIComponent(reportKey(brief))}#report` as Route} className="mt-4 inline-block text-subhead text-accent-text">
-                  The full report after the results
-                </Link>
+              <div className="card px-4 py-4 lg:grid lg:grid-cols-2 lg:gap-x-10 lg:px-6">
+                <div className="min-w-0">
+                  <p className="section-header text-accent-text">
+                    After the results{brief.quarter ? ` · ${quarterWords(brief.quarter)}` : ""} · reported {longDate(brief.date)}
+                  </p>
+                  <p className="mt-2 text-body">{brief.headline}</p>
+                  <ReactionBlock r={brief} className="mt-4" />
+                </div>
+                <div className="min-w-0">
+                  {brief.commentary ? (
+                    <div className="mt-4 lg:mt-0">
+                      <h3 className="section-header mb-2">What the release and the call said</h3>
+                      <p className="text-subhead">{brief.commentary.summary}</p>
+                      {guidanceLine(brief.call, 3) ?? brief.commentary.guidance ? (
+                        <p className="mt-2 text-subhead">
+                          <span className="text-text-secondary">Guidance: </span>
+                          {guidanceLine(brief.call, 3) ?? brief.commentary.guidance}
+                        </p>
+                      ) : null}
+                      {beatsOf(brief).length ? (
+                        <p className="mt-2 text-subhead">
+                          <span className="text-text-secondary">Against expectations: </span>
+                          {beatsOf(brief)
+                            .slice(0, 4)
+                            .map((b) => `${b.line} ${RESULT_WORD[b.result].toLowerCase()}${b.by ? ` ${b.by}` : ""}`)
+                            .join("; ")}
+                          .
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <Link href={`/earnings?report=${encodeURIComponent(reportKey(brief))}#report` as Route} className="mt-4 inline-block text-subhead text-accent-text">
+                    The full report after the results
+                  </Link>
+                </div>
               </div>
             ) : null}
-            <div className="card px-4 py-4 lg:px-6">
-              <p className="section-header text-accent-text">This week</p>
-              {weekNews.length ? (
-                <ul className="mt-2 space-y-2">
-                  {weekNews.slice(0, brief ? 4 : 5).map((n) => (
-                    <li key={n.url} className="text-subhead">
-                      <a href={n.url} target={n.url.startsWith("/") ? undefined : "_blank"} rel="noreferrer" className="hover:underline">
-                        {n.title}
-                      </a>{" "}
-                      <span className="text-footnote text-text-tertiary">
-                        {n.source}, {longDate(n.at.slice(0, 10))}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-2 text-subhead text-text-secondary">{headlines.problems[0] ?? "No headline or filing this week."}</p>
-              )}
-              <dl className="mt-4 space-y-1 border-t border-hairline pt-3 text-footnote">
+            <div className="card px-4 py-4 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-x-10 lg:px-6">
+              <div className="min-w-0">
+                <p className="section-header text-accent-text">This week</p>
+                {weekNews.length ? (
+                  <ul className="mt-2 space-y-2">
+                    {weekNews.slice(0, brief ? 4 : 5).map((n) => (
+                      <li key={n.url} className="text-subhead">
+                        <a href={n.url} target={n.url.startsWith("/") ? undefined : "_blank"} rel="noreferrer" className="hover:underline">
+                          {n.title}
+                        </a>{" "}
+                        <span className="text-footnote text-text-tertiary">
+                          {n.source}, {longDate(n.at.slice(0, 10))}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-subhead text-text-secondary">{headlines.problems[0] ?? "No headline or filing this week."}</p>
+                )}
+              </div>
+              <dl className="mt-4 space-y-1 border-t border-hairline pt-3 text-footnote lg:mt-0 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
                 {!brief && report ? (
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                     <dt className="text-text-secondary">Last results</dt>
@@ -454,8 +461,8 @@ export default async function CompanyPage({ params }: { params: Promise<{ symbol
 /**
  * The price against the fair value the person set on this company's thesis
  * (Hamza, 4 Nov 2026, with Holdings' Against your fair value): the base, the
- * bear and the bull per share, where the price sits among them, and the move
- * to the base; a company with no valuation of theirs says where to set one.
+ * bear and the bull per share, where the price sits among them, and how far
+ * it is under or over the base (Hamza, 1 Dec 2026, as on the Dashboard); a company with no valuation of theirs says where to set one.
  */
 function YourValueSection({ symbol, price, ccy, own, today }: { symbol: string; price: number | null; ccy: string; own: OwnValuation | null; today: string }) {
   const r = own ? fairRow({ symbol, name: symbol, value: 1, price, currency: ccy, own }, today) : null;
@@ -474,8 +481,9 @@ function YourValueSection({ symbol, price, ccy, own, today }: { symbol: string; 
       {r ? (
         <>
           <p className="mt-1 text-footnote text-text-secondary">
-            {n2(r.price)} {ccy} against your base of {n2(r.own.base)}: {r.pctOfBase.toFixed(0)}% of it, {r.toBasePct >= 0 ? "+" : "−"}
-            {Math.abs(r.toBasePct).toFixed(1)}% to reach it{r.zone ? `, ${ZONE_LABEL[r.zone]}` : ""}. Set {longDate(r.own.asOf)}
+            {n2(r.price)} {ccy} against your fair value of {n2(r.own.base)}, your base case:{" "}
+            {Number(r.gapPct.toFixed(1)) === 0 ? "the price is at it" : `the price is ${Math.abs(r.gapPct).toFixed(1)}% ${r.gapPct < 0 ? "under" : "over"} it`}
+            {r.zone ? `, ${ZONE_LABEL[r.zone]}` : ""}. Set {longDate(r.own.asOf)}
             {r.own.basis ? `, ${r.own.basis}` : ""}
             {r.stale ? ", over a year ago" : ""}.
           </p>

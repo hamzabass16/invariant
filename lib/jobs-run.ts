@@ -368,16 +368,30 @@ export async function queueState(now: Date = new Date()): Promise<{ due: number;
   return { due: Number(rows[0]?.due ?? 0), busy: Number(rows[0]?.busy ?? 0) };
 }
 
+/** When the queue next holds a job to run: the earliest queued job's time, or the lock's end of one a worker holds with attempts left. Null with none, so the dispatcher need not wake the database (lib/wake-run.ts). */
+export async function queueNextAt(): Promise<string | null> {
+  const rows = (await run((q) => q`
+    select min(case when status = 'queued' then run_at else locked_until end) as next
+    from jobs where status = 'queued' or (status = 'running' and attempts < ${MAX_ATTEMPTS})`)) as { next: string | Date | null }[];
+  const next = rows[0]?.next ?? null;
+  return next === null ? null : new Date(next).toISOString();
+}
+
 /**
  * The hourly dispatcher: one query when nothing is due;
  * otherwise it starts as many workers as `workersToStart` gives and waits
  * for them, each in its own function. Counts alone come back.
  */
 export async function dispatch(request: Request, now: Date = new Date()): Promise<{ due: number; busy: number; started: number; ran: number; done: number; failed: number }> {
+  const { primeQueue } = await import("@/lib/wake-run");
   const state = await queueState(now);
   const n = workersToStart(state.due, state.busy, DISPATCH_CAP);
-  if (n === 0) return { ...state, started: 0, ran: 0, done: 0, failed: 0 };
+  if (n === 0) {
+    await primeQueue();
+    return { ...state, started: 0, ran: 0, done: 0, failed: 0 };
+  }
   const ran = await startWorkers(new URL(request.url).origin, n, WORKER_START_MS);
+  await primeQueue();
   logEvent("info", "jobs.dispatch", { ...state, started: n, ran: ran.ran, done: ran.done, failed: ran.failed });
   return { ...state, started: n, ran: ran.ran, done: ran.done, failed: ran.failed };
 }
@@ -407,6 +421,9 @@ export async function forgetJobs(email: string): Promise<void> {
 
 /** The cron's run as jobs: enqueue one per person, start the workers, prune the old rows. The response carries counts alone. */
 export async function runAsJobs(kind: JobKind, request: Request, now: Date = new Date(), workers: number = WORKERS, cronStarted: number = now.getTime()): Promise<{ queued: number; people: number; unreadable: number; ran: number; done: number; failed: number; workers: number }> {
+  // A run killed before its end leaves the queue's hint cleared, so the next dispatcher looks (lib/wake-run.ts).
+  const { forgetQueue, primeQueue } = await import("@/lib/wake-run");
+  await forgetQueue();
   const enq = await enqueueForEveryone(kind, now);
   const origin = new URL(request.url).origin;
   // The workers stop starting jobs early enough that the last one ends before the cron's own time does.
@@ -414,6 +431,7 @@ export async function runAsJobs(kind: JobKind, request: Request, now: Date = new
   // No more workers than jobs to run (at least one, for any left from before).
   const ran = await startWorkers(origin, Math.min(workers, Math.max(1, enq.queued)), startMs);
   await pruneJobs(now).catch(() => 0);
+  await primeQueue();
   if (kind === "morning") await import("@/lib/model-meter").then((m) => m.pruneSpend(now)).catch(() => undefined);
   logEvent("info", "jobs.run", { kind, ...enq, ...ran });
   return { ...enq, ...ran };

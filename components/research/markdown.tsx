@@ -13,7 +13,7 @@ function inline(text: string): React.ReactNode[] {
   return inlineRuns(text).map((r, i) => (r.bold ? <strong key={i}>{r.text}</strong> : r.code ? <code key={i} className="data rounded bg-surface-2 px-1 text-[0.95em]">{r.text}</code> : r.italic ? <em key={i}>{r.text}</em> : <React.Fragment key={i}>{r.text}</React.Fragment>));
 }
 
-export function Markdown({ text }: { text: string }) {
+export function Markdown({ text, wide = false }: { text: string; wide?: boolean }) {
   const blocks = parseBlocks(text).map((b, key) => {
     switch (b.kind) {
       case "code":
@@ -83,5 +83,7 @@ export function Markdown({ text }: { text: string }) {
         );
     }
   });
+  // Wide, a long answer runs in two columns from 1024px, each paragraph and list item kept whole, so the page is filled at a readable measure (Hamza, 3 Dec 2026: no empty side).
+  if (wide) return <div className={text.length > 600 && blocks.length > 2 ? "lg:columns-2 lg:gap-x-10 [&>p]:break-inside-avoid [&_li]:break-inside-avoid" : undefined}>{blocks}</div>;
   return <div className="max-w-[72ch]">{blocks}</div>;
 }

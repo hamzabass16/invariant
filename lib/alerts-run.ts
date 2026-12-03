@@ -14,7 +14,7 @@ import { moveNotices, recapsFileSchema } from "@/lib/market-recap";
 import { perPortfolio, portfoliosFileSchema } from "@/lib/portfolios";
 import { EMPTY_CLOSES, EMPTY_MARKETS, type Closes, type Markets } from "@/lib/markets";
 import { loadCloses, loadEarnings, loadExtended, loadMarkets } from "@/lib/markets-feed";
-import { EARNINGS_PREFIX, earningsFileSchema, earningsNotices, earningsSubjects, entriesFor, REPORT_PREFIX, deckWaiting, reportKey, reportNotices, type EarningsFile, type EarningsReport } from "@/lib/earnings";
+import { EARNINGS_PREFIX, earningsFileSchema, earningsNotices, earningsSubjects, entriesFor, REPORT_PREFIX, deckWaiting, reportKey, reportNotices, symbolKey, type EarningsFile, type EarningsReport } from "@/lib/earnings";
 
 import { earningsDoc, earningsDocName } from "@/lib/earnings-doc";
 import { earningsReportEmail, type SinceRelease } from "@/lib/earnings-email";
@@ -123,7 +123,7 @@ export async function checkAlerts(vault: Vault, email: string | null, now: Date 
   const entries = entriesFor(calendar, earningsSubjects(book, bySymbol, preferences?.earnings ?? []));
   const earnings = calendar ? [...earningsNotices(entries, today), ...reportNotices(kept, today)] : licensed ? reportNotices(kept, today) : [];
   // The cards the person follows; a registry that cannot be read keeps their alerts as they were.
-  const community = await followedNotices(preferences?.following ?? [], today);
+  const community = await followedNotices(preferences?.following ?? [], today, email);
   // The levels the person's clubs watch (Hamza, 9 Nov 2026); a registry that cannot be read keeps their alerts as they were.
   const clubWatch = await clubWatchAlerts(email, today);
   // The Thesis Hunter's finds are no alerts: the weekly and monthly review carry them (Hamza, 5 Nov 2026).
@@ -138,7 +138,15 @@ export async function checkAlerts(vault: Vault, email: string | null, now: Date 
   const keep = (key: string) => unpriced.some((s) => key.startsWith(`watch:${s}:`)) || lows.unread.some((s) => key.startsWith(`${VALUATION_LOW_PREFIX}${s}:`));
   let file: AlertsFile = unpriced.length || lows.unread.length ? { ...reconciled, items: reconciled.items.map((i) => (i.clearedAt === nowIso && keep(i.key) ? { ...i, clearedAt: null } : i)) } : reconciled;
 
-  const send = toEmail(file, nowIso);
+  // A report on a company the person does not hold stays on Earnings and Notifications, never an email (Hamza, 1 Dec 2026: "Email held holdings only").
+  const heldKeys = new Set(book.holdings.map((h) => symbolKey(h.symbol)));
+  const quiet = (i: AlertItem) => {
+    const r = reportOfAlert(kept, i.key);
+    return r !== null && !heldKeys.has(symbolKey(r.symbol));
+  };
+  const candidates = toEmail(file, nowIso);
+  file = markEmailed(file, candidates.filter(quiet).map((i) => i.id), nowIso);
+  const send = candidates.filter((i) => !quiet(i));
   let emailed = 0;
   let problem: string | null = null;
   if (send.length) {

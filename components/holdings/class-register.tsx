@@ -36,7 +36,7 @@ function Cell({ cell }: { cell: RegisterCell | undefined }) {
 export function ClassRegister({ register, badge }: { register: Register; badge?: React.ReactNode }) {
   const { columns, rows, left } = register;
   return (
-    <section className="mb-8">
+    <section id="class-register" className="mb-8 scroll-mt-24">
       <div className="mb-2 px-4">
         <h2 className="section-header flex flex-wrap items-center gap-x-2 gap-y-1">
           Classification Register

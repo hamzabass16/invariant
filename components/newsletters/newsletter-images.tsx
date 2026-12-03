@@ -33,14 +33,20 @@ export function NewsletterPictures({ images, sender, recap = false, className = 
   if (!images?.length) return null;
   const { lead, stories } = recap ? recapParts(images) : { lead: [], stories: [...images] };
   const groups = pictureGroups(stories);
+  // Every picture is a cell of one grid, two to a row from 640px and three from 1024px, its section's words over the
+  // first of its run, so a run of one picture never leaves the rest of the row empty (Hamza, 3 Dec 2026).
   return (
     <div className={className}>
-      {groups.map((g, i) => (
-        <div key={`${g.section ?? ""}-${i}`} className={i ? "mt-4" : ""}>
-          {g.section && groups.length > 1 ? <p className="mb-2 text-footnote font-medium text-text-secondary">{g.section}</p> : null}
-          <NewsletterImages images={g.images} sender={sender} />
-        </div>
-      ))}
+      <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {groups.flatMap((g, i) =>
+          g.images.map((im, j) => (
+            <div key={`${g.section ?? ""}-${i}-${im.url}`} className="min-w-0">
+              {j === 0 && g.section && groups.length > 1 ? <p className="mb-2 text-footnote font-medium text-text-secondary">{g.section}</p> : null}
+              <NewsletterImages images={[im]} sender={sender} columns={1} />
+            </div>
+          )),
+        )}
+      </div>
       {lead.length ? (
         <details className="group/l mt-3 rounded-[10px] bg-surface-2/60">
           <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-footnote text-text-secondary marker:hidden [&::-webkit-details-marker]:hidden">

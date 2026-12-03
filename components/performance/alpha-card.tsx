@@ -39,8 +39,9 @@ function Interval({ a }: { a: AlphaStats }) {
 
 /** Each pair of excess returns as a dot, the fitted line through them: its height at zero is alpha, its slope beta. */
 function Scatter({ a }: { a: AlphaStats }) {
-  const W = 320;
-  const H = 220;
+  // Wide and low, so the reading and its chart end near where the column beside them ends (Hamza, 3 Dec 2026: no empty side).
+  const W = 440;
+  const H = 180;
   const pad = 28;
   const xs = a.points.map((p) => p.x);
   const ys = a.points.map((p) => p.y);
@@ -111,6 +112,8 @@ export function AlphaCard({ a, badge, windows, needs }: { a: AlphaStats | null; 
             <>
               <Interval a={a} />
               <p className="mt-3 text-footnote text-text">{alphaWords(a)}</p>
+              {/* The returns as dots sit under the reading, so neither half of the card is left empty (Hamza, 3 Dec 2026). */}
+              <Scatter a={a} />
             </>
           ) : null}
         </div>
@@ -133,8 +136,7 @@ export function AlphaCard({ a, badge, windows, needs }: { a: AlphaStats | null; 
                 <Fact label="R²" value={a.r2.toFixed(2)} detail={`explained by ${a.benchmark}`} />
                 <Fact label="Returns" value={`${a.n}`} detail={`${a.perYear} a year`} />
               </div>
-              <Scatter a={a} />
-              <p className="mt-2 text-caption text-text-tertiary">
+              <p className="mt-3 text-caption text-text-tertiary">
                 Time-weighted, so deposits and withdrawals are taken out. Risk-free rate {(a.rate * 100).toFixed(1)}% a year{a.rate ? " from the book's market inputs" : ", none in the book"}. A p-value under 0.05 is the usual line for an alpha that is unlikely to be luck; a short window rarely clears it.
               </p>
             </>
