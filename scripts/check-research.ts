@@ -7,6 +7,7 @@
  */
 import { form4sOf, INSIDER_PERIODS, insiderPeriodDays, INSIDER_READ_DAYS, insiderFields, insiderNotices, insiderView, LYNCH_QUOTE, parseForm4, tradeWords, withForms } from "../lib/insiders";
 import { FUNDAMENTAL_FIELDS } from "../lib/ontology";
+import { listingPrice, parseYahooTimeseries, yahooFacts, yahooNotes, yahooProfileOf } from "../lib/yahoo-fundamentals";
 import { EXTRA_INFO, metricInfo } from "../lib/metric-info";
 import { companiesToRead as screenToRead, EMPTY_SCREENER, keptValues, screenOf, screenSentence, universeOf, withCompanies, withEngineStandIn, withShared, type ScreenCompany } from "../lib/screener";
 import { applyFilters, chosenFilters, classFilter, mapDay, methodologyLevels, NO_SECTOR, SCREEN_FILTERS, screenFilters, sectorFilter, SORT_KEYS as SORT_KEYS_LIST, sortOf, sortRows, tableRows } from "../lib/screener-table";
@@ -26,7 +27,7 @@ import { adoptMethodology, libraryEntry } from "../lib/library";
 import { benchmarksFileSchema, companiesToRead, lookThrough, lookThroughFields, weighted } from "../lib/look-through";
 import { issuersOf, latestNportOf, parseNport } from "../lib/nport";
 import { weightsFor } from "../lib/screens";
-import { applyFilings, EMPTY_FILINGS, filingsFileSchema, filingsSummary, readableSymbols } from "../lib/filings";
+import { applyFilings, EMPTY_FILINGS, filingEntrySchema, filingsFileSchema, filingsSummary, readableSymbols } from "../lib/filings";
 import { bookSchema } from "../lib/holdings";
 import { applyRecords, DEFAULT_PREFERENCES, edgarAddressValid, edgarUserAgent, preferencesSchema, recordsSchema } from "../lib/preferences";
 import { htmlText, parseGicsTable, parseTickerTable, secTicker, sectorOfSic, sectorWeights, subIndustryOfSic } from "../lib/sectors";
@@ -1216,6 +1217,62 @@ check("a fundamentals figure needs data before research and computes after", bef
   const bad = failedEco(null, "NVDA", null, "2026-11-20T05:00:00Z", "No report.");
   check("ecosystem: a failed read waits its days; over a good one the good one stays", !ecoCandidate(bad, now) && ecoCandidate(bad, new Date(Date.parse("2026-11-20T05:00:00Z") + ECO_RETRY_DAYS * 86_400_000)) && failedEco(good, "NVDA", null, "2026-11-20T05:00:00Z", "x").accession === good.accession && !failedEco(good, "NVDA", null, "2026-11-20T05:00:00Z", "x").error);
   check("ecosystem: the same report is not read again, a newer one is", !ecoNeedsRead(good, { accession: "0001-26-000002", form: "10-K", filed: "2026-02-10", primary: "k.htm" }) && ecoNeedsRead(good, { accession: "0001-27-000001", form: "10-K", filed: "2027-02-10", primary: "k.htm" }) && ecoNeedsRead({ ...good, version: 0 }, { accession: "0001-26-000002", form: "10-K", filed: null, primary: "k.htm" }));
+}
+
+// A company that does not file with the SEC: Yahoo Finance's fundamentals, laid into the facts reader's shape and marked as Yahoo's (Hamza, 4 Dec 2026)
+{
+  const pt = (end: string, months: 3 | 12, value: number, currency = "EUR") => ({ asOfDate: end, periodType: `${months}M`, currencyCode: currency, reportedValue: { raw: value } });
+  const ends = ["2024-12-31", "2025-03-31", "2025-06-30", "2025-09-30", "2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"];
+  const result = (type: string, pts: ReturnType<typeof pt>[]) => ({ meta: { symbol: ["ABCD.DE"], type: [type] }, timestamp: pts.map(() => 0), [type]: pts });
+  const annualYears = ["2022-12-31", "2023-12-31", "2024-12-31", "2025-12-31"];
+  const doc = (quarters: string[]) => ({
+    timeseries: {
+      result: [
+        result("annualTotalRevenue", annualYears.map((e, i) => pt(e, 12, 400 + 100 * i))),
+        result("annualNetIncomeCommonStockholders", annualYears.map((e, i) => pt(e, 12, 40 + 10 * i))),
+        result("annualOperatingIncome", annualYears.map((e, i) => pt(e, 12, 60 + 10 * i))),
+        result("annualOperatingCashFlow", annualYears.map((e, i) => pt(e, 12, 70 + 10 * i))),
+        result("annualCapitalExpenditure", annualYears.map((e) => pt(e, 12, -20))),
+        result("annualOrdinarySharesNumber", annualYears.map((e) => pt(e, 12, 10))),
+        result("annualStockholdersEquity", annualYears.map((e) => pt(e, 12, 500))),
+        result("quarterlyTotalRevenue", quarters.map((e, i) => pt(e, 3, 150 + i))),
+        result("quarterlyNetIncomeCommonStockholders", quarters.map((e) => pt(e, 3, 15))),
+        result("quarterlyOrdinarySharesNumber", quarters.map((e) => pt(e, 3, 10))),
+        result("annualDilutedEPS", []),
+        { meta: { symbol: ["ABCD.DE"], type: ["annualGoodwill"] }, timestamp: [] },
+      ],
+    },
+  });
+  const parsed = parseYahooTimeseries(doc(ends.slice(-5)));
+  check("yahoo: the timeseries becomes points by type; a type with no figures is left out", parsed.get("annualTotalRevenue")?.length === 4 && !parsed.has("annualDilutedEPS") && !parsed.has("annualGoodwill") && parsed.get("quarterlyTotalRevenue")?.[0].months === 3);
+  let threw = false;
+  try {
+    parseYahooTimeseries({ chart: {} });
+  } catch {
+    threw = true;
+  }
+  check("yahoo: an answer that is not a timeseries throws", threw);
+  const short = yahooFacts(parsed, "ABCD AG")!;
+  const shortTable = factsTable(short.annualOnly);
+  const f = fundamentalsOf(shortTable, 20, "EUR", 1);
+  check("yahoo: fewer than eight quarters in a row: the trailing figures are the latest fiscal year, said so", !short.quarters && shortTable.basis === "annual" && shortTable.period === "FY2025" && short.notes.some((n) => /latest fiscal year/.test(n)), JSON.stringify({ q: short.quarters, b: shortTable.basis, p: shortTable.period }));
+  check("yahoo: the EPS is the net income over the shares at the period's end, said so; the P/E reads it", Math.abs((f.values.pe_ratio ?? 0) - 20 / (70 / 10)) < 1e-9 && short.notes.some((n) => /shares outstanding at each period's end/.test(n)), String(f.values.pe_ratio));
+  check("yahoo: capex Yahoo signs as negative is a payment, so free cash flow is the cash flow less it", Math.abs((f.values.fcf_margin_pct ?? 0) - ((100 - 20) / 700) * 100) < 1e-9, String(f.values.fcf_margin_pct));
+  check("yahoo: revenue grows on the year before", Math.abs((f.values.revenue_growth_pct ?? 0) - (700 / 600 - 1) * 100) < 1e-9);
+  const full = yahooFacts(parseYahooTimeseries(doc(ends)), "ABCD AG")!;
+  const fullTable = factsTable(full.facts);
+  check("yahoo: eight quarters in a row: the trailing twelve months to the latest quarter", full.quarters && fullTable.basis === "ttm" && fullTable.period === "TTM to 2026Q3" && fullTable.ttm.revenue === 154 + 155 + 156 + 157, JSON.stringify({ p: fullTable.period, r: fullTable.ttm.revenue }));
+  check("yahoo: a quarter ending on a month's end starts on the first of its first month", JSON.stringify(full.facts.facts["us-gaap"].Revenues.units.EUR.find((r) => r.end === "2026-06-30")?.start) === '"2026-04-01"' && full.facts.facts["us-gaap"].Revenues.units.EUR.find((r) => r.end === "2025-12-31" && r.fp === "FY")?.start === "2025-01-01");
+  check("yahoo: a company with no revenue and no net income at all is none", yahooFacts(new Map(), "X") === null);
+  const notes = yahooNotes(["figures are for FY2025 against the year before: the company files no quarterly reports with the SEC", "cash_to_debt_pct: the filings report no debt line"]);
+  check("yahoo: the reader's notes name Yahoo's figures, never the SEC's filings", notes.every((n) => !/SEC|the filings/.test(n)), JSON.stringify(notes));
+  const profile = yahooProfileOf({ quotes: [{ symbol: "ABCD.DE", longname: "ABCD AG", sector: "Technology", industry: "Semiconductors" }, { symbol: "ABCD.F" }] }, "abcd.de");
+  check("yahoo: the profile names the company, its sector in GICS words and its industry", profile.name === "ABCD AG" && profile.sector === "Information Technology" && profile.industry === "Semiconductors" && yahooProfileOf({ quotes: [] }, "X").sector === null);
+  check("yahoo: a price in pence is put in pounds", JSON.stringify(listingPrice(5131, "GBp")) === JSON.stringify({ price: 51.31, currency: "GBP" }) && listingPrice(28.41, "EUR").price === 28.41);
+  const entrySrc = readFileSync("lib/yahoo-fundamentals-run.ts", "utf8");
+  const filingsSrc = readFileSync("lib/filings-run.ts", "utf8");
+  check("yahoo: the SEC first; a company it does not list is read from Yahoo, marked as Yahoo's, or a sentence that neither source has it", /isYahooListing\(symbol\) \? null : await lookupCompany/.test(filingsSrc) && /yahooFilingEntry\(/.test(filingsSrc) && /source: "yahoo"/.test(entrySrc) && /neither source has it/.test(entrySrc) && /YAHOO_SOURCE_NOTE/.test(entrySrc) && filingEntrySchema.shape.source !== undefined);
+  check("yahoo: the page labels the figures' source", /Yahoo Finance's fundamentals, since the company does not file with the SEC/.test(readFileSync("app/(app)/company/[symbol]/page.tsx", "utf8")));
 }
 
 if (failures.length) {

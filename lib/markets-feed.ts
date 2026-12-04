@@ -26,6 +26,9 @@ import { expandSampleCloses, pickSampleCloses, sampleBetFor, sampleClosesSchema,
 import { deeperFed, fedOdds, fedOddsGap, KALSHI_EVENT, KALSHI_FED, KALSHI_MAX_PAGES, KALSHI_NEXT, kalshiCursor, kalshiEvent, oddsSchema, parseKalshiFed, parsePolymarketFed, parsePolymarketRecession, POLYMARKET_FED, POLYMARKET_SEARCH, type Odds } from "@/lib/odds";
 import { consensusOf, parseNasdaqForecast, type Consensus } from "@/lib/forward";
 import { COT_MARKETS, cotUrl, MMF_SERIES, mmfUrl, parseCot, parseOfrSeries, parseTicTable1, TIC_URL, type CotWeek, type TicMonth } from "@/lib/flows";
+import { fundKey, fundsToPrice, fresher, ftDayOf, withFundDays, yahooFundDayOf, yahooFundIdOf, type FundDay } from "@/lib/fund-prices";
+import type { Book } from "@/lib/holdings";
+import { listingPrice, parseYahooTimeseries, yahooFacts, yahooProfileOf, YAHOO_TYPES, type YahooFacts } from "@/lib/yahoo-fundamentals";
 import { FINRA_FILE, parseShortFile, PUBLISHED_AFTER_DAYS, settlementDates, type ShortInterest } from "@/lib/short-interest";
 
 /**
@@ -844,6 +847,78 @@ export const loadEconomies = cache(async (today: string, wait_: "budget" | "full
 });
 
 // ---------------------------------------------------------------------------
+// Funds named only by their ISIN: the last published price, from Yahoo Finance and the FT
+
+/** A fund's published price changes once a day; an hour is near enough, and the data cache shares it between instances. */
+const FUND_REVALIDATE_SECONDS = 60 * 60;
+/** A page waits this long for the funds' prices; the rest land for the next page. */
+const FUND_BUDGET_MS = 1500;
+/** A fund asked of both sites and found on neither is asked again after this long. */
+const FUND_MISS_MS = 6 * 60 * 60 * 1000;
+const fundsKnown = new Map<string, { day: FundDay | null; at: number }>();
+const fundsAsking = new Map<string, Promise<void>>();
+
+/**
+ * A fund's last move by its ISIN: Yahoo Finance's fund id from its search,
+ * then that fund's daily chart, and the FT's fund page for the ISIN in the
+ * holding's currency; the later of the two. The ISIN and the currency alone
+ * go out. Null when neither has it; never throws.
+ */
+export async function loadFundDay(isin: string, currency: string): Promise<FundDay | null> {
+  const json = async (url: string): Promise<unknown> => {
+    const a = await getText(url, "Yahoo Finance", FUND_REVALIDATE_SECONDS, "application/json", "a fund's price");
+    if ("problem" in a) return null;
+    try {
+      return JSON.parse(a.text);
+    } catch {
+      return null;
+    }
+  };
+  const yahoo = async (): Promise<FundDay | null> => {
+    const id = yahooFundIdOf(await json(`https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(isin)}&quotesCount=3&newsCount=0`));
+    return id ? yahooFundDayOf(await json(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(id)}?range=10d&interval=1d`), currency) : null;
+  };
+  const ft = async (): Promise<FundDay | null> => {
+    const a = await getText(`https://markets.ft.com/data/funds/tearsheet/summary?s=${encodeURIComponent(`${isin}:${currency}`)}`, "The FT's fund pages", FUND_REVALIDATE_SECONDS, "text/html", "a fund's page");
+    return "problem" in a ? null : ftDayOf(a.text);
+  };
+  const [y, f] = await Promise.all([yahoo().catch(() => null), ft().catch(() => null)]);
+  return fresher(y, f);
+}
+
+/**
+ * The book with each fund named by its ISIN given its last published move
+ * (lib/fund-prices.ts). A page waits at most `FUND_BUDGET_MS`; what comes
+ * later is kept on this instance for the next page. A miss keeps the move
+ * found before, which lapses once it is two working days old. The demo reads
+ * nothing.
+ */
+export async function withPublishedFundDays(book: Book, now: number = Date.now()): Promise<Book> {
+  if (storageMode() === "demo") return book;
+  const wanted = fundsToPrice(book).filter((w) => {
+    const k = fundsKnown.get(fundKey(w.isin, w.currency));
+    return !k || now - k.at > (k.day ? FUND_REVALIDATE_SECONDS * 1000 : FUND_MISS_MS);
+  });
+  if (wanted.length) {
+    const asks = wanted.map((w) => {
+      const key = fundKey(w.isin, w.currency);
+      let p = fundsAsking.get(key);
+      if (!p) {
+        p = loadFundDay(w.isin, w.currency)
+          .then((day) => void fundsKnown.set(key, { day: day ?? fundsKnown.get(key)?.day ?? null, at: Date.now() }))
+          .finally(() => fundsAsking.delete(key));
+        fundsAsking.set(key, p);
+      }
+      return p;
+    });
+    const all = Promise.all(asks);
+    if ((await Promise.race([all, wait(FUND_BUDGET_MS)])) === "budget") keepAlive(all);
+  }
+  const days = new Map([...fundsKnown].map(([k, v]) => [k, v.day]));
+  return withFundDays(book, days, now);
+}
+
+// ---------------------------------------------------------------------------
 // Prices while the market is open
 
 /** Each price is kept this long in the shared data cache, so pages open at once share a read. */
@@ -892,7 +967,9 @@ export async function loadLive(symbols: readonly string[]): Promise<{ quotes: Li
         const ticker = yahooSymbol(symbol);
         if (!ticker) return `${symbol}: not a ticker the price feed reads.`;
         const q = await liveChart(ticker, "a holding's price now");
-        return typeof q === "string" ? `${symbol}: ${q}.` : { symbol, price: q.price, prevClose: q.prevClose, currency: q.currency, time: q.time };
+        if (typeof q === "string") return `${symbol}: ${q}.`;
+        const quote: LiveQuote = { symbol, price: q.price, prevClose: q.prevClose, currency: q.currency, time: q.time, zone: q.zone ?? null, opens: q.opens ?? null };
+        return quote;
       }),
     ),
     Promise.all(DAY_INDICES.map(async (def) => {
@@ -1211,6 +1288,58 @@ async function shortFile(settlement: string): Promise<string | null> {
  */
 /** The analysts' estimates move a few times a quarter: asked again after twelve hours. */
 const CONSENSUS_REVALIDATE_SECONDS = 12 * 60 * 60;
+
+/** A company's fundamentals change with its reports; a day is near enough, and the data cache shares the read between instances. */
+const YAHOO_FUNDAMENTALS_SECONDS = 24 * 60 * 60;
+
+export type YahooCompany = { facts: YahooFacts; name: string | null; sector: string | null; industry: string | null; price: number | null; priceCurrency: string | null };
+
+/**
+ * A company the SEC does not list, from Yahoo Finance (lib/yahoo-fundamentals.ts):
+ * its fundamentals timeseries over ten years, its name, sector and industry
+ * from Yahoo's search, and its last price and listing currency from its
+ * chart. The symbol alone goes out. A problem is a sentence; Yahoo shut on a
+ * licensed deployment is one too.
+ */
+export async function loadYahooFundamentals(symbol: string, now: Date = new Date()): Promise<YahooCompany | { problem: string }> {
+  const ticker = yahooSymbol(symbol);
+  if (!ticker) return { problem: "not a ticker Yahoo Finance reads" };
+  const to = Math.floor(now.getTime() / 1000 / 86_400) * 86_400;
+  const from = to - 10 * 366 * 86_400;
+  const series = await getText(`https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(ticker)}?symbol=${encodeURIComponent(ticker)}&type=${YAHOO_TYPES.join(",")}&period1=${from}&period2=${to}`, "Yahoo Finance", YAHOO_FUNDAMENTALS_SECONDS, "application/json", "a company's fundamentals");
+  if ("problem" in series) return { problem: series.problem };
+  let points;
+  try {
+    points = parseYahooTimeseries(JSON.parse(series.text));
+  } catch {
+    return { problem: "Yahoo Finance sent something other than fundamentals" };
+  }
+  const [search, chart] = await Promise.all([
+    getText(`https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(ticker)}&quotesCount=3&newsCount=0`, "Yahoo Finance", YAHOO_FUNDAMENTALS_SECONDS, "application/json", "a company's profile"),
+    getText(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=5d&interval=1d`, "Yahoo Finance", DAY_REVALIDATE_SECONDS, "application/json", "a company's last price"),
+  ]);
+  let profile = { name: null as string | null, sector: null as string | null, industry: null as string | null };
+  if (!("problem" in search)) {
+    try {
+      profile = yahooProfileOf(JSON.parse(search.text), ticker);
+    } catch {
+      // The profile is a second answer; without it the figures stand and the sector is none.
+    }
+  }
+  let last: { price: number | null; currency: string | null } = { price: null, currency: null };
+  if (!("problem" in chart)) {
+    try {
+      const meta = (JSON.parse(chart.text) as { chart?: { result?: { meta?: { regularMarketPrice?: unknown; currency?: unknown; longName?: unknown } }[] } }).chart?.result?.[0]?.meta;
+      if (typeof meta?.regularMarketPrice === "number" && typeof meta.currency === "string") last = listingPrice(meta.regularMarketPrice, meta.currency);
+      if (!profile.name && typeof meta?.longName === "string") profile.name = meta.longName.slice(0, 200);
+    } catch {
+      // No price: the multiples are none, said so by the reader.
+    }
+  }
+  const facts = yahooFacts(points, profile.name ?? ticker);
+  if (!facts) return { problem: "Yahoo Finance gives no revenue or net income for it" };
+  return { facts, name: profile.name, sector: profile.sector, industry: profile.industry, price: last.price, priceCurrency: last.currency };
+}
 
 /**
  * The analysts' consensus EPS for a company (Hamza, 23 Oct 2026: forward

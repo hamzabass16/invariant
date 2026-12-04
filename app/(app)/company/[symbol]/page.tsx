@@ -26,6 +26,7 @@ import { StatusPill } from "@/components/ui/status";
 import { BRIEF_DAYS, briefReport, foreignFiler, companyCharts, lastMove, latestReportOf, nextReport, statGroups, type ChartPeriod } from "@/lib/company";
 import { bullBear } from "@/lib/bull-bear";
 import { historiesFor, publicCompanyEntry, releaseDaysFor } from "@/lib/company-run";
+import { isYahooListing } from "@/lib/markets";
 import { ActionForm } from "@/components/app/action-form";
 import { watchSymbolAction } from "@/app/(app)/watchlist/actions";
 import { reportsOfEarnings } from "@/lib/company-news-run";
@@ -71,7 +72,8 @@ export default async function CompanyPage({ params }: { params: Promise<{ symbol
   const ws = await screen("overview");
   const { symbol: raw } = await params;
   const symbol = decodeURIComponent(raw).toUpperCase();
-  if (!/^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol)) notFound();
+  // A listing abroad may start with a digit (0700.HK, 7203.T).
+  if (!/^[A-Z0-9][A-Z0-9.-]{0,9}$/.test(symbol)) notFound();
   const today = localDay();
   const book = ws.book;
   const holding = book?.holdings.find((h) => h.symbol.toUpperCase() === symbol) ?? null;
@@ -90,11 +92,14 @@ export default async function CompanyPage({ params }: { params: Promise<{ symbol
   const move = lastMove(points);
   const contact = ws.preferences.edgarContact ?? null;
   // A company whose filings the morning read does not keep (neither held nor watched, though perhaps traded before or reported on): read now, shared for the day, kept nowhere.
-  const filing = own ?? (!demo && contact ? await publicCompanyEntry(symbol, move?.price ?? null, contact, today) : null);
-  if (!known && !filing && !points.length) notFound();
+  // A listing abroad needs no SEC contact: it is read from Yahoo Finance (Hamza, 4 Dec 2026).
+  const filing = own ?? (!demo && (contact || isYahooListing(symbol)) ? await publicCompanyEntry(symbol, move?.price ?? null, contact, today) : null);
+  const fromYahoo = filing?.source === "yahoo";
+  const sourceWords = fromYahoo ? "Yahoo Finance's fundamentals" : "SEC filings";
+  if (!known && (!filing || filing.error) && !points.length) notFound();
   const onDemand = !own && !!filing;
   const price = holding?.price ?? move?.price ?? null;
-  const ccy = holding?.currency ?? "USD";
+  const ccy = holding?.currency ?? filing?.priceCurrency ?? "USD";
   const filedCcy = filing?.perShareCurrency ?? report?.currency ?? ccy;
   const histories = await historiesFor(symbol, filing, ccy, demo, today, closes);
   const thesis = thesisFor(theses.file, symbol);
@@ -123,8 +128,8 @@ export default async function CompanyPage({ params }: { params: Promise<{ symbol
   const year = points.filter((p) => p.date >= addDays(today, -365));
   const news = companyFeed([...headlines.items, ...reportsOfEarnings(earnings.file, new Set([symbol]), newsFrom(today))], today);
   const empty: Record<ChartPeriod, string> = {
-    quarterly: demo ? "The demo keeps no quarterly history." : filing && !filing.error && filing.quarters !== undefined ? "The filings carry no quarterly figures for this company; a filer of 20-Fs reports quarters only in its releases, which the report after its next results reads." : "The quarters arrive with the next morning's filings read.",
-    annual: demo ? "The demo keeps no yearly history." : filing && !filing.error && filing.years !== undefined ? "The filings carry no yearly figures for this company." : "The years arrive with the next morning's filings read.",
+    quarterly: demo ? "The demo keeps no quarterly history." : fromYahoo && !filing?.error ? "Yahoo Finance gives no quarterly figures for this company." : filing && !filing.error && filing.quarters !== undefined ? "The filings carry no quarterly figures for this company; a filer of 20-Fs reports quarters only in its releases, which the report after its next results reads." : "The quarters arrive with the next morning's filings read.",
+    annual: demo ? "The demo keeps no yearly history." : fromYahoo && !filing?.error ? "Yahoo Finance gives no yearly figures for this company." : filing && !filing.error && filing.years !== undefined ? "The filings carry no yearly figures for this company." : "The years arrive with the next morning's filings read.",
     ttm: demo ? "The demo keeps no quarterly history." : "The figures per share arrive with the next morning's filings read.",
   };
   // What it sells and where, each its own chart over time, never a donut beside it (Hamza, 7 Nov 2026).
@@ -146,7 +151,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ symbol
     settled: ny.minutes >= 16 * 60 + 20 ? ny.date : addDaysTo(ny.date, -1),
     expected: earnings.file?.expected,
     reportHref: (r) => `/earnings?report=${encodeURIComponent(reportKey(r))}#report`,
-    note: releases.problem ?? (!points.length ? (closes.problems[0] ?? null) : !demo && !filing?.cik ? (contact ? "The SEC lists no filer under this ticker, so only the results the app read are here." : "Confirm the contact the SEC will see, on Setup under Company filings, and the releases are read from the company's 8-Ks.") : null),
+    note: releases.problem ?? (!points.length ? (closes.problems[0] ?? null) : !demo && !filing?.cik ? (fromYahoo ? "The company does not file with the SEC, so only the results the app read are here." : contact ? "The SEC lists no filer under this ticker, so only the results the app read are here." : "Confirm the contact the SEC will see, on Setup under Company filings, and the releases are read from the company's 8-Ks.") : null),
   });
   // Bull and bear from what the person keeps: their cases, pillars, kill signals and the Hunter's finds.
   const folder = holdingFolder({ symbol, holding: { symbol, name: name ?? symbol, price, currency: ccy, fundamentals: values, record: holding?.record ?? record ?? undefined }, thesis, earnings: earnings.file, studies: [], readings: { price, ...values }, today });
@@ -348,7 +353,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ symbol
               </div>
             ))}
           </div>
-          <p className="mt-2 px-1 text-caption text-text-tertiary">{filing && !filing.error ? `From SEC filings${filing.period ? `, ${filing.period}` : ""}, read ${onDemand ? "when this page was opened, shared for the day" : longDate(filing.readAt.slice(0, 10))}. Multiples at ${onDemand ? "the last close" : "today's price"} over the trailing twelve months.${onDemand ? " Added to your watchlist, it is read each morning with its segments and geography." : ""}` : (filing?.error ?? (known ? "The filings are read each morning for every holding and watchlist company." : contact ? "The SEC lists no company under this ticker, so there are no filings to read." : "Confirm the contact the SEC will see, on Setup under Company filings, and any public company's filings are read when its page is opened."))}</p>
+          <p className="mt-2 px-1 text-caption text-text-tertiary">{filing && !filing.error ? `From ${fromYahoo ? "Yahoo Finance's fundamentals, since the company does not file with the SEC; Yahoo's figures, not checked against the company's own report" : "SEC filings"}${filing.period ? `, ${filing.period}` : ""}, read ${onDemand ? "when this page was opened, shared for the day" : longDate(filing.readAt.slice(0, 10))}. Multiples at ${onDemand ? "the last close" : "today's price"} over the trailing twelve months.${onDemand && !fromYahoo ? " Added to your watchlist, it is read each morning with its segments and geography." : ""}` : (filing?.error ?? (known ? "The filings are read each morning for every holding and watchlist company." : contact ? "Neither source has it: the SEC lists no company under this ticker, and Yahoo Finance gives no fundamentals for it." : "Confirm the contact the SEC will see, on Setup under Company filings, and any public company's filings are read when its page is opened."))}</p>
         </section>
 
         <section className="mb-8" aria-labelledby="financials">
@@ -367,7 +372,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ symbol
 
         {flowViews.length ? (
           <section className="mb-8" aria-label="Where the revenue went">
-            <IncomeFlowChart title="Where the revenue went" subtitle={`Revenue${flowViews.some((v) => v.flow.sources.length) ? " by segment" : ""} to gross profit, operating income and net income, from the ${releaseFlow ? "release as printed and the filings" : "SEC filings"}. Margins and growth against the same period a year before.`} views={flowViews} />
+            <IncomeFlowChart title="Where the revenue went" subtitle={`Revenue${flowViews.some((v) => v.flow.sources.length) ? " by segment" : ""} to gross profit, operating income and net income, from the ${releaseFlow ? "release as printed and the filings" : sourceWords}. Margins and growth against the same period a year before.`} views={flowViews} />
           </section>
         ) : null}
 
@@ -388,7 +393,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ symbol
 
         <ReactionHistorySection symbol={symbol} history={history} demo={demo} />
 
-        <InsidersSection symbol={symbol} cik={filing?.cik ?? null} insiders={filing?.insiders} short={filing?.shortInterest} today={today} demo={demo} foreign={foreignFiler(filing, report)} />
+        <InsidersSection symbol={symbol} cik={filing?.cik ?? null} insiders={filing?.insiders} short={filing?.shortInterest} today={today} demo={demo} foreign={foreignFiler(filing, report)} notSec={fromYahoo} />
 
         <YourValueSection symbol={symbol} price={price} ccy={ccy} own={(holding?.record ?? record)?.ownValuation ?? null} today={today} />
 
@@ -416,7 +421,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ symbol
             {where ? <SegmentRevenue history={filing.segmentHistory} only={["geography"]} ccy={filedCcy && /^[A-Z]{3}$/.test(filedCcy) ? filedCcy : "USD"} /> : null}
           </section>
         ) : filing && own && !demo ? (
-          <p className="mb-8 px-1 text-caption text-text-tertiary">{filing.segmentHistory?.note ?? "Revenue by segment and by geography, quarter by quarter, arrives with the next morning's read of the filings."}</p>
+          <p className="mb-8 px-1 text-caption text-text-tertiary">{fromYahoo ? "Revenue by segment and by geography is read from SEC filings alone, and the company does not file with the SEC." : filing.segmentHistory?.note ?? "Revenue by segment and by geography, quarter by quarter, arrives with the next morning's read of the filings."}</p>
         ) : null}
 
         <section className="mb-8 grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -452,7 +457,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ symbol
         </section>
 
         <CompanyNews items={news} problems={headlines.problems} today={today} held={new Set(holding ? [symbol] : [])} companies={1} fresh={null} demo={demo} intro={`${symbol}'s headlines, filings and results reports over the past week, the newest first.`} research={holding || record ? { file: research.file, feedback: feedback.file, editable: true, symbols: [symbol] } : undefined} />
-        <p className="px-1 text-caption text-text-tertiary">Figures from SEC filings and the price feed; nothing here is a forecast. Not investment advice.</p>
+        <p className="px-1 text-caption text-text-tertiary">Figures from SEC filings, else Yahoo Finance&apos;s fundamentals for a company that does not file with the SEC, and the price feed; nothing here is a forecast. Not investment advice.</p>
       </PageBody>
     </>
   );

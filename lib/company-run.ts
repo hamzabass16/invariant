@@ -6,12 +6,13 @@ import { z } from "zod";
 
 import type { Histories } from "@/components/theses/valuation-history";
 import { companyFacts, companyProfile, companySubmissions, filingLink, insiderForms, lookupCompany } from "@/lib/edgar";
+import { yahooFilingEntry } from "@/lib/yahoo-fundamentals-run";
 import { quartersOf } from "@/lib/earnings";
 import { fundamentalsOf, latestBalance, studyTable, ttmEpsHistory, ttmPerShareHistory } from "@/lib/edgar-facts";
 import { filingEntrySchema, type FilingEntry } from "@/lib/filings";
 import { atPrice, consensusPe } from "@/lib/forward";
 import { insiderFields, INSIDER_READ_DAYS, withForms, type Insiders } from "@/lib/insiders";
-import type { Closes } from "@/lib/markets";
+import { isYahooListing, yahooSymbol, type Closes } from "@/lib/markets";
 import { listingRate, loadCloses, loadConsensus, loadShortInterest } from "@/lib/markets-feed";
 import type { EdgarContact } from "@/lib/preferences";
 import { keepSharedFigures, registryAvailable, sharedFigures } from "@/lib/registry";
@@ -66,7 +67,7 @@ const PUBLIC_READ_SECONDS = 12 * 60 * 60;
  * read of a holding or watchlist company. Null when the SEC lists no company
  * under the ticker; a read that fails is an entry with its sentence.
  */
-export async function publicCompanyEntry(symbol: string, price: number | null, contact: EdgarContact, today: string): Promise<FilingEntry | null> {
+export async function publicCompanyEntry(symbol: string, price: number | null, contact: EdgarContact | null, today: string): Promise<FilingEntry | null> {
   return unstable_cache(
     async () => {
       const kept = await sharedPage(symbol, today);
@@ -114,14 +115,17 @@ async function keepPage(symbol: string, entry: FilingEntry, price: number | null
   });
 }
 
-async function readPublicCompany(symbol: string, price: number | null, contact: EdgarContact, today: string): Promise<FilingEntry | null> {
+async function readPublicCompany(symbol: string, price: number | null, contact: EdgarContact | null, today: string): Promise<FilingEntry | null> {
   const readAt = new Date().toISOString();
+  // A listing abroad (AIXA.DE), or any ticker the SEC does not list, is read from Yahoo Finance's fundamentals and marked so (Hamza, 4 Dec 2026).
+  const fromYahoo = async () => (yahooSymbol(symbol) ? yahooFilingEntry(symbol, null, today, readAt) : null);
+  if (isYahooListing(symbol) || !contact) return fromYahoo();
   try {
     // The SEC lists a class share with a dash (BRK-B) where a listing carries a dot.
     const dashed = symbol.replace(".", "-");
     const hit = await lookupCompany(symbol, contact);
     const found = hit && (hit.ticker === symbol || hit.ticker === dashed) ? hit : dashed !== symbol ? await lookupCompany(dashed, contact) : null;
-    if (!found || (found.ticker !== symbol && found.ticker !== dashed)) return null;
+    if (!found || (found.ticker !== symbol && found.ticker !== dashed)) return fromYahoo();
     const table = await companyFacts(found.cik, contact);
     const rate = await listingRate("USD", table.currency, today);
     const f = fundamentalsOf(table, price, "USD", rate.fx);

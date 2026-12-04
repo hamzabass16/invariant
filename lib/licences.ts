@@ -40,7 +40,8 @@ export type FeedId =
   | "imf"
   | "ecb"
   | "cftc"
-  | "ofr";
+  | "ofr"
+  | "ft";
 
 export type Feed = {
   id: FeedId;
@@ -57,6 +58,7 @@ export type Feed = {
 
 export const FEEDS: readonly Feed[] = [
   { id: "yahoo", name: "Yahoo Finance", hosts: ["query1.finance.yahoo.com", "query2.finance.yahoo.com", "feeds.finance.yahoo.com"], licensed: false, why: "its terms bar showing its prices and news in an app run for others" },
+  { id: "ft", name: "The FT's fund pages", hosts: ["markets.ft.com"], licensed: false, why: "its pages are for personal use" },
   { id: "stooq", name: "stooq", hosts: ["stooq.com"], licensed: false, why: "its data is for personal use" },
   { id: "multpl", name: "multpl", hosts: ["www.multpl.com"], licensed: false, why: "its tables are not licensed for reuse" },
   { id: "cnn", name: "CNN's fear and greed index", hosts: ["production.dataviz.cnn.io"], licensed: false, why: "CNN does not license it for reuse" },

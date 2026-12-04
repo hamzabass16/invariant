@@ -64,6 +64,10 @@ export const filingEntrySchema = z.object({
   shortInterest: shortInterestSchema.nullable().optional(),
   /** The analysts' consensus EPS from Nasdaq's published estimates (lib/forward.ts), read with the filings; null when Nasdaq lists none, absent before the first read. */
   consensus: consensusSchema.nullable().optional(),
+  /** Where the figures come from: the SEC's filings (absent, as before 4 Dec 2026) or, for a company the SEC does not list, Yahoo Finance's fundamentals (lib/yahoo-fundamentals.ts). */
+  source: z.enum(["sec", "yahoo"]).optional(),
+  /** The currency the listing is priced in, for a company read from Yahoo Finance (a pence price put in pounds); absent for the SEC's. */
+  priceCurrency: z.string().max(3).nullable().optional(),
   /** The ontology's fundamentals fields; null with a reason in `notes`. */
   values: z.record(z.string(), z.number().nullable()),
   notes: z.array(z.string().max(300)).max(30),

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { marketDaySchema, newYorkClock, type BookDay, type DayMove, type IndexDay, type MarketDay } from "@/lib/market-day";
+import { localDay, zoneValid } from "@/lib/time";
 
 /**
  * Prices while the US market is open, and the last session's after it.
@@ -174,8 +175,46 @@ export const liveQuoteSchema = z.object({
   currency: z.string().nullable(),
   /** The last trade, seconds since 1970. */
   time: z.number(),
+  /** The exchange's own time zone as Yahoo names it ("Europe/Athens"); absent or null for a quote that does not say, read as New York's. */
+  zone: z.string().max(60).nullable().optional(),
+  /** When the exchange's current trading day's regular session opens, seconds since 1970 (Yahoo's currentTradingPeriod); absent when the feed does not say. */
+  opens: z.number().nullable().optional(),
 });
 export type LiveQuote = z.infer<typeof liveQuoteSchema>;
+
+/** How old a listing abroad's last trade may be, in days, before the open of its next session, and still stand as its last session's. */
+const ABROAD_STALE_DAYS = 6;
+
+const weekdayBefore = (date: string) => {
+  let t = Date.parse(`${date}T12:00:00Z`) - 86_400_000;
+  while ([0, 6].includes(new Date(t).getUTCDay())) t -= 86_400_000;
+  return new Date(t).toISOString().slice(0, 10);
+};
+
+/**
+ * Whether a quote is from its listing's last session, judged on its own
+ * exchange's clock (Hamza, 4 Dec 2026: before the US open, Athens's trades of
+ * the morning were dropped as "not today" and the row fell back to the
+ * statement's day). A US listing, or a quote that names no zone, keeps New
+ * York's rule: a trade on `lastSession(now)`. A listing abroad is read in its
+ * exchange's zone against Yahoo's current trading period: once that day's
+ * session has opened, only a trade from that day; before it opens, the last
+ * trade, the day before or earlier, within ABROAD_STALE_DAYS. With no trading
+ * period, a trade today or on the weekday before in its own zone.
+ */
+export function quoteIsCurrent(q: Pick<LiveQuote, "time" | "zone" | "opens">, now: Date): boolean {
+  const zone = q.zone && q.zone !== "America/New_York" && zoneValid(q.zone) ? q.zone : null;
+  if (!zone) return newYorkDateOf(q.time) === lastSession(now);
+  const day = localDay(new Date(q.time * 1000), zone);
+  const today = localDay(now, zone);
+  if (day > today) return false;
+  if (typeof q.opens === "number" && q.opens > 0) {
+    const openDay = localDay(new Date(q.opens * 1000), zone);
+    if (now.getTime() / 1000 >= q.opens) return day === openDay;
+    return day < openDay && Date.parse(`${openDay}T12:00:00Z`) - Date.parse(`${day}T12:00:00Z`) <= ABROAD_STALE_DAYS * 86_400_000;
+  }
+  return day === today || day === weekdayBefore(today);
+}
 
 export const liveAnswerSchema = z.object({
   open: z.boolean(),
@@ -197,6 +236,8 @@ const chartSchema = z.object({
               regularMarketTime: z.number().nullish(),
               previousClose: z.number().nullish(),
               chartPreviousClose: z.number().nullish(),
+              exchangeTimezoneName: z.string().nullish(),
+              currentTradingPeriod: z.object({ regular: z.object({ start: z.number().nullish() }).passthrough().nullish() }).passthrough().nullish(),
             })
             .passthrough(),
           timestamp: z.array(z.number()).nullish(),
@@ -237,7 +278,7 @@ export function parseYahooQuote(symbol: string, text: string): LiveQuote & { poi
   if (!price || price <= 0) throw new Error("no price");
   if (!prevClose || prevClose <= 0) throw new Error("no previous close");
   if (!time) throw new Error("no time");
-  return { symbol, price, prevClose, currency: m.currency ?? null, time, points };
+  return { symbol, price, prevClose, currency: m.currency ?? null, time, zone: m.exchangeTimezoneName ?? null, opens: m.currentTradingPeriod?.regular?.start ?? null, points };
 }
 
 /** An index's quote as the index cards draw it. */
@@ -280,7 +321,8 @@ export type LiveBook = Omit<BookDay, "rows"> & {
  * difference; cash, funds, bonds, options and private assets stay as the book
  * has them. A price from before the last session (`lastSession`: today once
  * the market has opened, else the trading day before, so after the close the
- * session's closing prices stay), in another currency, or too far from the
+ * session's closing prices stay; a listing abroad by its own exchange's
+ * session, `quoteIsCurrent`), in another currency, or too far from the
  * book's price is not used and is named. Null when no price is from that
  * session: the market has not traded yet, or the feed did not answer.
  */
@@ -297,7 +339,7 @@ export function liveBook(subjects: readonly LiveSubject[], netWorth: number, quo
       left.push({ symbol: s.symbol, why: "no price came back" });
       continue;
     }
-    if (newYorkDateOf(q.time) !== today) {
+    if (!quoteIsCurrent(q, now)) {
       left.push({ symbol: s.symbol, why: openNow ? "no trade yet today" : "no trade in the last session" });
       continue;
     }
@@ -530,10 +572,10 @@ export function yearStrip(bases: { book: YearBase | null; SPY: YearBase | null; 
 /** The share and fund classes a quote may reprice. */
 const PRICED_CLASSES: ReadonlySet<string> = new Set(["equity", "etf"]);
 
-/** Whether a quote may stand in for a price: a trade in the last session, the holding's own currency (or none said), and within reach of the book's price. */
-function usableQuote(q: LiveQuote | undefined, price: number | null, currency: string, today: string): q is LiveQuote {
+/** Whether a quote may stand in for a price: a trade in its listing's last session (`quoteIsCurrent`), the holding's own currency (or none said), and within reach of the book's price. */
+function usableQuote(q: LiveQuote | undefined, price: number | null, currency: string, now: Date): q is LiveQuote {
   if (!q || price === null || !(price > 0)) return false;
-  if (newYorkDateOf(q.time) !== today) return false;
+  if (!quoteIsCurrent(q, now)) return false;
   if (q.currency && q.currency !== currency) return false;
   const ratio = q.price / price;
   return ratio >= PLAUSIBLE.low && ratio <= PLAUSIBLE.high;
@@ -557,7 +599,7 @@ export function repriceHoldings<H extends Repriceable>(holdings: readonly H[], q
   const out = holdings.map((h) => {
     if (!PRICED_CLASSES.has(h.assetClass)) return h;
     const q = bySymbol.get(h.symbol.toUpperCase());
-    if (!usableQuote(q, h.price, h.currency, today)) return h;
+    if (!usableQuote(q, h.price, h.currency, now)) return h;
     priced += 1;
     const ratio = q.price / h.price!;
     const value = h.value * ratio;
@@ -612,7 +654,7 @@ export function livePositions<R extends PositionRowLike, P extends PositionsLike
   const rows = positions.rows.map((r) => {
     if (!PRICED_CLASSES.has(r.assetClass)) return r;
     const q = bySymbol.get(r.symbol.toUpperCase());
-    if (!usableQuote(q, r.last, r.currency, today)) return r;
+    if (!usableQuote(q, r.last, r.currency, now)) return r;
     priced += 1;
     const ratio = q.price / r.last!;
     const value = r.value * ratio;

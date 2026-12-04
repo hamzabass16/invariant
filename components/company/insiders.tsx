@@ -11,7 +11,7 @@ const count = (n: number) => Math.round(n).toLocaleString("en-US");
  * past year, from their Form 4s (lib/insiders.ts), under Peter Lynch's line
  * (Hamza, 21 Oct 2026); beside it the short interest FINRA last published.
  */
-export function InsidersSection({ symbol, cik, insiders, short, today, demo, foreign = false }: { symbol: string; cik: number | null; insiders: Insiders | null | undefined; short: ShortInterest | null | undefined; today: string; demo: boolean; foreign?: boolean }) {
+export function InsidersSection({ symbol, cik, insiders, short, today, demo, foreign = false, notSec = false }: { symbol: string; cik: number | null; insiders: Insiders | null | undefined; short: ShortInterest | null | undefined; today: string; demo: boolean; foreign?: boolean; notSec?: boolean }) {
   // Each window the card offers, worked out here so the switch on the card needs no trip to the server.
   const windows = insiders
     ? (Object.fromEntries(
@@ -50,7 +50,7 @@ export function InsidersSection({ symbol, cik, insiders, short, today, demo, for
               }
             />
           ) : (
-            <p className="mt-4 text-footnote text-text-secondary">{foreign && !insiders?.read.length ? "It files with the SEC as a foreign private issuer (20-F and 6-K), and the SEC asks no Form 4 of such a company's insiders; their dealings are reported at home, not here." : demo ? "The demo keeps no insider forms for this company." : "The insiders' Form 4s are read with the filings each morning, for every holding and watchlist company the SEC lists."}</p>
+            <p className="mt-4 text-footnote text-text-secondary">{notSec ? "It does not file with the SEC, so it files no Form 4s; its insiders' dealings are reported at home, not here." : foreign && !insiders?.read.length ? "It files with the SEC as a foreign private issuer (20-F and 6-K), and the SEC asks no Form 4 of such a company's insiders; their dealings are reported at home, not here." : demo ? "The demo keeps no insider forms for this company." : "The insiders' Form 4s are read with the filings each morning, for every holding and watchlist company the SEC lists."}</p>
           )}
         </div>
         <div className="card px-4 py-4 lg:px-6">

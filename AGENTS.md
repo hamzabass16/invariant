@@ -2111,6 +2111,39 @@ price or payment code is added), and the public face is the demo.
   shows "Revenue by country" (`revenueByGeography` in `lib/exposure.ts`)
   instead of the issuer's address country; what no filing places is a
   named remainder, never "Unknown".
+- **Listings abroad and funds named by ISIN** (Hamza, 4 Dec 2026, from
+  the family office copy). A symbol with a known Yahoo exchange suffix
+  (`YAHOO_EXCHANGE_SUFFIXES`, `isYahooListing` and `exchangeSuffix` in
+  `lib/markets.ts`) goes to the price feed as it is (OPTIMA.AT, not
+  OPTIMA-AT). A live quote carries its exchange's zone and the open of its
+  session (`zone`, `opens` from Yahoo's `exchangeTimezoneName` and
+  `currentTradingPeriod`), and `quoteIsCurrent` in `lib/live.ts` judges it by
+  its own session: once that day's session has opened, only that day's trade;
+  before it, the last session's within `ABROAD_STALE_DAYS`; a quote with no
+  zone, or New York's, by New York's last session as before. The positions'
+  day from the closes is the listing's own last session (`closeChanges` in
+  `lib/positions.ts`), the year and six months at the book's date. A fund
+  named only by its ISIN takes its day from its published price
+  (`lib/fund-prices.ts` pure; `loadFundDay` and `withPublishedFundDays` in
+  `lib/markets-feed.ts`, laid in `lib/workspace.ts`): Yahoo's fund id by its
+  search, then its daily chart, and the FT's fund page by ISIN and currency
+  (`ft` in `lib/licences.ts`, unlicensed), the later of the two
+  (`fresher`), shown only within `FUND_STALE_WORKING_DAYS`, as the holding's
+  `dayChange`; only the ISIN and the currency go out; a page waits
+  `FUND_BUDGET_MS` at most. A company the SEC does not list (or any listing
+  abroad, never matched to an SEC filer by name) is read from Yahoo
+  Finance's public fundamentals timeseries (`lib/yahoo-fundamentals.ts`
+  pure: `YAHOO_LINES` lays each line under its us-gaap concept so
+  `factsTable` reads it as it reads the SEC's; the EPS is the net income
+  over the shares outstanding at each period's end, said so; quarters only
+  when `QUARTERS_IN_A_ROW` run without a gap, else the latest fiscal year;
+  `loadYahooFundamentals` in `lib/markets-feed.ts`; `yahooFilingEntry` in
+  `lib/yahoo-fundamentals-run.ts`), the entry marked `source: "yahoo"` with
+  `YAHOO_SOURCE_NOTE`, and read by the filings run and a company page alike;
+  when neither source has it the entry says so. Insiders, short interest,
+  consensus, segments and geography stay SEC, FINRA and Nasdaq reads. On
+  `SOURCES=licensed` Yahoo and the FT are shut, so none of this shows there.
+  `npm run check:markets`, `check:research`.
 - **A methodology's measurement bases are fields, never per-holding
   overrides.** How a ratio is measured (which debt, which tax rate, which
   period, when a lender's cash flow is not conversion) is a field of the
@@ -2195,7 +2228,7 @@ price or payment code is added), and the public face is the demo.
   `lib/preferences.ts`, `lib/report.ts`, `lib/review.ts`, `lib/class-register.ts`, `lib/ontology-graph.ts`, `lib/parity.ts`, `lib/synthetic.ts`,
   `lib/draft-prompt.ts`, `lib/research.ts`, `lib/edgar-facts.ts`,
   `lib/research-prompt.ts`, `lib/analyst.ts`, `lib/model-provider.ts`, `lib/connections.ts`,
-  `lib/statements.ts`, `lib/inbox.ts`, `lib/correlation.ts`, `lib/market-day.ts`, `lib/treemap.ts`, `lib/macro-sources.ts`, `lib/economies.ts`, `lib/donut-layout.ts`, `lib/compose-book.ts`, `lib/nport.ts`, `lib/look-through.ts`, `lib/alerts.ts`, `lib/review-pdf.ts`, `lib/review-html.ts`, `lib/newsletters.ts`, `lib/market-recap.ts`, `lib/custom-data.ts`, `lib/earnings.ts`, `lib/earnings-call.ts`, `lib/deck-brief.ts`, `lib/earnings-deck.ts`, `lib/portfolios.ts`, `lib/brokers.ts`, `lib/live.ts`, `lib/return-chart.ts`, `lib/freshness.ts`, `lib/mcp.ts`, `lib/mcp-tools.ts`, `lib/mcp-auth.ts`, `lib/greeting.ts`, `lib/dcf.ts`, `lib/theses.ts`, `lib/community.ts`, `lib/thesis-review.ts`, `lib/figure-range.ts`, `lib/company-news.ts`, `lib/portfolio-pe.ts`, `lib/holding-made.ts`, `lib/dividends.ts`, `lib/valuation-history.ts`, `lib/company.ts`, `lib/stealth.ts`, `lib/podcasts.ts`, `lib/thesis-hunter.ts`, `lib/thesis-pdf.ts`, `lib/push.ts`, `lib/reach.ts`, `lib/investigate.ts`, `lib/reaction-history.ts`, `lib/bull-bear.ts`, `lib/thesis-scorecard.ts`, `lib/watchers.ts`, `lib/screen-words.ts`, `lib/mcp-research.ts`, `lib/screener-table.ts`, `lib/forward.ts`, `lib/peers.ts`, `lib/watch-reference.ts`, `lib/earnings-email.ts`, `lib/agents.ts`, `lib/research-agent.ts`, `lib/methodology-evaluation.ts`, `lib/value-map.ts`, `lib/perf-insights.ts`, `lib/econ-exposure.ts`, `lib/event-history.ts`, `lib/event-sensitivity.ts`, `lib/calendar-agent.ts`, `lib/macro-report.ts`, `lib/macro-deck.ts`, `lib/metric-info.ts`, `lib/models.ts`, `lib/deployment.ts`, `lib/time.ts`, `lib/jobs.ts`, `lib/log.ts`, `lib/planner.ts`, `lib/lens-agents.ts`, `lib/custom-agents.ts`, `lib/printed-figures.ts`, `lib/extended-hours.ts`, `lib/resonance.ts`, `lib/palette.ts`, `lib/cite.ts`, `lib/licences.ts`, `lib/improvements.ts`, `lib/credit-stress.ts`, `lib/flow-notes.ts`, `lib/calendar-links.ts`, `lib/plans.ts`, `lib/clubs.ts`, `lib/open-rules.ts`, `lib/invariant-skill.ts`, `lib/zip-store.ts`, `lib/receipts.ts`, `lib/fund-creeds.ts`, `lib/methodology-versions.ts`, `lib/shadow.ts`, `lib/public-calls.ts`, `lib/badge.ts`, `lib/mentors.ts`, `lib/ask-claude.ts`, `lib/etf-flows.ts`, `lib/flows.ts`, `lib/portfolio-grid.ts`, `lib/ecosystem.ts`, `lib/db-usage.ts`, `lib/wake.ts` import nothing server-only. `lib/analyst-graph.ts`, `lib/judgement.ts`, `lib/rule-packs.ts`, `lib/marketplace.ts`, `lib/open-data.ts`, `lib/households.ts` hold no key and make no network call of their own;
+  `lib/statements.ts`, `lib/inbox.ts`, `lib/correlation.ts`, `lib/market-day.ts`, `lib/treemap.ts`, `lib/macro-sources.ts`, `lib/economies.ts`, `lib/donut-layout.ts`, `lib/compose-book.ts`, `lib/nport.ts`, `lib/look-through.ts`, `lib/alerts.ts`, `lib/review-pdf.ts`, `lib/review-html.ts`, `lib/newsletters.ts`, `lib/market-recap.ts`, `lib/custom-data.ts`, `lib/earnings.ts`, `lib/earnings-call.ts`, `lib/deck-brief.ts`, `lib/earnings-deck.ts`, `lib/portfolios.ts`, `lib/brokers.ts`, `lib/live.ts`, `lib/return-chart.ts`, `lib/freshness.ts`, `lib/mcp.ts`, `lib/mcp-tools.ts`, `lib/mcp-auth.ts`, `lib/greeting.ts`, `lib/dcf.ts`, `lib/theses.ts`, `lib/community.ts`, `lib/thesis-review.ts`, `lib/figure-range.ts`, `lib/company-news.ts`, `lib/portfolio-pe.ts`, `lib/holding-made.ts`, `lib/dividends.ts`, `lib/valuation-history.ts`, `lib/company.ts`, `lib/stealth.ts`, `lib/podcasts.ts`, `lib/thesis-hunter.ts`, `lib/thesis-pdf.ts`, `lib/push.ts`, `lib/reach.ts`, `lib/investigate.ts`, `lib/reaction-history.ts`, `lib/bull-bear.ts`, `lib/thesis-scorecard.ts`, `lib/watchers.ts`, `lib/screen-words.ts`, `lib/mcp-research.ts`, `lib/screener-table.ts`, `lib/forward.ts`, `lib/peers.ts`, `lib/watch-reference.ts`, `lib/earnings-email.ts`, `lib/agents.ts`, `lib/research-agent.ts`, `lib/methodology-evaluation.ts`, `lib/value-map.ts`, `lib/perf-insights.ts`, `lib/econ-exposure.ts`, `lib/event-history.ts`, `lib/event-sensitivity.ts`, `lib/calendar-agent.ts`, `lib/macro-report.ts`, `lib/macro-deck.ts`, `lib/metric-info.ts`, `lib/models.ts`, `lib/deployment.ts`, `lib/time.ts`, `lib/jobs.ts`, `lib/log.ts`, `lib/planner.ts`, `lib/lens-agents.ts`, `lib/custom-agents.ts`, `lib/printed-figures.ts`, `lib/extended-hours.ts`, `lib/resonance.ts`, `lib/palette.ts`, `lib/cite.ts`, `lib/licences.ts`, `lib/improvements.ts`, `lib/credit-stress.ts`, `lib/flow-notes.ts`, `lib/calendar-links.ts`, `lib/plans.ts`, `lib/clubs.ts`, `lib/open-rules.ts`, `lib/invariant-skill.ts`, `lib/zip-store.ts`, `lib/receipts.ts`, `lib/fund-creeds.ts`, `lib/methodology-versions.ts`, `lib/shadow.ts`, `lib/public-calls.ts`, `lib/badge.ts`, `lib/mentors.ts`, `lib/ask-claude.ts`, `lib/etf-flows.ts`, `lib/flows.ts`, `lib/portfolio-grid.ts`, `lib/ecosystem.ts`, `lib/db-usage.ts`, `lib/wake.ts`, `lib/fund-prices.ts`, `lib/yahoo-fundamentals.ts` import nothing server-only. `lib/analyst-graph.ts`, `lib/judgement.ts`, `lib/rule-packs.ts`, `lib/marketplace.ts`, `lib/open-data.ts`, `lib/households.ts` hold no key and make no network call of their own;
   `lib/analyst-graph.ts` is the analyst's tool loop over a `send` the caller
   injects, not for client components.
   `lib/workspace.ts`, `lib/vault.ts`, `lib/review-page-run.ts`, `lib/review-pdf-run.ts`, `lib/agent-ledger.ts`, `lib/agents-run.ts`, `lib/model-catalog.ts`, `lib/user-drive.ts`,
@@ -2203,7 +2236,7 @@ price or payment code is added), and the public face is the demo.
   `lib/edgar.ts`, `lib/markets-feed.ts`, `lib/property-watch-run.ts`,
   `lib/ibkr-flex.ts`, `lib/snaptrade-api.ts`, `lib/etoro-api.ts`, `lib/filings-run.ts`, `lib/daily-sync.ts`, `lib/report-run.ts`, `lib/report-mail.ts`, `lib/registry.ts`,
   `lib/pdf-text.ts`, `lib/statements-run.ts`, `lib/inbox-mail.ts`, `lib/inbox-run.ts`, `lib/benchmarks-run.ts`, `lib/alerts-run.ts`, `lib/market-recap-run.ts`, `lib/custom-data-run.ts`, `lib/podcast-feed.ts`, `lib/podcasts-run.ts`, `lib/thesis-hunter-run.ts`, `lib/thesis-pdf-run.ts`, `lib/push-send.ts`, `lib/notifications-run.ts`,
-  `lib/inbox-tag.ts`, `lib/mcp-run.ts`, `lib/earnings-run.ts`, `lib/earnings-call-run.ts`, `lib/theses-run.ts`, `lib/thesis-review-run.ts`, `lib/company-news-run.ts`, `lib/company-run.ts`, `lib/words-run.ts`, `lib/mcp-research-run.ts`, `lib/research-agent-run.ts`, `lib/methodology-evaluation-run.ts`, `lib/perf-insights-run.ts`, `lib/study-run.ts`, `lib/calendar-run.ts`, `lib/calendar-agent-run.ts`, `lib/macro-report-run.ts`, `lib/catch-up.ts`, `lib/jobs-run.ts`, `lib/rate-limit.ts`, `lib/hosted-model.ts`, `lib/model-meter.ts`, `lib/improvements-run.ts`, `lib/github-ops.ts`, `lib/clubs-run.ts`, `lib/beta-run.ts`, `lib/fund-creeds-run.ts`, `lib/open-data-run.ts`, `lib/public-calls-run.ts`, `lib/judgement-run.ts`, `lib/ask-claude-run.ts`, `lib/etf-flows-run.ts`, `lib/flows-run.ts`, `lib/zip-read.ts`, `lib/ecosystem-run.ts`, `lib/neon-usage.ts`, `lib/wake-run.ts` and `lib/auth.ts` are server-only.
+  `lib/inbox-tag.ts`, `lib/mcp-run.ts`, `lib/earnings-run.ts`, `lib/earnings-call-run.ts`, `lib/theses-run.ts`, `lib/thesis-review-run.ts`, `lib/company-news-run.ts`, `lib/company-run.ts`, `lib/words-run.ts`, `lib/mcp-research-run.ts`, `lib/research-agent-run.ts`, `lib/methodology-evaluation-run.ts`, `lib/perf-insights-run.ts`, `lib/study-run.ts`, `lib/calendar-run.ts`, `lib/calendar-agent-run.ts`, `lib/macro-report-run.ts`, `lib/catch-up.ts`, `lib/jobs-run.ts`, `lib/rate-limit.ts`, `lib/hosted-model.ts`, `lib/model-meter.ts`, `lib/improvements-run.ts`, `lib/github-ops.ts`, `lib/clubs-run.ts`, `lib/beta-run.ts`, `lib/fund-creeds-run.ts`, `lib/open-data-run.ts`, `lib/public-calls-run.ts`, `lib/judgement-run.ts`, `lib/ask-claude-run.ts`, `lib/etf-flows-run.ts`, `lib/flows-run.ts`, `lib/zip-read.ts`, `lib/ecosystem-run.ts`, `lib/neon-usage.ts`, `lib/wake-run.ts`, `lib/yahoo-fundamentals-run.ts` and `lib/auth.ts` are server-only.
 - **Reviews are the methodology's slots, in HCMP's order.** The weekly and
   monthly review (`lib/review.ts`, pure; composed in `lib/report.ts`) follow
   the Reviews screen's slots in `lib/ontology.ts`: verdict (the worse of two

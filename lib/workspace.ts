@@ -24,7 +24,7 @@ import { forwardingFileSchema, type ForwardingFile } from "@/lib/inbox";
 import { inboxTag } from "@/lib/inbox-tag";
 import { adoptMethodology, isLibraryId, LIBRARY_IDS, libraryEntry } from "@/lib/library";
 import { EMPTY_MARKETS, withMarkets, type Markets } from "@/lib/markets";
-import { loadEarnings, loadMarkets } from "@/lib/markets-feed";
+import { loadEarnings, loadMarkets, withPublishedFundDays } from "@/lib/markets-feed";
 import { EMPTY_EARNINGS, earningsFileSchema, earningsNotices, earningsSubjects, entriesFor, reportNotices, symbolKey, type EarningsFile } from "@/lib/earnings";
 import { methodologySchema, without, type Methodology } from "@/lib/methodology";
 import { applyRecords, DEFAULT_PREFERENCES, EMPTY_RECORDS, preferencesSchema, recordsSchema, type Preferences, type Records } from "@/lib/preferences";
@@ -458,8 +458,9 @@ async function driveRaw(operator: Operator, given?: Vault): Promise<[Parameters<
     const laidStatements = withStatements(fileBook, statements, base, localDay());
     const laidBrokers = withBrokers(laidStatements.book, brokers, base, localDay());
     const laid = { book: laidBrokers.book, notes: [...laidStatements.notes, ...laidBrokers.notes] };
-    const rawBook = laid.book;
-    const book = composeBook(rawBook, { records, filings, research, markets: await feed, methodology: setup?.methodology ?? null });
+    // A fund named only by its ISIN takes its day's move from its published price (lib/fund-prices.ts), asked while the feed is awaited
+    const [rawBook, markets] = await Promise.all([laid.book ? withPublishedFundDays(laid.book) : laid.book, feed]);
+    const book = composeBook(rawBook, { records, filings, research, markets, methodology: setup?.methodology ?? null });
     // Timings only, never a figure or a name: what a slow page spent on the vault and on the market feed.
     const slowest = fileMs.sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, ms]) => `${k} ${ms}`).join(", ");
     console.info(`[workspace] vault ${readMs} ms (sign-in ${openMs} ms; slowest ${slowest}), feed wait ${Date.now() - started - readMs} ms`);

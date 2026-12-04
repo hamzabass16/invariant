@@ -1,5 +1,13 @@
 # Changelog
 
+## 4 Dec 2026 (listings abroad and funds named by ISIN)
+
+- A company that does not file with the SEC (AIXTRON on Xetra, Nestlé in Zurich, a share in Athens or Tokyo) now has fundamentals: its income statement, balance sheet, cash flow, margins, P/E, EV and free cash flow figures come from Yahoo Finance's public fundamentals, read the same way as the SEC's. The SEC stays first for every company it lists. The company page and every note say the figures are Yahoo Finance's and not checked against the company's own report; the EPS is the net income over the shares outstanding, said so, since Yahoo gives no diluted EPS; and when neither source has the company, the page says so plainly. Insiders, short interest, segments and geography stay the SEC's and FINRA's alone.
+- The Today column for a share listed abroad now follows its own exchange's session: an Athens or Frankfurt share shows this morning's move while New York is still shut, instead of the day before; before its own exchange opens it shows its last session's move, never the book's date's.
+- A fund named only by its ISIN (a fund bought from its manager) now has a Today figure: its last published price, read by ISIN from Yahoo Finance and the FT's fund pages, the later of the two, shown only while it is at most two working days old. Only the ISIN and the currency are sent.
+- A symbol with an exchange suffix (OPTIMA.AT, CSPX.L, 0700.HK) is asked of the price feed as it is, where before OPTIMA.AT became OPTIMA-AT and found nothing.
+- On a deployment set to lawful sources only (the beta), Yahoo Finance and the FT's fund pages stay shut, so none of these figures show there.
+
 ## 4 Dec 2026 (Community search as you type)
 
 - The search on Community lists the closest people and tickers under the box as you type, best first: a few letters of a handle or a name, a word inside it, its letters in order or a typo or two find the person, and a ticker is offered by its start with how many hold or write about it. Up and down move, Enter opens the one marked, Escape closes; matched in your browser and sent nowhere.

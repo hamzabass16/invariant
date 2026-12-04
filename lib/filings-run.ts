@@ -7,6 +7,8 @@ import { companyFacts, companyProfile, insiderForms, lookupCompany, revenueGeogr
 import { insiderFields, INSIDER_READ_DAYS, withForms, type Insiders } from "@/lib/insiders";
 import { shortFields, withShareCount } from "@/lib/short-interest";
 import { listingRate, loadConsensus, loadShortInterest } from "@/lib/markets-feed";
+import { isYahooListing, yahooSymbol } from "@/lib/markets";
+import { yahooFilingEntry } from "@/lib/yahoo-fundamentals-run";
 import { addDaysTo, localDay } from "@/lib/time";
 import { engineOf, withEngine, type SegmentHistory } from "@/lib/edgar-segments";
 import { EMPTY_FILINGS, filingsFileSchema, readableSymbols, type FilingEntry } from "@/lib/filings";
@@ -41,7 +43,7 @@ export async function readFilingsInto(vault: Vault, book: Book, contact: EdgarCo
   const held = readableSymbols(book);
   const watched = Object.keys(records?.bySymbol ?? {})
     .map((x) => x.toUpperCase())
-    .filter((x) => /^[A-Z][A-Z0-9.-]{0,9}$/.test(x) && !held.includes(x))
+    .filter((x) => /^[A-Z0-9][A-Z0-9.-]{0,9}$/.test(x) && !held.includes(x))
     .slice(0, MAX_WATCHED);
   const symbols = [...held, ...watched];
   const readAt = now.toISOString();
@@ -60,9 +62,11 @@ export async function readFilingsInto(vault: Vault, book: Book, contact: EdgarCo
     for (let symbol = queue.shift(); symbol; symbol = queue.shift()) {
       const h = book.holdings.find((x) => x.symbol.toUpperCase() === symbol);
       try {
-        const found = await lookupCompany(symbol, contact);
+        // A listing abroad (AIXA.DE, OPTIMA.AT) is never matched to an SEC filer by its name; the SEC first for any other symbol.
+        const found = isYahooListing(symbol) ? null : await lookupCompany(symbol, contact);
         if (!found) {
-          entries.push({ symbol, ticker: null, cik: null, name: null, readAt, latestQuarter: null, values: {}, notes: [], error: "the SEC lists no company under this symbol" });
+          // A company the SEC does not list: Yahoo Finance's fundamentals, marked as such, or a sentence that neither source has it (Hamza, 4 Dec 2026).
+          entries.push(yahooSymbol(symbol) ? await yahooFilingEntry(symbol, h ? { price: h.price, currency: h.currency } : null, localDay(now), readAt) : { symbol, ticker: null, cik: null, name: null, readAt, latestQuarter: null, values: {}, notes: [], error: "the SEC lists no company under this symbol" });
           continue;
         }
         const facts = await companyFacts(found.cik, contact);
@@ -138,9 +142,9 @@ export async function readFilingsInto(vault: Vault, book: Book, contact: EdgarCo
   };
   await Promise.all([worker(), worker(), worker()]);
   // Short interest from FINRA's latest published file, one file for every symbol; a file that cannot be read keeps the figures read before.
-  const short = await loadShortInterest(entries.filter((e) => !e.error).map((e) => e.ticker ?? e.symbol), localDay(now));
+  const short = await loadShortInterest(entries.filter((e) => !e.error && e.source !== "yahoo").map((e) => e.ticker ?? e.symbol), localDay(now));
   for (const e of entries) {
-    if (e.error) continue;
+    if (e.error || e.source === "yahoo") continue;
     const row = short.rows.get((e.ticker ?? e.symbol).toUpperCase());
     const s = shares.get(e.symbol);
     const si = row && short.settlement ? withShareCount(row, short.settlement, s?.count ?? null, s?.usd ?? false) : short.settlement ? null : (prev.bySymbol[e.symbol]?.shortInterest ?? null);
@@ -152,7 +156,8 @@ export async function readFilingsInto(vault: Vault, book: Book, contact: EdgarCo
   }
   // The analysts' consensus from Nasdaq's public estimates, a few at a time; a page that cannot be read keeps the consensus read before.
   const today = localDay(now);
-  const cq = entries.filter((e) => !e.error);
+  // Nasdaq's estimates are for US listings; a company the SEC does not list has none there.
+  const cq = entries.filter((e) => !e.error && e.source !== "yahoo");
   const consensusWorker = async () => {
     for (let e = cq.shift(); e; e = cq.shift()) {
       const got = await loadConsensus(e.ticker ?? e.symbol, today);

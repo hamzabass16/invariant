@@ -426,8 +426,8 @@ for (const width of [240, 311, 343, 480, 560, 900]) {
   const pos = positionsOf(dani, { AAPL: aapl });
   const a = pos.rows.find((r) => r.symbol === "AAPL");
   check("positions: one row per symbol across accounts, cash apart, largest first", pos.rows.length === 9 && a?.quantity === 350 && a.accounts === 2 && pos.rows[0].symbol === "AAPL" && pos.cash.length === 2 && pos.rows.every((r) => r.assetClass !== "cash"));
-  check("positions: changes are read at the book's date, not the feed's later close", near(a?.dayPct ?? null, 2) && near(a?.ytdPct ?? null, 27.5) && near(a?.sixMonthPct ?? null, 15.909, 0.001), `${a?.dayPct} ${a?.ytdPct} ${a?.sixMonthPct}`);
-  check("positions: cost, value, average price, since bought and both P&Ls add up", a?.cost === 63800 && a.value === 80500 && near(a.avgPrice, 182.2857, 0.001) && a.unrealizedPnl === 16700 && near(a.sinceBoughtPct, 26.175, 0.001) && near(a.dayPnl, 80500 - 80500 / 1.02), JSON.stringify(a));
+  check("positions: the day is the listing's own last session; the year and six months are read at the book's date", near(a?.dayPct ?? null, (300 / 255 - 1) * 100, 0.0001) && near(a?.ytdPct ?? null, 27.5) && near(a?.sixMonthPct ?? null, 15.909, 0.001), `${a?.dayPct} ${a?.ytdPct} ${a?.sixMonthPct}`);
+  check("positions: cost, value, average price, since bought and both P&Ls add up", a?.cost === 63800 && a.value === 80500 && near(a.avgPrice, 182.2857, 0.001) && a.unrealizedPnl === 16700 && near(a.sinceBoughtPct, 26.175, 0.001) && near(a.dayPnl, 80500 - 80500 / (300 / 255)), JSON.stringify(a));
   const call = pos.rows.find((r) => r.symbol === "AAPL 261120C00245000");
   check("positions: a short option's average price is the premium per share and its gain is the premium kept", near(call?.avgPrice ?? null, 4.5) && call?.unrealizedPnl === 280 && call.dayPct === null && call.ytdPct === null);
   const voo = pos.rows.find((r) => r.symbol === "VOO");

@@ -601,12 +601,39 @@ export function formatChange(row: MarketRow, span: "1d" | "1m" | "1y"): string {
 // Closes per holding
 
 /**
- * The Yahoo Finance symbol for a listed holding's ticker: a share class
- * written with a space or a dot (BRK B, BRK.B) takes a dash. Null for what is
- * not a plain ticker (an option symbol, an ISIN, a private asset's name), so
- * nothing but a ticker ever goes in a URL.
+ * The exchange suffixes Yahoo Finance writes after a listing outside the US
+ * (CSPX.L, NESN.SW, AIXA.DE, 0700.HK, 7203.T, OPTIMA.AT). A symbol ending in
+ * one is a listing abroad, never a US share class (Hamza, 4 Dec 2026: OPTIMA.AT
+ * went to the feed as OPTIMA-AT, which Yahoo does not know).
+ */
+export const YAHOO_EXCHANGE_SUFFIXES: readonly string[] = [
+  "L", "IL", "SW", "DE", "F", "PA", "AS", "BR", "MC", "MI", "LS", "IR", "VI", "ST", "CO", "OL", "HE", "IC", "PR", "BD", "WA", "IS", "AT",
+  "TO", "V", "NE", "SA", "MX", "BA", "SN",
+  "AX", "NZ", "HK", "T", "SI", "KS", "KQ", "TW", "TWO", "SS", "SZ", "NS", "BO", "JK", "BK", "KL",
+  "SR", "QA", "TA", "JO",
+];
+const EXCHANGE_SUFFIX = new Set(YAHOO_EXCHANGE_SUFFIXES);
+
+/** Whether a symbol is a listing abroad as Yahoo writes it: a ticker of up to ten letters or digits, a dot, and a known exchange suffix. */
+export function isYahooListing(symbol: string): boolean {
+  const m = /^([A-Z0-9][A-Z0-9-]{0,9})\.([A-Z]{1,3})$/.exec(symbol.trim().toUpperCase());
+  return !!m && EXCHANGE_SUFFIX.has(m[2]);
+}
+
+/** The exchange suffix of a listing abroad ("DE" for AIXA.DE); null for a US ticker. */
+export function exchangeSuffix(symbol: string): string | null {
+  return isYahooListing(symbol) ? symbol.trim().toUpperCase().split(".").at(-1)! : null;
+}
+
+/**
+ * The Yahoo Finance symbol for a listed holding's ticker: a listing abroad
+ * goes as it is (`isYahooListing`); a US share class written with a space or
+ * a dot (BRK B, BRK.B) takes a dash. Null for what is not a plain ticker (an
+ * option symbol, an ISIN, a private asset's name), so nothing but a ticker
+ * ever goes in a URL.
  */
 export function yahooSymbol(symbol: string): string | null {
+  if (isYahooListing(symbol)) return symbol.trim().toUpperCase();
   const s = symbol.trim().toUpperCase().replace(/[ .]/g, "-");
   return /^[A-Z][A-Z0-9]{0,5}(-[A-Z])?$/.test(s) ? s : null;
 }

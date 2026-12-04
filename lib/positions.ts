@@ -58,16 +58,19 @@ function closeOn(pts: MarketPoint[], date: string): MarketPoint | undefined {
 
 /**
  * A listed holding's day, year-to-date and six-month change from its daily
- * closes, read at the book's date so they describe the same close as Last.
+ * closes. The day is the move on the listing's own last session, its latest
+ * close against the one before (Hamza, 4 Dec 2026: an Athens share showed the
+ * statement's day as Today until New York opened); the year-to-date and
+ * six-month changes are read at the book's date, so they describe the same
+ * close as Last.
  */
 export function closeChanges(pts: MarketPoint[], asOf: string): { day: number | null; ytd: number | null; sixMonth: number | null } {
   const sorted = [...pts].sort((a, b) => a.date.localeCompare(b.date));
   const anchor = closeOn(sorted, asOf) ?? sorted[sorted.length - 1];
   if (!anchor) return { day: null, ytd: null, sixMonth: null };
-  const i = sorted.indexOf(anchor);
   const yearEnd = closeOn(sorted, `${Number(anchor.date.slice(0, 4)) - 1}-12-31`);
   const sixMonths = closeOn(sorted, monthsBefore(anchor.date, 6));
-  return { day: pct(anchor.value, sorted[i - 1]?.value), ytd: pct(anchor.value, yearEnd?.value), sixMonth: pct(anchor.value, sixMonths?.value) };
+  return { day: pct(sorted[sorted.length - 1].value, sorted[sorted.length - 2]?.value), ytd: pct(anchor.value, yearEnd?.value), sixMonth: pct(anchor.value, sixMonths?.value) };
 }
 
 const sumOrNull = (xs: (number | null)[]) => (xs.some((x) => x !== null) ? xs.reduce<number>((s, x) => s + (x ?? 0), 0) : null);

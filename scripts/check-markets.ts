@@ -29,6 +29,7 @@ import { ecbCross, parseEcbDaily, parseTreasuryPar } from "../lib/macro-sources"
 import { secCalendar, secResultsDue, EMPTY_EARNINGS } from "../lib/earnings";
 
 import { instructions } from "../lib/draft-prompt";
+import { dayChangeOf, fresher, ftDayOf, fundKey, fundsToPrice, isCurrent as isFundCurrent, isIsin, withFundDays, yahooFundDayOf, yahooFundIdOf } from "../lib/fund-prices";
 import { bookSchema, type Book, type Holding } from "../lib/holdings";
 import { adoptMethodology, libraryEntry } from "../lib/library";
 import { composeBook, listedTickers } from "../lib/compose-book";
@@ -36,13 +37,13 @@ import { correlationMatrix, describeR, matrixSeries, MIN_RETURNS, pearson } from
 import { bookDay, breadth, closedBy, closeInstant, completeDay, indexDrivers, marketDaySchema, moveOn, movers, newslettersSince, parseNasdaqCaps, parseYahooIntraday, sectorsOf, sessionOf } from "../lib/market-day";
 import { inViewSize, squarify } from "../lib/treemap";
 import { asClosed, closedOn, freshness } from "../lib/freshness";
-import { agoText, CLOSED_AGO_MINUTES, countdownText, indexNow, isTradingHours, lastSession, liveBook, liveSession, marketCountdown, nextOpen, sinceClose, liveSubjects, parseYahooQuote, parseYahooSpark, type LiveSubject } from "../lib/live";
+import { agoText, CLOSED_AGO_MINUTES, countdownText, indexNow, isTradingHours, lastSession, liveBook, liveSession, marketCountdown, nextOpen, sinceClose, liveSubjects, parseYahooQuote, parseYahooSpark, quoteIsCurrent, type LiveSubject } from "../lib/live";
 import { bigMoves, EMPTY_RECAPS, holdingMoves, keepRecap, listedSymbols, MOVE_ALERT_PCT, moveNotices, movesToExplain, parseRecapResponse, RECAP_MAX_SEARCHES, RECAP_NEWSLETTERS, recapDue, recapFilter, recapFor, recapRequestBody, recapsFileSchema, unwritten } from "../lib/market-recap";
 import { MOVE_PREFIX, reconcile } from "../lib/alerts";
 import { cadenceOf, fearGreedBand, fearGreedView, formatMarketFigure, keepFor, marketDef, monthsBefore, normalCdf, recessionProbability } from "../lib/markets";
 import { parseBls, parseFearGreed, parseMtsReceipts, parseNyFedRates, parsePmms, parseSoma, parseUmich, trailingYear, yearOnYear } from "../lib/macro-sources";
 import { buildEconomies, cellStrength, csvCells, economiesSchema, growthOnYear, IMF, OECD_OUTLOOK, parseBisRates, parseImf, parseOecdOutlook, parseOecdSeries } from "../lib/economies";
-import { buildMarkets, earningsYield, parseMultpl, EMPTY_MARKETS, withCloses, yahooSymbol, formatChange, formatLevel, MARKETS, marketRangeOf, marketsSchema, marketSymbolsIn, parseFred, parseStooq, parseYahoo, rangeOf, rowFrom, withMarkets, type Fetched, type MarketRow } from "../lib/markets";
+import { buildMarkets, earningsYield, parseMultpl, EMPTY_MARKETS, withCloses, yahooSymbol, isYahooListing, exchangeSuffix, formatChange, formatLevel, MARKETS, marketRangeOf, marketsSchema, marketSymbolsIn, parseFred, parseStooq, parseYahoo, rangeOf, rowFrom, withMarkets, type Fetched, type MarketRow } from "../lib/markets";
 import { contextFor, draftSchema, evaluate, graph, methodologySchema, partsOf, clearsWords, gapWords } from "../lib/methodology";
 import { describeOntology, evalCtx, fieldAvailable, FIELDS, inputsFor, SCREEN_IDS, SCREENS } from "../lib/ontology";
 import { DEFAULT_PREFERENCES, EMPTY_RECORDS, preferencesSchema } from "../lib/preferences";
@@ -328,6 +329,9 @@ check("the sample's derived indicators agree with their parts", near(sample.rows
 {
   check("a plain ticker goes to the price feed as itself, a share class with a dash", yahooSymbol("amzn") === "AMZN" && yahooSymbol("BRK B") === "BRK-B" && yahooSymbol("BRK.B") === "BRK-B");
   check("an option symbol, an ISIN or a fund's name never becomes a price request", yahooSymbol("AAPL 261120C00245000") === null && yahooSymbol("GR0000000000") === null && yahooSymbol("Alpha Ventures II") === null && yahooSymbol("DEP-12M") === null);
+  // A listing abroad keeps its exchange suffix (Hamza, 4 Dec 2026: OPTIMA.AT went to the feed as OPTIMA-AT)
+  check("a listing abroad goes to the price feed as it is", ["OPTIMA.AT", "CSPX.L", "NESN.SW", "AIXA.DE", "0700.HK", "7203.T", "005930.KS"].every((t) => yahooSymbol(t) === t) && yahooSymbol("aixa.de") === "AIXA.DE");
+  check("a US share class still takes a dash, and a made-up suffix is no listing", yahooSymbol("BRK.B") === "BRK-B" && yahooSymbol("MOG.A") === "MOG-A" && yahooSymbol("ABC.ZZ") === null && !isYahooListing("BRK.B") && exchangeSuffix("AIXA.DE") === "DE" && exchangeSuffix("AAPL") === null);
   const sample = bookSchema.parse(JSON.parse(readFileSync("data/samples/dani.book.json", "utf8")));
   check("the listed tickers are the shares and funds, once each, never options or cash", JSON.stringify(listedTickers(sample)) === JSON.stringify(["AAPL", "VOO"]));
   const closesFile = sampleClosesSchema.parse(JSON.parse(readFileSync("data/samples/closes.json", "utf8")));
@@ -728,6 +732,19 @@ check("the sample's derived indicators agree with their parts", near(sample.rows
     const whyShut = Object.fromEntries(shut.left.map((l) => [l.symbol, l.why]));
     check("live: after the bell the book keeps the last session's closes, dated that session, and a quote from the session before is not used", !!shut && shut.session === "2026-10-16" && shut.netWorth === 201_200 && shut.change === 1200 && whyShut.EEE === "no trade in the last session" && liveBook(subjects, 200_000, quotes.map((x) => ({ ...x, time: friday - 86_400 })), saturday) === null, JSON.stringify(shut && { s: shut.session, n: shut.netWorth, why: whyShut }));
   }
+  {
+    // Athens trades 10:00 to 17:20 local, 07:00 to 14:20 UTC in October; New York opens at 13:30 UTC.
+    const at = (iso: string) => Date.parse(iso) / 1000;
+    const opens = at("2026-10-15T07:00:00Z");
+    const athens = (time: number) => ({ time, zone: "Europe/Athens", opens });
+    const noon = new Date("2026-10-15T12:00:00Z");
+    check("live: a listing abroad is judged by its own session: Athens's trade this morning is today's before New York opens", quoteIsCurrent(athens(at("2026-10-15T09:30:00Z")), noon) && !quoteIsCurrent({ time: at("2026-10-15T09:30:00Z"), zone: null, opens: null }, noon));
+    check("live: once Athens has opened, yesterday's trade there is not today's", !quoteIsCurrent(athens(at("2026-10-14T14:15:00Z")), noon));
+    check("live: before Athens opens, its last session's close is still the move", quoteIsCurrent(athens(at("2026-10-14T14:15:00Z")), new Date("2026-10-15T05:00:00Z")) && !quoteIsCurrent(athens(at("2026-10-01T14:15:00Z")), new Date("2026-10-15T05:00:00Z")));
+    check("live: a New York listing keeps New York's session", quoteIsCurrent({ time: at("2026-10-15T15:00:00Z"), zone: "America/New_York", opens: at("2026-10-15T13:30:00Z") }, new Date("2026-10-15T16:00:00Z")) && !quoteIsCurrent({ time: at("2026-10-14T19:00:00Z"), zone: "America/New_York", opens: null }, new Date("2026-10-15T16:00:00Z")));
+    const g = parseYahooQuote("OPTIMA.AT", chart({ currency: "EUR", regularMarketPrice: 9.1, regularMarketTime: t0, previousClose: 9, exchangeTimezoneName: "Europe/Athens", currentTradingPeriod: { regular: { start: opens, end: opens + 26_400 } } }));
+    check("live: a quote carries its exchange's zone and the open of its session", g.zone === "Europe/Athens" && g.opens === opens && q.zone === null && q.opens === null, JSON.stringify({ zone: g.zone, opens: g.opens }));
+  }
   const ls = liveSubjects([
     { symbol: "AAA", name: "Alpha", value: 1, cap: { cap: 20, rule: { section: "3.1" } }, holdings: [{ assetClass: "equity", price: 10, currency: "USD" }] },
     { symbol: "OPT", name: "A call", value: 1, cap: null, holdings: [{ assetClass: "option", price: 1, currency: "USD" }] },
@@ -1124,6 +1141,35 @@ check("the sample's derived indicators agree with their parts", near(sample.rows
   check("flows: a screen of its own with six cards, under Markets in the menu; Macro draws no flows", flowsScreen.slots.join() === "flow_etfs,flow_funds,flow_positioning,flow_foreign,flow_cash,flow_insiders" && !SCREENS.markets.slots.some((x) => /flow/.test(x)) && !/EtfFlowsCard|etfFlowsFor/.test(macroPage) && /"markets", "flows"/.test(readFileSync("components/app/nav-items.ts", "utf8")));
   const pureFlows = readFileSync("lib/flows.ts", "utf8");
   check("flows: the module is pure; the CFTC, the Treasury and the OFR are licensed feeds read through the market feed; the SEC through its own file", !/import "server-only"|from "@\/lib\/(edgar|registry|markets-feed)"/.test(pureFlows) && ["cftc", "ofr"].every((id) => FEEDS.some((f) => f.id === id && f.licensed)) && FEEDS.some((f) => f.hosts.includes("ticdata.treasury.gov")) && /secFile\(/.test(readFileSync("lib/flows-run.ts", "utf8")) && /readFlowSources\(now/.test(readFileSync("app/api/cron/screener/route.ts", "utf8")));
+}
+
+// A fund named only by its ISIN takes its day from its published price (Hamza, 4 Dec 2026, from the family office copy)
+{
+  const ftPage = (pct: string, day: string) => `<span>Today&#39;s Change</span><span>0.96 / ${pct}%</span><div>Data delayed at least 15 minutes, as of ${day} 2026 22:30 GMT.</div>`;
+  check("funds: the FT's page gives the move and its day", JSON.stringify(ftDayOf(ftPage("-0.87", "Dec 03"))) === JSON.stringify({ pct: -0.87, date: "2026-12-03", source: "FT" }));
+  check("funds: a page with no move, or no day for it, gives none", ftDayOf("<p>No data</p>") === null && ftDayOf(ftPage("1", "Abc 12")) === null);
+  const fri = { pct: 1, date: "2026-12-04", source: "FT" } as const;
+  check("funds: a move stands as today's up to two working days on, over a weekend, and not after", isFundCurrent(fri, Date.UTC(2026, 11, 7, 9)) && isFundCurrent(fri, Date.UTC(2026, 11, 8, 9)) && !isFundCurrent(fri, Date.UTC(2026, 11, 9, 9)));
+  check("funds: the holding's change is its value less its value before the move", dayChangeOf(101, 1) === 1 && dayChangeOf(99, -1) === -1);
+  const y = { pct: 0.03, date: "2026-12-02", source: "Yahoo Finance" } as const;
+  const f = { pct: 0.88, date: "2026-12-03", source: "FT" } as const;
+  check("funds: a site a day behind is passed over for the later price", fresher(y, f) === f && fresher({ ...y, date: f.date }, f)?.source === "Yahoo Finance" && fresher(null, f) === f && fresher(y, null) === y);
+  check("funds: Yahoo's search gives a fund's id, never a share's", yahooFundIdOf({ quotes: [{ symbol: "0P0001", quoteType: "MUTUALFUND" }] }) === "0P0001" && yahooFundIdOf({ quotes: [{ symbol: "AAPL", quoteType: "EQUITY" }] }) === null && yahooFundIdOf({ quotes: "none" }) === null && yahooFundIdOf(null) === null);
+  const ts = (d: string) => Date.parse(`${d}T16:00:00Z`) / 1000;
+  const fundChart = (currency: string) => ({ chart: { result: [{ meta: { currency }, timestamp: [ts("2026-12-02"), ts("2026-12-03")], indicators: { quote: [{ close: [100, 101] }] } }] } });
+  check("funds: Yahoo's chart gives the last move in the holding's currency, and none in another", JSON.stringify(yahooFundDayOf(fundChart("EUR"), "EUR")) === JSON.stringify({ pct: 1, date: "2026-12-03", source: "Yahoo Finance" }) && yahooFundDayOf(fundChart("USD"), "EUR") === null);
+  const base = dani.holdings[0];
+  const fund = { ...base, id: "f", assetClass: "etf" as const, symbol: "LU1144416432", name: "A Luxembourg fund", value: 101, currency: "EUR", dayChange: undefined };
+  const listed = { ...base, id: "l", symbol: "AAPL", name: "Apple", dayChange: undefined };
+  const priced = { ...fund, id: "p", symbol: "LU0956908312", dayChange: 5 };
+  const book = { ...dani, holdings: [fund, listed, priced] };
+  check("funds: only a fund named by its ISIN with no change of its own is asked for, by ISIN and currency alone", JSON.stringify(fundsToPrice(book)) === JSON.stringify([{ isin: "LU1144416432", currency: "EUR" }]) && isIsin("LU1144416432") && !isIsin("AAPL"));
+  const now = Date.UTC(2026, 11, 4, 12);
+  const laid = withFundDays(book, new Map([[fundKey("LU1144416432", "EUR"), { ...f, pct: 1 }]]), now);
+  check("funds: the fund takes its move as its day's change; a listed share and a broker's own change are left alone", laid.holdings[0].dayChange === 1 && laid.holdings[1].dayChange === undefined && laid.holdings[2].dayChange === 5);
+  check("funds: a move a week old is not shown as today's", withFundDays(book, new Map([[fundKey("LU1144416432", "EUR"), f]]), Date.UTC(2026, 11, 10, 12)).holdings[0].dayChange === undefined);
+  const feedSrc = readFileSync("lib/markets-feed.ts", "utf8");
+  check("funds: the FT's pages are a feed a licensed deployment shuts, read in the market feed alone with the ISIN and the currency in the address", FEEDS.some((x) => x.id === "ft" && !x.licensed && x.hosts.includes("markets.ft.com")) && /tearsheet\/summary\?s=\$\{encodeURIComponent\(`\$\{isin\}:\$\{currency\}`\)\}/.test(feedSrc) && /search\?q=\$\{encodeURIComponent\(isin\)\}/.test(feedSrc) && /withPublishedFundDays\(laid\.book\)/.test(readFileSync("lib/workspace.ts", "utf8")));
 }
 
 if (failed) {
