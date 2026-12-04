@@ -11,6 +11,7 @@ import { MACRO_PREFIX } from "@/lib/macro-report";
 import { ECON_EVENTS, econNotices } from "@/lib/econ-calendar";
 import { econReachWords } from "@/lib/econ-exposure";
 import { BROKER_PREFIX, CUSTOM_AGENT_PREFIX, MOVE_PREFIX, reconcile, statementNotices, tradeNotices, triggerNotices, unreadAlerts, VALUATION_LOW_PREFIX, WATCH_PREFIX, type AlertItem, type AlertsFile } from "@/lib/alerts";
+import { THESIS_WATCH_PREFIX } from "@/lib/research-agent";
 import { CLUB_WATCH_PREFIX } from "@/lib/clubs";
 import { COMMUNITY_PREFIX } from "@/lib/community";
 import type { DecisionsFile } from "@/lib/decisions";
@@ -84,7 +85,7 @@ export function deriveScreens(src: ScreenSource, today: string, nextReport: stri
   const signals = signalsFor(findings);
   const dated = datedItems(src.book, m, ctx, nextReport);
   const notices = [...noticesFor(signals, dated, src.filings, today, src.research ?? null), ...statementNotices(src.statements ?? null), ...triggerNotices(src.book, today), ...watcherNotices(src.preferences.watchers ?? [], src.book, src.filings, today), ...tradeNotices(src.book, src.decisions), ...insiderNotices(src.filings, today), ...econNotices(today, ECON_EVENTS, econReachWords(today, src.book, m)), ...(src.earnings ?? []), ...(src.community ?? []), ...(src.calendar ?? []), ...(src.macro ?? [])].sort((a, b) => b.date.localeCompare(a.date));
-  const alerts = reconcile(src.alerts ?? null, notices, src.now ?? new Date().toISOString(), [WATCH_PREFIX, MOVE_PREFIX, CUSTOM_AGENT_PREFIX, VALUATION_LOW_PREFIX, CLUB_WATCH_PREFIX, BROKER_PREFIX, ...(src.earnings ? [] : [EARNINGS_PREFIX, REPORT_PREFIX]), ...(src.community ? [] : [COMMUNITY_PREFIX]), ...(src.calendar ? [] : [FOUND_PREFIX]), ...(src.macro ? [] : [MACRO_PREFIX])]).file;
+  const alerts = reconcile(src.alerts ?? null, notices, src.now ?? new Date().toISOString(), [WATCH_PREFIX, MOVE_PREFIX, CUSTOM_AGENT_PREFIX, THESIS_WATCH_PREFIX, VALUATION_LOW_PREFIX, CLUB_WATCH_PREFIX, BROKER_PREFIX, ...(src.earnings ? [] : [EARNINGS_PREFIX, REPORT_PREFIX]), ...(src.community ? [] : [COMMUNITY_PREFIX]), ...(src.calendar ? [] : [FOUND_PREFIX]), ...(src.macro ? [] : [MACRO_PREFIX])]).file;
   return {
     m,
     ctx,

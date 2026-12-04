@@ -28,7 +28,7 @@ import { INVESTIGATE_SEARCHES, INVESTIGATIVE, MAX_UNEXPECTED } from "@/lib/inves
 import { valuationSummarySchema, type ValuationSummary } from "@/lib/valuation";
 import { HISTORY_LABEL, HISTORY_METRICS, historyWords, type ValuationHistory } from "@/lib/valuation-history";
 import type { PeerComparison } from "@/lib/peers";
-import { nearestQuarter, quarterBefore, studyTable, type FactsTable, type Fundamentals } from "@/lib/edgar-facts";
+import { nearestQuarter, quarterBefore, studyTable, type FactsTable, type Fundamentals, type ReleasedQuarter } from "@/lib/edgar-facts";
 import { LINE_KINDS, type Engine, type SegmentHistory, type SegmentRead } from "@/lib/edgar-segments";
 import { buildFlow, flowFromFacts, incomeFlowSchema, segmentSources, type FlowLines, type IncomeFlow } from "@/lib/income-flow";
 import type { Book, Holding, HoldingRecord, RevenueGeography } from "@/lib/holdings";
@@ -570,6 +570,42 @@ export function releaseQuarterKey(x: { periodEnd: string | null }, quarter: stri
   if (!m) return null;
   const mon = MONTHS.indexOf(m[1].toLowerCase());
   return mon < 0 ? null : `${m[2]}Q${Math.floor(mon / 3) + 1}`;
+}
+
+/**
+ * The quarter the newest checked release of `symbol` printed, as flows the
+ * facts read (lib/edgar-facts.ts withReleasedQuarter): money in units, costs
+ * and capital expenditure as positive amounts, EPS as printed. Null when no
+ * report carries a release read with its quarter known.
+ */
+export function releasedQuarter(reports: readonly EarningsReport[], symbol: string): ReleasedQuarter | null {
+  const own = reports.filter((r) => symbolKey(r.symbol) === symbolKey(symbol) && r.releaseFigures && r.release).sort((a, b) => b.date.localeCompare(a.date))[0];
+  if (!own) return null;
+  const read = own.releaseFigures!;
+  const key = releaseQuarterKey(read, own.quarter);
+  if (!key) return null;
+  const m = UNIT_MULT[read.unit];
+  const L = read.lines;
+  const flows: ReleasedQuarter["flows"] = {};
+  const money = (v: number | null, positive = false) => (v === null ? undefined : (positive ? Math.abs(v) : v) * m);
+  const put = (k: keyof ReleasedQuarter["flows"], v: number | undefined) => {
+    if (v !== undefined && Number.isFinite(v)) flows[k] = v;
+  };
+  put("revenue", money(L.revenue.now));
+  put("costOfRevenue", money(L.costOfRevenue.now, true));
+  const gross = releaseGross(L, "now");
+  put("grossProfit", gross === null ? undefined : gross * m);
+  put("rnd", money(L.rnd.now, true));
+  put("sellingMarketing", money(L.sellingMarketing.now, true));
+  put("generalAdmin", money(L.generalAdmin.now, true));
+  put("sga", money(L.sga.now, true));
+  put("operatingIncome", money(L.operatingIncome.now));
+  put("taxExpense", money(L.taxExpense.now));
+  put("netIncome", money(L.netIncome.now));
+  put("epsDiluted", L.epsDiluted.now ?? undefined);
+  put("cfo", money(L.cfo.now));
+  put("capex", money(L.capex.now, true));
+  return Object.keys(flows).length ? { key, currency: read.currency, flows, filed: own.release!.filed } : null;
 }
 
 const QUARTER_ROWS: { key: string; label: string; unit: SeriesTable["rows"][number]["unit"] }[] = [

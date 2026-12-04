@@ -846,6 +846,49 @@ export function factsTable(json: unknown): FactsTable {
   return { cik: facts.cik, entity: facts.entityName ?? "", currency, latestQuarter, basis, period, years, annual, quarterly, balances, ttm, priorTtm, missing, concept, derived, splits, unread };
 }
 
+/** A quarter's flows as a results release printed them and the app checked against its text (lib/earnings.ts releasedQuarter): the quarter, the release's currency and when it was filed. */
+export type ReleasedQuarter = { key: string; currency: string; flows: Partial<Record<Flow, number>>; filed: string };
+
+/**
+ * The facts with the quarter a results release printed laid on, until the
+ * 10-Q or 10-K carries it (Hamza, 4 Dec 2026: NVDA's P/E read on a trailing
+ * EPS a quarter old while the release had been out two weeks). Only the
+ * quarter right after the facts' latest, in the facts' currency; each flow
+ * the release prints moves its twelve months on to that quarter, each it
+ * does not print keeps the facts' twelve months and is named; the facts win
+ * wherever they already carry the quarter. Pure; the table as it was when
+ * nothing applies.
+ */
+export function withReleasedQuarter(t: FactsTable, r: ReleasedQuarter | null): FactsTable {
+  if (!r || t.basis !== "ttm" || !t.latestQuarter || r.currency !== t.currency || quarterBefore(r.key) !== t.latestQuarter) return t;
+  const quarterly = { ...t.quarterly };
+  for (const k of FLOWS) {
+    const v = r.flows[k];
+    if (v !== undefined && Number.isFinite(v) && !(r.key in t.quarterly[k])) quarterly[k] = { ...t.quarterly[k], [r.key]: v };
+  }
+  const last8 = quarterKeys(r.key, 8);
+  const ttm = { ...t.ttm };
+  const priorTtm = { ...t.priorTtm };
+  const moved: Flow[] = [];
+  const kept: Flow[] = [];
+  for (const k of FLOWS) {
+    const now = r.key in quarterly[k] ? sumOrNull(quarterly[k], last8.slice(0, 4)) : null;
+    if (now === null) {
+      if (t.ttm[k] !== null) kept.push(k);
+      continue;
+    }
+    const before = sumOrNull(quarterly[k], last8.slice(4));
+    const average = k === "dilutedShares";
+    ttm[k] = average ? now / 4 : now;
+    priorTtm[k] = before === null ? null : average ? before / 4 : before;
+    moved.push(k);
+  }
+  if (!moved.includes("revenue") && !moved.includes("epsDiluted")) return t;
+  const words = (ks: Flow[]) => ks.map((k) => LABEL[k].toLowerCase()).join(", ");
+  const note = `the twelve months of ${words(moved)} run to ${r.key} from the results release filed ${r.filed}, as printed and checked against its text, until the quarterly report carries it${kept.length ? `; ${words(kept)} still run to ${t.latestQuarter}, which the release does not print` : ""}`;
+  return { ...t, latestQuarter: r.key, period: `TTM to ${r.key}`, quarterly, ttm, priorTtm, derived: [...t.derived, note] };
+}
+
 /** How many trailing EPS readings the filings file keeps per company: three years of quarters, enough for a year's range of the P/E as each quarter was known. */
 export const EPS_HISTORY_QUARTERS = 12;
 

@@ -4,6 +4,7 @@ import { addDays } from "date-fns";
 
 import { providerFor } from "@/lib/hosted-model";
 import { agentById, agentFeedbackSchema, costOf, EMPTY_FEEDBACK, lessonFromRatings, lessonRequestBody, lessonsFor, mayRun, parseLesson, tierAbove, TIER_MODEL, unlearned, usageOf, withLesson, type AgentFeedback } from "@/lib/agents";
+import { alertsFileSchema, reconcilePrefix } from "@/lib/alerts";
 import { filingsOfWeek, reportsOfEarnings } from "@/lib/company-news-run";
 import { earningsFileSchema, earningsSubjects, type EarningsFile } from "@/lib/earnings";
 import { bookSchema } from "@/lib/holdings";
@@ -16,7 +17,7 @@ import { newslettersFileSchema, type NewslettersFile } from "@/lib/newsletters";
 import { podcastsFileSchema, type PodcastsFile } from "@/lib/podcasts";
 import { EMPTY_RECORDS, preferencesSchema, recordsSchema, type Preferences, type Records } from "@/lib/preferences";
 import { classWords } from "@/lib/recipes";
-import { companiesDue, EMPTY_RESEARCH_CACHE, HOSTED_JUDGE_MODEL, JUDGE_ADVICE, JUDGE_MODEL, knownFor, lensHasHardCalls, PRICED_MODEL, parsePricedIn, pricedInRequestBody, researchCacheSchema, runNewsResearch, runRecord, SIFT_MODEL, withPricedIn, withResearch, withRun, type Lens, type PricedFacts, type PricedIn, type ResearchCache, type ResearchItem, type ResearchResult } from "@/lib/research-agent";
+import { companiesDue, EMPTY_RESEARCH_CACHE, HOSTED_JUDGE_MODEL, JUDGE_ADVICE, JUDGE_MODEL, knownFor, lensHasHardCalls, PRICED_MODEL, parsePricedIn, pricedInRequestBody, researchCacheSchema, runNewsResearch, runRecord, SIFT_MODEL, THESIS_WATCH_PREFIX, thesisWatchNotices, watchBySymbolOf, watchTickers, withPricedIn, withResearch, withRun, type Lens, type PricedFacts, type PricedIn, type ResearchCache, type ResearchItem, type ResearchResult } from "@/lib/research-agent";
 import { setupSchema, type Setup } from "@/lib/setup";
 import { SyncError } from "@/lib/sync-error";
 import { addedSince, thesesFileSchema, thesisFor, type ThesesFile } from "@/lib/theses";
@@ -85,7 +86,14 @@ export function gatherFor(l: Lens, today: string, contact: Preferences["edgarCon
   let headlines: Promise<ResearchItem[]> | null = null;
   return async (windowDays: number): Promise<ResearchItem[]> => {
     const from = addDays(new Date(`${today}T12:00:00Z`), -(windowDays - 1)).toISOString().slice(0, 10);
-    headlines ??= loadCompanyHeadlines([l.symbol], today).then((h) => h.items.map((i): ResearchItem => ({ ref: "", kind: "news", title: i.title.slice(0, 300), source: i.source.slice(0, 200), url: i.url, at: i.at, text: null, form: null })));
+    // The company's headlines, and those of the companies its watch items name with a dollar sign, each marked with whom it is about (Hamza, 4 Dec 2026).
+    const others = watchTickers(l.watch, l.symbol);
+    headlines ??= loadCompanyHeadlines([l.symbol, ...others], today).then((h) =>
+      h.items.map((i): ResearchItem => {
+        const about = i.symbol.toUpperCase() !== l.symbol.toUpperCase() ? ` · about ${i.symbol.toUpperCase()}, named in a watch item` : "";
+        return { ref: "", kind: "news", title: i.title.slice(0, 300), source: `${i.source}${about}`.slice(0, 200), url: i.url, at: i.at, text: null, form: null };
+      }),
+    );
     const [news, sec] = await Promise.all([headlines, contact ? filingsOfWeek(l.symbol, from, contact).catch(() => []) : Promise.resolve([])]);
     const own = reportsOfEarnings(earnings, new Set([l.symbol]), from);
     const files: ResearchItem[] = [...sec, ...own].map((i) => ({ ref: "", kind: i.form ? "filing" : "report", title: i.title.slice(0, 300), source: i.source.slice(0, 200), url: i.url, at: i.at, text: null, form: i.form ? i.form.slice(0, 12) : null }));
@@ -168,11 +176,23 @@ export async function companyNewsResearchInto(vault: Vault, now: Date, max: numb
   let latest: ResearchCache = (await vault.readJson("research_cache", researchCacheSchema).catch(() => null)) ?? file ?? EMPTY_RESEARCH_CACHE;
   for (const { symbol, r } of results) latest = withResearch(latest, symbol, r, runRecord("company_news", symbol, now, { steps: r.steps, findings: r.findings.length, costUsd: r.costUsd, sentence: r.sentence, failed: r.failed }), now, today);
   await vault.writeJson("research_cache", latest);
+  await keepWatchNotices(vault, latest, theses, now);
   const found = results.reduce((n, x) => n + x.r.findings.length, 0);
   const failed = results.filter((x) => x.r.failed).length;
   const read = results.length;
   const sentence = `Read ${read} compan${read === 1 ? "y" : "ies"}: ${found} finding${found === 1 ? "" : "s"}${failed ? `; ${failed} not read and tried again on the next run` : ""}.`;
   return { read, found, failed, sentence, problem: null };
+}
+
+/** The findings on a thesis's watch items laid on the alerts file at once, so they reach Notifications and the next email without waiting for the check. */
+async function keepWatchNotices(vault: Vault, cache: ResearchCache, theses: ThesesFile | null, now: Date): Promise<void> {
+  try {
+    const alerts = await vault.readJson("alerts", alertsFileSchema).catch(() => null);
+    await vault.writeJson("alerts", reconcilePrefix(alerts, THESIS_WATCH_PREFIX, thesisWatchNotices(cache, watchBySymbolOf(theses), localDay(now)), now.toISOString()).file);
+  } catch (e) {
+    if (!(e instanceof SyncError)) throw e;
+    console.error(`[research] watch alerts: ${e.logDetail ?? "failed"}`);
+  }
 }
 
 /**

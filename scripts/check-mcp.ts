@@ -474,6 +474,20 @@ async function writeBackChecks() {
   const amendedPath = chosenWrite(one.entry, new Set(["pathway"]), { pathway: null });
   check("write-back: an amended pathway left empty clears it", amendedPath?.kind === "stock" && amendedPath.pathway === null);
 
+  // Hamza, 4 Dec 2026: "delete or edit or amend that thesis proposal for the updated one".
+  const watchOnly = withPendingWrite(one.file, theses, { kind: "stock", symbol: "MA", watch: ["Cross-border volume"] }, new Date("2026-11-09T12:00:00.000Z"));
+  check("write-back: an updated proposal keeps what the earlier one proposed and the newer does not restate, and says what it replaced", watchOnly.file.pending.length === 1 && watchOnly.entry.parts.join() === "text,pathway,watch,evidence" && watchOnly.entry.write.text === "Rewritten by Claude." && watchOnly.entry.replaces?.at === one.entry.at && watchOnly.entry.replaces.count === 1 && one.entry.replaces === null, JSON.stringify(watchOnly.entry.parts));
+  check("write-back: each update counts on from the last", withPendingWrite(watchOnly.file, theses, { kind: "stock", symbol: "MA", text: "Third." }, new Date("2026-11-09T13:00:00.000Z")).entry.replaces?.count === 2);
+  const pillarWrite = withPendingWrite(null, theses, { kind: "stock", symbol: "MA", pillars: [{ name: "Volume", text: "Cross-border grows.", test: null }, { name: "Margin", text: "Holds.", test: null }] }, now).entry;
+  const onePillar = chosenWrite(pillarWrite, new Set(["pillars"]), { pillars: [1] });
+  check("write-back: each pillar can be left out on its own, and leaving every one out keeps none of the part", onePillar?.kind === "stock" && onePillar.pillars?.length === 1 && onePillar.pillars[0].name === "Margin" && chosenWrite(pillarWrite, new Set(["pillars"]), { pillars: [] }) === null);
+  const evAmended = chosenWrite(one.entry, new Set(["evidence"]), { evidence: { source: "Q3 call, corrected", summary: "Held at 40%.", changes: null } });
+  check("write-back: the evidence entry is amended before it is kept, its kind and date as sent", evAmended?.evidence?.source === "Q3 call, corrected" && evAmended.evidence.summary === "Held at 40%." && evAmended.evidence.kind === "note" && evAmended.evidence.date === "2026-11-08");
+  const watchViews = partViews(theses, watchOnly.entry);
+  check("write-back: every part with words, lines or an entry can be amended on the card", ["text", "pathway", "watch", "evidence"].every((part) => !!watchViews.find((v) => v.part === part)?.edit));
+  const watchAmended = chosenWrite(watchOnly.entry, new Set(["watch"]), { watch: ["My own item"] });
+  check("write-back: amended watch items replace Claude's", watchAmended?.watch?.join() === "My own item");
+
   // propose_methodology (Hamza, 1 Dec 2026): a new version from the person's Claude is a draft to confirm, never applied by itself.
   const proposed: Methodology[] = [];
   const methSrc: McpSource = { ...source(), demo: false, proposeMethodology: async (d) => { proposed.push(d); return { replaced: null }; } };

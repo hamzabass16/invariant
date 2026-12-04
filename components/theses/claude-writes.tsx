@@ -14,9 +14,13 @@ import { approveClaudeWriteAction, denyClaudeWriteAction } from "@/app/(app)/the
 /**
  * What the person's own Claude proposed to a thesis through write_thesis
  * (Hamza, 9 Nov 2026: "a pending proposal with Approve, Deny and Amend"):
- * each part ticked to keep, the words before and after highlighted, the
- * thesis and the pathway open to amend; Keep applies the ticked parts,
- * Dismiss drops the proposal. Nothing moves until they choose.
+ * each part ticked to keep, the words before and after highlighted, every
+ * part with words, lines, levels or an evidence entry open to amend, each
+ * pillar, trigger and chart ticked one by one; Keep applies the ticked parts,
+ * Delete the proposal drops it. An updated proposal says what it replaced and
+ * carries over what the earlier one proposed (Hamza, 4 Dec 2026: "delete or
+ * edit or amend that thesis proposal for the updated one"). Nothing moves
+ * until they choose.
  */
 export function ClaudeWrites({ writes, title = true }: { writes: { write: PendingWrite; parts: PartView[]; href: string | null }[]; title?: boolean }) {
   if (!writes.length) return null;
@@ -46,13 +50,21 @@ function WriteCard({ pending: p, parts, href }: { pending: PendingWrite; parts: 
               p.name
             )}
           </p>
-          <p className="text-footnote text-text-tertiary">Sent by your Claude on {longDate(p.at.slice(0, 10))}{p.isNew ? " · a new thesis" : ""}</p>
+          <p className="text-footnote text-text-tertiary">
+            {p.replaces ? "Updated" : "Sent"} by your Claude on {longDate(p.at.slice(0, 10))}
+            {p.isNew ? " · a new thesis" : ""}
+          </p>
+          {p.replaces ? (
+            <p className="mt-1 text-footnote text-text-secondary">
+              Replaces the proposal of {longDate(p.replaces.at.slice(0, 10))} (updated {p.replaces.count} {p.replaces.count === 1 ? "time" : "times"}). What the earlier one proposed and this one does not restate is carried over below.
+            </p>
+          ) : null}
         </div>
-        <StatusPill tone="info">Waiting for you</StatusPill>
+        <StatusPill tone="info">{p.replaces ? "Updated, waiting for you" : "Waiting for you"}</StatusPill>
       </div>
       <ActionForm action={approveClaudeWriteAction} label="Keep what is ticked" pendingLabel="Keeping" doneLabel="Kept" className="mt-3" note="The ticked parts are written on the thesis, as amended, marked as added by Claude.">
         <input type="hidden" name="id" value={p.id} />
-        <p className="mb-2 text-footnote text-text-secondary">Untick what you do not want; nothing moves until you keep it.</p>
+        <p className="mb-2 text-footnote text-text-secondary">Untick what you do not want, and press Amend to change a part&apos;s words or levels; nothing moves until you keep it.</p>
         <ol className="mb-4 flex flex-col gap-3">
           {parts.map((v) => (
             <PartCard key={v.part} view={v} />
@@ -60,7 +72,7 @@ function WriteCard({ pending: p, parts, href }: { pending: PendingWrite; parts: 
         </ol>
       </ActionForm>
       <div className="mt-3">
-        <ActionForm action={denyClaudeWriteAction} label="Dismiss" pendingLabel="Dismissing" doneLabel="Dismissed" variant="ghost" size="sm">
+        <ActionForm action={denyClaudeWriteAction} label="Delete the proposal" pendingLabel="Deleting" doneLabel="Deleted" variant="ghost" size="sm" note="The thesis stays as it is.">
           <input type="hidden" name="id" value={p.id} />
         </ActionForm>
       </div>
@@ -71,7 +83,7 @@ function WriteCard({ pending: p, parts, href }: { pending: PendingWrite; parts: 
 function PartCard({ view: v }: { view: PartView }) {
   const [kept, setKept] = React.useState(true);
   const [amend, setAmend] = React.useState(false);
-  const amendable = v.part === "text" || v.part === "pathway";
+  const amendable = !!v.edit;
   return (
     <li className={cn("rounded-[12px] border border-hairline bg-surface-2 px-3 py-3 transition-opacity", !kept && "opacity-60")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -85,20 +97,87 @@ function PartCard({ view: v }: { view: PartView }) {
           </button>
         ) : null}
       </div>
-      {v.line !== null ? (
+      {v.items && kept ? (
+        <Items part={v.part} items={v.items} />
+      ) : v.line !== null ? (
         <p className="mt-2 text-body leading-relaxed">{v.line}</p>
       ) : (
         <div className="mt-2 whitespace-pre-line text-body leading-relaxed">
           <Highlighted before={v.before ?? ""} after={v.after ?? ""} />
         </div>
       )}
-      {amend && kept ? (
-        <label className="mt-2 block text-footnote text-text-secondary">
-          Your words
-          <textarea name={`amend_${v.part}`} defaultValue={v.after ?? ""} rows={v.part === "text" ? 6 : 3} maxLength={6000} className="mt-1 block w-full rounded-control border border-hairline-strong bg-surface px-3 py-2 text-body text-text" />
-        </label>
-      ) : null}
+      {amend && kept ? <Amend view={v} /> : null}
     </li>
+  );
+}
+
+/** Each pillar, trigger or chart ticked on its own; the hidden field says the list was drawn, so leaving every item out keeps none. */
+function Items({ part, items }: { part: string; items: string[] }) {
+  return (
+    <>
+      <input type="hidden" name={`items_${part}`} value="1" />
+      <ul className="mt-2 flex flex-col gap-1.5">
+        {items.map((item, i) => (
+          <li key={i}>
+            <label className="flex cursor-pointer items-start gap-2 text-body leading-relaxed">
+              <input type="checkbox" name={`item_${part}`} value={i} defaultChecked className="mt-1 size-4 shrink-0 accent-[var(--accent)]" />
+              <span>{item}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+const inputClass = "mt-1 block w-full rounded-control border border-hairline-strong bg-surface px-3 py-2 text-body text-text";
+
+/** The part's words, lines, tickers, levels or evidence entry, as the person would have them. */
+function Amend({ view: v }: { view: PartView }) {
+  const e = v.edit;
+  if (!e) return null;
+  if (e.kind === "evidence")
+    return (
+      <div className="mt-2">
+        <label className="block text-footnote text-text-secondary">
+          What it is
+          <input name="amend_evidence_source" defaultValue={e.source} maxLength={200} required className={inputClass} />
+        </label>
+        <label className="mt-2 block text-footnote text-text-secondary">
+          What it says
+          <textarea name="amend_evidence_summary" defaultValue={e.summary} rows={4} maxLength={1500} required className={inputClass} />
+        </label>
+        <label className="mt-2 block text-footnote text-text-secondary">
+          What it changed
+          <textarea name="amend_evidence_changes" defaultValue={e.changes} rows={2} maxLength={800} className={inputClass} />
+        </label>
+      </div>
+    );
+  if (e.kind === "levels")
+    return (
+      <div className="mt-2 grid grid-cols-2 gap-3">
+        <label className="block text-footnote text-text-secondary">
+          Alert at or below
+          <input type="number" name="amend_levels_below" defaultValue={e.below ?? ""} min={0} step="any" className={inputClass} />
+        </label>
+        <label className="block text-footnote text-text-secondary">
+          Alert at or above
+          <input type="number" name="amend_levels_above" defaultValue={e.above ?? ""} min={0} step="any" className={inputClass} />
+        </label>
+      </div>
+    );
+  const name = `amend_${v.part}`;
+  const words = v.after ?? "";
+  const hint = e.kind === "lines" ? "Your words, one item a line" : e.kind === "list" ? "Your tickers, separated by commas" : "Your words";
+  return (
+    <label className="mt-2 block text-footnote text-text-secondary">
+      {hint}
+      {e.kind === "list" || v.part === "title" ? (
+        <input name={name} defaultValue={words} maxLength={v.part === "title" ? 120 : 400} className={inputClass} />
+      ) : (
+        <textarea name={name} defaultValue={words} rows={v.part === "text" ? 6 : e.kind === "lines" ? 8 : 3} maxLength={6000} className={inputClass} />
+      )}
+    </label>
   );
 }
 

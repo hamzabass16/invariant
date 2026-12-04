@@ -178,7 +178,7 @@ export default async function MarketThesisPage({ params }: { params: Promise<{ i
           </div>
         </div>
         {/* What was added runs under both columns, across the page (Hamza, 3 Dec 2026: no empty side). */}
-        <EvidenceList evidence={m.evidence} />
+        <EvidenceList evidence={m.evidence} subject={{ kind: "market", id: m.id }} editable={editable} />
         <FigureGrid figures={m.figures} subject={{ kind: "market", id: m.id }} editable={editable} />
         <ResearchDocs subject={{ kind: "market", id: m.id }} docs={researchOf(research.file, { kind: "market", id: m.id })} error={research.error} editable={editable} ask={ask.ask ? () => <AskClaudeCard feature="lay_out_research" subject={m.title} connected={ask.connected} demo={ws.mode === "demo"} className="card mb-3" /> : undefined} />
       </PageBody>

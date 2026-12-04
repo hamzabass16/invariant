@@ -11,13 +11,13 @@ import { recordFields, type HoldingRecord } from "@/lib/holdings";
 import { checkCompany, familyOf, subjectBook } from "@/lib/research";
 import { deriveScreens } from "@/lib/screen-data";
 import { SyncError } from "@/lib/sync-error";
-import { basketFrom, EMPTY_THESIS, MARKET_THESIS_LIMIT_WORDS, marketThesisFor, marketThesisId, marketThesisSchema, MAX_MARKET_THESES, MAX_PILLARS, MAX_WATCH, pillarFieldOk, thesisFor, thesisSchema, withEvidence, withMarketThesis, withThesis, type MarketThesis, type Thesis } from "@/lib/theses";
+import { basketFrom, EMPTY_THESIS, MARKET_THESIS_LIMIT_WORDS, marketThesisFor, marketThesisId, marketThesisSchema, MAX_BASKET, MAX_MARKET_THESES, MAX_PILLARS, MAX_WATCH, pillarFieldOk, thesisFor, thesisSchema, withEvidence, withEvidenceEdited, withMarketThesis, withoutEvidence, withThesis, type MarketThesis, type Thesis } from "@/lib/theses";
 import { applyProposal, decisionsFrom, methodologyView, proposalFor, proposalKey, standingOf, withoutProposal, type MethodologyView, type Standing, type Subject } from "@/lib/thesis-review";
 import { localDay } from "@/lib/time";
 import { ownValuationFrom, runValuation, valuationInputsSchema } from "@/lib/valuation";
 import { huntKey, withDismissed } from "@/lib/thesis-hunter";
 import { researchKey } from "@/lib/thesis-research";
-import { chosenWrite, claudeWriteHref, withoutPendingWrite, WRITE_PARTS, type PendingWrite, type ThesisWritesFile, type WritePart } from "@/lib/thesis-writes";
+import { chosenWrite, claudeWriteHref, withoutPendingWrite, WRITE_PARTS, type PendingWrite, type ThesisWritesFile, type WriteAmendments, type WritePart } from "@/lib/thesis-writes";
 import type { Vault } from "@/lib/vault";
 import { getWorkspace, saveRecords, saveTheses, saveThesisHunter, saveThesisProposals, thesesFor, thesisHunterFor, thesisProposalsFor, thesisWritesFor } from "@/lib/workspace";
 
@@ -202,8 +202,10 @@ function pillarsFrom(form: FormData, prev: readonly Thesis["pillars"][number][],
   return pillars;
 }
 
-const watchFrom = (form: FormData) =>
-  str(form, "watch")
+const watchFrom = (form: FormData) => watchFromLines(str(form, "watch"));
+
+const watchFromLines = (text: string) =>
+  text
     .split(/\r?\n/)
     .map((w) => w.trim())
     .filter(Boolean)
@@ -500,16 +502,92 @@ export async function publishCallAction(_prev: ThesisState, form: FormData): Pro
   });
 }
 
+/** Runs a change on one stock or market thesis named by the form's `kind` and `subject`, and saves it. */
+function onThesis(form: FormData, change: <T extends Thesis | MarketThesis>(thesis: T, now: string) => T): Promise<ThesisState> {
+  const kind = str(form, "kind") === "market" ? "market" : "stock";
+  const subject = str(form, "subject");
+  const run = async () => {
+    const ws = await getWorkspace();
+    const { file } = await thesesFor(ws);
+    const now = new Date().toISOString();
+    if (kind === "stock") {
+      const prev = thesisFor(file, subject);
+      if (!prev) throw new SyncError("That thesis is no longer on file.", "thesis missing");
+      await saveTheses(withThesis(file, subject, change(prev, now), now));
+      return;
+    }
+    const prev = marketThesisFor(file, subject);
+    if (!prev) throw new SyncError("That market thesis is no longer on file.", "market thesis missing");
+    await saveTheses(withMarketThesis(file, prev.id, change(prev, now), now));
+  };
+  if (kind === "stock") {
+    const symbol = subject.toUpperCase();
+    if (!/^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol)) return Promise.resolve({ error: "That is not a symbol." });
+    return guarded(symbol, run);
+  }
+  return guardedMarket(subject, run);
+}
+
+/** Corrects one evidence entry on a thesis: its name, what it said and what it changed (Hamza, 4 Dec 2026: "Make it so evidence notes can be edited"). */
+export async function editEvidenceAction(_prev: ThesisState, form: FormData): Promise<ThesisState> {
+  const id = str(form, "evidence");
+  const edit = { source: str(form, "source"), summary: str(form, "summary"), changes: str(form, "changes") || null };
+  if (!edit.source || !edit.summary) return { error: "Say what the entry is and what it says." };
+  return onThesis(form, (thesis, now) => {
+    const next = withEvidenceEdited(thesis, id, edit, now);
+    if (!next) throw new SyncError("That entry is no longer on the thesis; the page may be out of date.", "evidence missing");
+    return next;
+  });
+}
+
+/** Takes one evidence entry off a thesis. */
+export async function removeEvidenceAction(_prev: ThesisState, form: FormData): Promise<ThesisState> {
+  const id = str(form, "evidence");
+  return onThesis(form, (thesis, now) => withoutEvidence(thesis, id, now));
+}
+
 // ---------------------------------------------------------------------------
 // What the person's own Claude proposed through write_thesis (Hamza, 9 Nov 2026)
 
-/** Keeps the parts of a write the person ticked, the thesis and the pathway as they amended them, then drops it from the pending list. */
+/** What the person amended on a proposal's card: only the fields the card opened are in the form. */
+function amendmentsFrom(form: FormData): WriteAmendments {
+  const a: WriteAmendments = {};
+  if (form.has("amend_text")) a.text = str(form, "amend_text");
+  if (form.has("amend_pathway")) a.pathway = str(form, "amend_pathway") || null;
+  if (form.has("amend_title") && str(form, "amend_title")) a.title = str(form, "amend_title").slice(0, 120);
+  if (form.has("amend_watch")) a.watch = watchFromLines(str(form, "amend_watch"));
+  if (form.has("amend_basket"))
+    a.basket = str(form, "amend_basket")
+      .split(/[\s,]+/)
+      .map((x) => x.toUpperCase())
+      .filter((x) => /^[A-Z][A-Z0-9.-]{0,9}$/.test(x))
+      .slice(0, MAX_BASKET);
+  if (form.has("amend_evidence_source")) {
+    const source = str(form, "amend_evidence_source").slice(0, 200);
+    const summary = str(form, "amend_evidence_summary").slice(0, 1500);
+    if (!source || !summary) throw new SyncError("The evidence entry needs what it is and what it says.", "amend evidence empty");
+    a.evidence = { source, summary, changes: str(form, "amend_evidence_changes").slice(0, 800) || null };
+  }
+  if (form.has("amend_levels_below") || form.has("amend_levels_above")) {
+    const level = (key: string) => {
+      const v = num(form, key);
+      if (v !== null && !(Number.isFinite(v) && v > 0)) throw new SyncError("A price level is a number above zero.", "amend level");
+      return v;
+    };
+    a.levels = { below: level("amend_levels_below"), above: level("amend_levels_above") };
+  }
+  const items = (part: "pillars" | "triggers" | "figures") => (form.has(`items_${part}`) ? form.getAll(`item_${part}`).map((x) => Number(x)).filter((n) => Number.isInteger(n) && n >= 0) : undefined);
+  a.pillars = items("pillars");
+  a.triggers = items("triggers");
+  a.figures = items("figures");
+  return a;
+}
+
+/** Keeps the parts of a write the person ticked, each as they amended it, then drops it from the pending list. */
 export async function approveClaudeWriteAction(_prev: ThesisState, form: FormData): Promise<ThesisState> {
   return guardedClaudeWrite(form, async (pending, rest, vault, ws) => {
     const keep = new Set(form.getAll("keep").map(String).filter((p): p is WritePart => (WRITE_PARTS as readonly string[]).includes(p)));
-    const amendedText = form.has("amend_text") ? str(form, "amend_text") : undefined;
-    const amendedPathway = form.has("amend_pathway") ? str(form, "amend_pathway") || null : undefined;
-    const w = chosenWrite(pending, keep, { text: amendedText, pathway: amendedPathway });
+    const w = chosenWrite(pending, keep, amendmentsFrom(form));
     if (w) {
       const { writeThesisInto } = await import("@/lib/theses-run");
       await writeThesisInto(vault, w, new Date(), ws.fullBook?.holdings ?? [], ws.operator.email);
@@ -518,7 +596,7 @@ export async function approveClaudeWriteAction(_prev: ThesisState, form: FormDat
   });
 }
 
-/** Drops what Claude proposed; the thesis stays as it is. */
+/** Deletes what Claude proposed, the updated proposal with what it carried over; the thesis stays as it is. */
 export async function denyClaudeWriteAction(_prev: ThesisState, form: FormData): Promise<ThesisState> {
   return guardedClaudeWrite(form, async (_pending, rest, vault) => {
     await vault.writeJson("thesis_writes", rest);

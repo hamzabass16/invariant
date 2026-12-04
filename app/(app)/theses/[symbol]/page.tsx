@@ -278,7 +278,7 @@ export default async function ThesisPage({ params }: { params: Promise<{ symbol:
           </div>
         </div>
 
-        {on("thesis_evidence") ? <EvidenceList evidence={f.thesis?.evidence ?? []} /> : null}
+        {on("thesis_evidence") ? <EvidenceList evidence={f.thesis?.evidence ?? []} subject={{ kind: "stock", id: symbol }} editable={editable} /> : null}
 
         {on("thesis_figures") ? <FigureGrid figures={f.thesis?.figures ?? []} subject={{ kind: "stock", id: symbol }} editable={editable} /> : null}
 

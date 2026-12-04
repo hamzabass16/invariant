@@ -40,7 +40,8 @@ import { currentModel, MODELS, modelIdsOf, newestModels, tierModelsNow } from ".
 import { ADVISOR_TOOL_TYPE, hasAdvisor, withAdvisor, withoutAdvisor, type ModelRequest } from "../lib/model-provider";
 import { SCREENS, SLOTS } from "../lib/ontology";
 import { DEFAULT_PREFERENCES, preferencesSchema } from "../lib/preferences";
-import { companiesDue, EMPTY_RESEARCH_CACHE, HOSTED_JUDGE_MODEL, JUDGE_MODEL, figuresIn, findingOfItem, junkReason, MIN_KEPT, NEWS_WINDOW_DAYS, overlap, judgeRequestBody, parseJudge, parsePricedIn, parseSift, prefilter, pricedFactsFrom, pricedFresh, researchCacheSchema, runNewsResearch, runRecord, tierOf, WIDE_WINDOW_DAYS, withResearch, type Brief, type ResearchItem } from "../lib/research-agent";
+import { companiesDue, EMPTY_RESEARCH_CACHE, HOSTED_JUDGE_MODEL, JUDGE_MODEL, figuresIn, findingOfItem, junkReason, MIN_KEPT, NEWS_WINDOW_DAYS, overlap, judgeRequestBody, parseJudge, parsePricedIn, parseSift, prefilter, pricedFactsFrom, pricedFresh, researchCacheSchema, runNewsResearch, runRecord, tierOf, THESIS_WATCH_PREFIX, thesisWatchNotices, watchBySymbolOf, watchItemOf, watchTickers, WIDE_WINDOW_DAYS, withResearch, type Brief, type ResearchItem } from "../lib/research-agent";
+import { emailWorthy } from "../lib/alerts";
 import { materialFor, type HuntSubject } from "../lib/thesis-hunter";
 import { checksWord, gapSignals, MAX_SIGNAL_WORDS, normaliseWords, rankSignals, ratedStep, ratingSignals, readerSignals, recordsSignals, scrubWords, signalKey } from "../lib/improvements";
 
@@ -430,6 +431,19 @@ check("the agents' server module is the one that calls a model for them", /callM
   if (prior.a === undefined) delete process.env.ALLOWED_EMAILS;
   check("the scheduled prose runs on Haiku first: the planner, the judge, the recap, the reviews and the commentary", [PLANNER_MODEL, PROSE_MODEL, NEWS_MODEL, RECAP_MODEL, COMMENTARY_MODEL, JUDGE_MODEL].every((m) => tierOfModel(m) === "haiku") && tierAbove(JUDGE_MODEL) === TIER_MODEL.sonnet);
   check("the lens agents are off until the person turns one on", DEFAULT_PREFERENCES.lensAgents.length === 0);
+
+  // The thesis's watch items, watched (Hamza, 4 Dec 2026: "Yes, alert me").
+  const watch = ["$AVGO custom chips win a second frontier lab", "Sovereign AI orders from $nbis and $CRWV", "Gross margin below 70% for two quarters", "$NVDA itself named, $AVGO again"];
+  check("a watch item's $TICKER markers are the companies whose headlines are read beside the company's own, the company and repeats left out", watchTickers(watch, "nvda").join() === "AVGO,NBIS,CRWV" && watchTickers(["No markers here, AVGO without the sign"], "NVDA").length === 0 && watchTickers(Array.from({ length: 9 }, (_, i) => `$T${i}`), "X").length === 6);
+  check("a finding bears on a watch item by the lens's own name, cut at 80 characters, or by its start", watchItemOf("$AVGO custom chips win a second frontier lab", watch) === watch[0] && watchItemOf("gross margin below 70% for two", watch) === watch[2] && watchItemOf("Gross margin", watch) === null && watchItemOf(null, watch) === null);
+  const src = [{ title: "Lab signs with Broadcom", source: "Reuters", url: "https://example.com/a", at: "2026-12-03", kind: "news" as const, tier: "reporting" as const }];
+  const onWatch = { id: "f1", symbol: "NVDA", day: "2026-12-03", headline: "A second lab signs for Broadcom's chips", lines: "The lab named Broadcom for its next cluster.", bearsOn: watch[0], stance: "challenges" as const, confidence: "high" as const, sources: src };
+  const onPillar = { ...onWatch, id: "f2", bearsOn: "Data center share", stance: "backs" as const };
+  const old = { ...onWatch, id: "f3", day: "2026-11-20" };
+  const cacheW = researchCacheSchema.parse({ ...EMPTY_RESEARCH_CACHE, companies: { NVDA: { day: "2026-12-03", readAt: "2026-12-03T06:00:00Z", findings: [onWatch, onPillar], kept: [], dropped: [], sentence: "", earlier: [old] } }, updated: "2026-12-03" });
+  const notices = thesisWatchNotices(cacheW, watchBySymbolOf({ bySymbol: { nvda: { watch } } }), "2026-12-04");
+  check("a finding on a watch item of the week is an alert naming the item, a challenge a warning; one on a pillar or older is not", notices.length === 1 && notices[0].key === `${THESIS_WATCH_PREFIX}NVDA:f1` && notices[0].tone === "warn" && notices[0].detail.startsWith(`On "${watch[0]}"`) && notices[0].href === "/theses/NVDA", JSON.stringify(notices));
+  check("a thesis with no watch items has no watch alerts, and a watch alert is emailed", thesisWatchNotices(cacheW, {}, "2026-12-04").length === 0 && emailWorthy({ key: notices[0].key, tone: "warn" }));
 }
 
 runs().then(() => {

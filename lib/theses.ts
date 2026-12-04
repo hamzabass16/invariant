@@ -261,6 +261,23 @@ export function withEvidence<T extends { evidence: Evidence[]; updatedAt: string
   return { ...thesis, evidence: [...thesis.evidence, e].slice(-MAX_EVIDENCE), updatedAt: now };
 }
 
+/** What an evidence entry may be corrected to: its name, what it said and what it changed (Hamza, 4 Dec 2026: "Make it so evidence notes can be edited"). */
+export type EvidenceEdit = { source: string; summary: string; changes: string | null };
+
+/** The thesis with one evidence entry corrected in place, its day, kind, author and call kept; null when the id is not on it or the words are empty. */
+export function withEvidenceEdited<T extends { evidence: Evidence[]; updatedAt: string }>(thesis: T, id: string, edit: EvidenceEdit, now: string): T | null {
+  const source = edit.source.trim().slice(0, 200);
+  const summary = edit.summary.trim().slice(0, 1500);
+  const changes = edit.changes?.trim().slice(0, 800) || null;
+  if (!source || !summary || !thesis.evidence.some((e) => e.id === id)) return null;
+  return { ...thesis, evidence: thesis.evidence.map((e) => (e.id === id ? { ...e, source, summary, changes } : e)), updatedAt: now };
+}
+
+/** The thesis with one evidence entry taken off. */
+export function withoutEvidence<T extends { evidence: Evidence[]; updatedAt: string }>(thesis: T, id: string, now: string): T {
+  return { ...thesis, evidence: thesis.evidence.filter((e) => e.id !== id), updatedAt: now };
+}
+
 /** What was folded into a thesis on or after a day, newest first: what the person's Claude or the person added since a company's results (Hamza, 26 Oct 2026). */
 export function addedSince(thesis: { evidence: Evidence[] } | null, day: string): Evidence[] {
   return (thesis?.evidence ?? []).filter((e) => e.at >= day).sort((a, b) => b.at.localeCompare(a.at));

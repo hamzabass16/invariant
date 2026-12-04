@@ -23,9 +23,9 @@ import { emailWorthy } from "../lib/alerts";
 import { DECK_NEEDS, DECK_WAIT_DAYS, EARNINGS_DOC } from "../lib/ontology";
 import { beatsOf, callDue, callFromNotes, callKeyOf, callReadRequestBody, CALL_DOCUMENT_CHARS, CALL_FETCHES, guidanceLine, lensOf, notesOf, parseCallResponse, sentenceCut } from "../lib/earnings-call";
 import { BRIEF_VERSION, briefDue, briefFailed, briefHolds, parseBriefResponse } from "../lib/deck-brief";
-import { EMPTY_EARNINGS, figureChange, deckReadiness, deckWaiting, deckWaitWords, resultsWatchDue, upcomingOf } from "../lib/earnings";
+import { EMPTY_EARNINGS, figureChange, deckReadiness, deckWaiting, deckWaitWords, releasedQuarter, resultsWatchDue, upcomingOf } from "../lib/earnings";
 
-import { factsTable, studyTable } from "../lib/edgar-facts";
+import { factsTable, fundamentalsOf, studyTable, ttmEpsHistory, withReleasedQuarter } from "../lib/edgar-facts";
 import { flowAsks, flowKey, flowNotesDue, flowNotesFailed, flowNotesRequestBody, flowNotesSchema, parseFlowNotes, MAX_FLOW_NOTES } from "../lib/flow-notes";
 import { buildFlow, flowFromSeries, flowLayout, flowLines, flowSources, lookThroughFlow, segmentSources, FLOW_COMPACT_WIDTH, FLOW_MIN_WIDTH } from "../lib/income-flow";
 import { withoutRepeatedYear } from "../lib/earnings-deck";
@@ -86,6 +86,7 @@ import {
   type EarningsCalendar,
   type EarningsEntry,
   type EarningsFile,
+  type EarningsReport,
   type ReleaseRead,
   deckHistory,
   deckPeers,
@@ -338,6 +339,19 @@ const keptRelease = earningsFileSchema.safeParse(keepReport(null, atRelease, "20
 const withEarlierKept = earningsFileSchema.safeParse(keepReport(null, buildReport({ entry: relEntry, status: "release", sentence: null, release: relAround.release, filing: null, table: null, verdict: null, classBefore: null, record: null, readings: {}, price: null, weight: null, prev: null, now: "2026-10-14T20:10:00.000Z", detail: null, releaseFigures, releaseNote: null, earlierReleases: [{ key: "2026Q2", release: { ...relAround.release, filed: "2026-07-15", accession: "0000937966-26-000009" }, figures: { ...releaseFigures, ...q2read } }], earlierTried: ["0000937966-26-000011"], earlierNote: "1 earlier release read from their 6-Ks; 4 quarters still to read, a few each run." }), "2026-10-14T20:10:00.000Z"));
 check("a report keeps its earlier releases, the 6-Ks that were not results and where that stands; a report kept before has none", withEarlierKept.success && withEarlierKept.data.reports[0].earlierReleases[0].key === "2026Q2" && withEarlierKept.data.reports[0].earlierTried.length === 1 && earningsFileSchema.parse({ ...keptRelease.data!, reports: keptRelease.data!.reports.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith("earlier")))) }).reports[0].earlierReleases.length === 0, withEarlierKept.success ? "" : JSON.stringify(withEarlierKept.error.issues.slice(0, 3)));
 check("a release the model could not read keeps a sentence and no figures; a report with the release's figures keeps to the schema", keptRelease.success && buildReport({ entry: relEntry, status: "release", sentence: null, release: relAround.release, filing: null, table: null, verdict: null, classBefore: null, record: null, readings: {}, price: null, weight: null, prev: null, now: "2026-10-14T20:10:00.000Z", detail: null, releaseFigures: null, releaseNote: "The release could not be read: the model answered in words instead of recording the quarter." }).figuresFrom === null, keptRelease.success ? "" : JSON.stringify(keptRelease.error.issues.slice(0, 3)));
+// The quarter a release printed moves the holding's trailing figures on before the 10-Q (Hamza, 4 Dec 2026: NVDA's P/E read a trailing EPS a quarter old).
+{
+  const usdRead = { ...releaseFigures, currency: "USD", unit: "millions" as const, period: "Q3 2026", periodEnd: "2026-09-30", lines: { ...releaseFigures.lines, revenue: { now: 400, quarterBefore: null, yearBefore: null }, netIncome: { now: 70, quarterBefore: null, yearBefore: null }, epsDiluted: { now: 0.6, quarterBefore: 0.54, yearBefore: 0.5 }, cfo: { now: null, quarterBefore: null, yearBefore: null }, capex: { now: null, quarterBefore: null, yearBefore: null }, fcf: { now: null, quarterBefore: null, yearBefore: null }, grossProfit: { now: null, quarterBefore: null, yearBefore: null }, operatingIncome: { now: 90, quarterBefore: null, yearBefore: null } } };
+  const rep = { ...atRelease, symbol: "ABC", date: "2026-10-20", quarter: "Sep/2026", release: { ...relAround.release, filed: "2026-10-20" }, releaseFigures: usdRead } as EarningsReport;
+  const rq = releasedQuarter([rep, { ...rep, date: "2026-07-20", releaseFigures: null }], "abc");
+  const moved = withReleasedQuarter(t, rq);
+  const sum3 = ["2025Q4", "2026Q1", "2026Q2"].reduce((a, k) => a + (t.quarterly.revenue[k] ?? NaN), 0);
+  check("a release's quarter, in money units, is the newest report's for the symbol", rq?.key === "2026Q3" && rq.flows.revenue === 400e6 && rq.flows.epsDiluted === 0.6 && rq.flows.cfo === undefined && rq.filed === "2026-10-20", JSON.stringify(rq));
+  check("laid on the facts, it moves the trailing EPS and revenue to that quarter and names what stays a quarter behind", moved.latestQuarter === "2026Q3" && moved.period === "TTM to 2026Q3" && Math.abs((moved.ttm.epsDiluted ?? 0) - (0.51 + 0.53 + 0.54 + 0.6)) < 1e-9 && moved.ttm.revenue === sum3 + 400e6 && moved.ttm.da === t.ttm.da && /run to 2026Q3 from the results release filed 2026-10-20/.test(moved.derived.at(-1) ?? "") && /depreciation/i.test(moved.derived.at(-1) ?? ""), moved.derived.at(-1));
+  const pe = (x: typeof t) => fundamentalsOf(x, 50).values.pe_ratio ?? NaN;
+  check("the P/E reads the release's quarter, and the EPS history gains it", Math.abs(pe(moved) - 50 / 2.18) < 1e-9 && Math.abs(pe(t) - 50 / 2.08) < 1e-9 && ttmEpsHistory(moved).at(-1)?.eps === 2.18, `${pe(moved)} ${pe(t)}`);
+  check("nothing moves for a quarter the facts carry, a gap of a quarter, another currency or no release", withReleasedQuarter(t, { ...rq!, key: "2026Q2" }) === t && withReleasedQuarter(t, { ...rq!, key: "2026Q4" }) === t && withReleasedQuarter(t, { ...rq!, currency: "EUR" }) === t && withReleasedQuarter(t, null) === t && releasedQuarter([rep], "XYZ") === null);
+}
 let file: EarningsFile = keepReport(null, waiting, "2026-10-15T23:00:00.000Z");
 file = keepReport(file, report, "2026-11-07T06:00:00.000Z");
 check("one report per company and date, the later replacing the earlier", file.reports.length === 1 && file.reports[0].status === "complete" && earningsFileSchema.safeParse(file).success);

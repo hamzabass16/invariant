@@ -1414,6 +1414,37 @@ price or payment code is added), and the public face is the demo.
   `checkLayout` as `write_research`, else the answer says to call
   `write_research`. The original opens as text from
   `/api/theses/research`. `npm run check:mcp`, `check:theses`.
+- **Evidence is corrected, proposals amended, watch items watched**
+  (Hamza, 4 Dec 2026: "Make it so evidence notes can be edited", "delete or
+  edit or amend that thesis proposal", "add it to the research agent for it
+  to always be monitoring those triggers"). An evidence entry is edited or
+  removed on the thesis's page (`withEvidenceEdited`, `withoutEvidence` in
+  `lib/theses.ts`; `editEvidenceAction`, `removeEvidenceAction`; `EditEntry`
+  in `components/theses/evidence-list.tsx`), keeping its day, kind and
+  author; the thesis is not changed. A newer `write_thesis` proposal for the
+  same thesis carries over what the older one proposed and it does not
+  restate (`mergedWrite`, `replaces` in `lib/thesis-writes.ts`); every part
+  is amended before it is kept (`WriteAmendments`, `amendmentsFrom`: the
+  words, pathway, title, watch items, evidence and levels as typed; pillars,
+  triggers and figures kept item by item, `keptAt`), and Delete the
+  proposal drops it. The Research Agent reads each stock thesis's watch
+  items against the news (`watchItemOf`), and the headlines of a company a
+  watch item names as `$TICKER` (`watchTickers`, `WATCH_TICKERS_MAX`); a
+  finding that bears on one is an alert keyed `thesis-watch:`
+  (`thesisWatchNotices`, `THESIS_WATCH_PREFIX`, `WATCH_NOTICE_DAYS`), laid
+  after each research run and at the alerts check, and emailed.
+  `npm run check:theses`, `check:mcp`, `check:agents`.
+- **A release's quarter moves the trailing figures before the 10-Q**
+  (Hamza, 4 Dec 2026: NVDA's P/E read on trailing EPS a quarter old two
+  weeks after its release). The filings read lays the quarter the newest
+  checked release printed (`releasedQuarter` in `lib/earnings.ts`) on the
+  facts (`withReleasedQuarter` in `lib/edgar-facts.ts`): only the quarter
+  right after the facts' latest, in their currency; each flow the release
+  prints runs to it, each it does not keeps the facts' twelve months and is
+  named in the notes; the facts win once the 10-Q or 10-K carries it. The
+  fundamentals, the EPS and per-share histories read it; the flows, the
+  years and the quarters stay the facts'. The earnings report itself still
+  tests the last filing until it lands. `npm run check:earnings`.
 - **Add to thesis runs in the app, on the person's own key, and nothing moves
   until they approve** (Hamza, 19 Oct 2026). On a stock or market thesis's
   page, one button (`AddToThesis`, `components/theses/add-to-thesis.tsx`, on

@@ -1,5 +1,13 @@
 # Changelog
 
+## 4 Dec 2026 (evidence you can correct, proposals you can amend, watch items watched)
+
+- An entry under Added to the thesis can be edited or removed: what it is, what it says and what it changed. Correcting an entry does not change the thesis.
+- A thesis proposal from your Claude can be amended part by part before you keep it: the words, the pathway, the title, each watch item, the evidence entry and the price levels, and each pillar, signal or figure kept or left out one by one. Delete the proposal drops it and leaves the thesis as it is.
+- When your Claude sends a newer proposal for the same thesis, the card says it replaces the earlier one and how many times it was updated, and what the earlier one proposed and the newer one does not restate is carried over instead of lost.
+- The Research Agent now reads each thesis's watch items against the news every run. A finding that bears on a watch item is a notification and an email, naming the item. A company named in a watch item as $TICKER (a customer, a rival) has its headlines read too.
+- A holding's P/E and its other trailing figures now include the quarter its results release printed, as soon as the release is read and checked, instead of waiting for the 10-Q. Each figure the release does not print still runs to the last filing, and the notes say which.
+
 ## 4 Dec 2026 (a page left on lets the database sleep)
 
 - A page left open with no one at it stops refreshing itself after half an hour without a tap, key or scroll. The first touch when you come back refreshes it at once. Live prices keep their own rhythm. Before, a screen left on overnight refreshed every five minutes and woke the database every half hour.

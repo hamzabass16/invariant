@@ -1,7 +1,7 @@
 import "server-only";
 
-import { fundamentalsOf, latestBalance, studyTable, ttmEpsHistory, ttmPerShareHistory } from "@/lib/edgar-facts";
-import { quartersOf } from "@/lib/earnings";
+import { fundamentalsOf, latestBalance, studyTable, ttmEpsHistory, ttmPerShareHistory, withReleasedQuarter } from "@/lib/edgar-facts";
+import { earningsFileSchema, quartersOf, releasedQuarter } from "@/lib/earnings";
 import { flowFromFacts } from "@/lib/income-flow";
 import { companyFacts, companyProfile, insiderForms, lookupCompany, revenueGeography, segmentHistory, segmentLines } from "@/lib/edgar";
 import { insiderFields, INSIDER_READ_DAYS, withForms, type Insiders } from "@/lib/insiders";
@@ -51,6 +51,8 @@ export async function readFilingsInto(vault: Vault, book: Book, contact: EdgarCo
   const entries: FilingEntry[] = [];
   let listError: string | null = null;
   const prev = (await vault.readJson("filings", filingsFileSchema)) ?? EMPTY_FILINGS;
+  // The results releases the earnings run read and checked: a quarter they print that the facts do not carry yet moves the trailing figures on (withReleasedQuarter).
+  const reports = (await vault.readJson("earnings", earningsFileSchema).catch(() => null))?.reports ?? [];
   const shares = new Map<string, { count: number | null; usd: boolean }>();
   // A few at a time: the SEC asks for no more than ten requests a second.
   const queue = [...symbols];
@@ -63,11 +65,13 @@ export async function readFilingsInto(vault: Vault, book: Book, contact: EdgarCo
           entries.push({ symbol, ticker: null, cik: null, name: null, readAt, latestQuarter: null, values: {}, notes: [], error: "the SEC lists no company under this symbol" });
           continue;
         }
-        const table = await companyFacts(found.cik, contact);
+        const facts = await companyFacts(found.cik, contact);
+        const table = withReleasedQuarter(facts, releasedQuarter(reports, symbol));
         // A listing priced in another currency than the filings' (an ADR) is carried over at the day's rate.
         const rate = await listingRate(h?.currency ?? null, table.currency, localDay(now));
         let f = fundamentalsOf(table, h?.price ?? null, h?.currency ?? null, rate.fx);
         if (rate.fx === null && rate.note) f.notes.push(`pe_ratio, dividend_yield_pct: ${rate.note}`);
+        if (table !== facts) f.notes.unshift(`trailing figures: ${table.derived.at(-1)!}`.slice(0, 300));
         // The engine comes from the filing's own segment note; a filing that cannot be read costs the segment lines, never the figures.
         try {
           f = withEngine(f, engineOf(await segmentLines(found.cik, contact), f.values.revenue_growth_pct));
@@ -122,7 +126,7 @@ export async function readFilingsInto(vault: Vault, book: Book, contact: EdgarCo
         const listed = gics.by.get(found.ticker) ?? gics.by.get(symbol) ?? null;
         const sector = listed?.sector ?? sectorOfSic(profile.sic);
         if (!listed && sector && gics.problems.length) f.notes.push(`sector: from the SEC industry code; ${gics.problems.join(" ")}`);
-        entries.push({ symbol, ticker: found.ticker, cik: found.cik, name: found.title, readAt, latestQuarter: table.latestQuarter, period: table.period, sic: profile.sic, industry: profile.industry, country: profile.country, sector, subIndustry: listed?.subIndustry ?? null, sectorBasis: listed ? `GICS, ${listed.list} list` : sector ? SIC_BASIS : null, revenueGeography: geography, segmentHistory: history, flows: { quarter: flowFromFacts(table, "quarter", history), ttm: flowFromFacts(table, "ttm", history) }, epsTtm: ttmEpsHistory(table), perShareTtm: ttmPerShareHistory(table), perShareCurrency: table.currency, years: studyTable(table), quarters: quartersOf(table, [])?.table ?? null, insiders, values: Object.fromEntries(Object.entries(f.values).map(([k, v]) => [k, v ?? null])), notes: f.notes.slice(0, 30), error: null });
+        entries.push({ symbol, ticker: found.ticker, cik: found.cik, name: found.title, readAt, latestQuarter: table.latestQuarter, period: table.period, sic: profile.sic, industry: profile.industry, country: profile.country, sector, subIndustry: listed?.subIndustry ?? null, sectorBasis: listed ? `GICS, ${listed.list} list` : sector ? SIC_BASIS : null, revenueGeography: geography, segmentHistory: history, flows: { quarter: flowFromFacts(facts, "quarter", history), ttm: flowFromFacts(facts, "ttm", history) }, epsTtm: ttmEpsHistory(table), perShareTtm: ttmPerShareHistory(table), perShareCurrency: table.currency, years: studyTable(facts), quarters: quartersOf(facts, [])?.table ?? null, insiders, values: Object.fromEntries(Object.entries(f.values).map(([k, v]) => [k, v ?? null])), notes: f.notes.slice(0, 30), error: null });
       } catch (e) {
         if (!(e instanceof SyncError)) throw e;
         // The reason alone, never the symbol: a ticker belongs to the person and stays out of the logs.

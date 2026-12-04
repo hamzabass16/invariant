@@ -4,8 +4,12 @@
  * would land as a pending proposal with Approve, Deny and Amend"). The write
  * is checked against the thesis as kept when it arrives, then kept whole in
  * the vault's `thesis_writes` file, one per thesis, a newer write replacing an
- * older one. The person keeps the parts they tick, may amend the text and the
- * pathway, and only then is it applied through the same path write_thesis
+ * older one but carrying over what the older held that the newer does not
+ * restate (Hamza, 4 Dec 2026: "delete or edit or amend that thesis proposal
+ * for the updated one"). The person keeps the parts they tick, may amend
+ * every part that has words or levels and leave out single pillars,
+ * triggers and charts, or delete the proposal, and only then is it applied
+ * through the same path write_thesis
  * always took (`writeThesisInto`). An evidence entry alone (what a document or
  * a results call said, marked as added by Claude) changes none of their words
  * and is added at once. Pure.
@@ -74,6 +78,8 @@ export const pendingWriteSchema = z.object({
   at: z.string(),
   parts: z.array(z.enum(WRITE_PARTS)).max(WRITE_PARTS.length),
   write: thesisWriteSchema,
+  /** When the proposal it updated was sent, and how many times the thesis's proposal has been updated; null for a first proposal. */
+  replaces: z.object({ at: z.string(), count: z.number().int().min(1) }).nullable().default(null),
 });
 export type PendingWrite = z.infer<typeof pendingWriteSchema>;
 
@@ -82,13 +88,46 @@ export const thesisWritesFileSchema = z.object({ version: z.literal(1), pending:
 export type ThesisWritesFile = z.infer<typeof thesisWritesFileSchema>;
 export const EMPTY_THESIS_WRITES: ThesisWritesFile = { version: 1, pending: [], updated: "" };
 
+/** The fields of a write that make up each part. */
+const PART_FIELDS: Record<WritePart, readonly string[]> = {
+  title: ["title"],
+  text: ["text"],
+  pathway: ["pathway"],
+  pillars: ["pillars"],
+  watch: ["watch"],
+  basket: ["basket"],
+  figures: ["figures", "removeFigures"],
+  triggers: ["triggers"],
+  levels: ["levels"],
+  valuation: ["valuation"],
+  evidence: ["evidence"],
+};
+
+/** A newer write laid on the one still pending for the same thesis: each part the newer carries replaces the older's, and the older's other parts stay. */
+export function mergedWrite(older: ThesisWrite, newer: ThesisWrite): ThesisWrite {
+  if (older.kind !== newer.kind) return newer;
+  const has = new Set(partsOf(newer));
+  const carried: Record<string, unknown> = {};
+  for (const part of partsOf(older)) {
+    if (has.has(part)) continue;
+    for (const f of PART_FIELDS[part]) {
+      const v = (older as Record<string, unknown>)[f];
+      if (v !== undefined) carried[f] = v;
+    }
+  }
+  return thesisWriteSchema.parse({ ...carried, ...newer });
+}
+
 /** The file with a write kept pending: one per thesis, the newer replacing the older; the oldest fall off past the limit. */
 export function withPendingWrite(file: ThesisWritesFile | null, theses: ThesesFile | null, w: ThesisWrite, now: Date): { file: ThesisWritesFile; entry: PendingWrite } {
   const s = subjectOfWrite(theses, w);
   const key = writeKeyOf(s);
   const at = now.toISOString();
   const isNew = s.kind === "stock" ? !thesisFor(theses, s.symbol) : !marketThesisFor(theses, s.id);
-  const entry = pendingWriteSchema.parse({ id: `w${at.replace(/\D/g, "").slice(2, 16)}`, key, name: s.kind === "stock" ? s.symbol : s.title.slice(0, 120), isNew, at, parts: partsOf(w), write: w });
+  const older = (file?.pending ?? []).find((p) => p.key === key) ?? null;
+  const write = older ? mergedWrite(older.write, w) : w;
+  const replaces = older ? { at: older.at, count: (older.replaces?.count ?? 0) + 1 } : null;
+  const entry = pendingWriteSchema.parse({ id: `w${at.replace(/\D/g, "").slice(2, 16)}`, key, name: s.kind === "stock" ? s.symbol : s.title.slice(0, 120), isNew, at, parts: partsOf(write), write, replaces });
   const pending = [entry, ...(file?.pending ?? []).filter((p) => p.key !== key)].slice(0, MAX_PENDING_WRITES);
   return { file: thesisWritesFileSchema.parse({ version: 1, pending, updated: at }), entry };
 }
@@ -105,24 +144,75 @@ export function withoutPendingWrite(file: ThesisWritesFile | null, id: string, n
 }
 
 /**
- * The write the person approved: the parts ticked, the text and the pathway
- * as amended; null when nothing is kept. The subject (symbol, thesis) stays as
- * Claude named it.
+ * What the person changed on a proposal before keeping it: the words of any
+ * part with words (the thesis, the pathway, the title, the watch items, the
+ * basket, the evidence entry), the levels, and the pillars, triggers and
+ * charts they left in, by their place in the proposal.
  */
-export function chosenWrite(p: PendingWrite, keep: ReadonlySet<WritePart>, amended: { text?: string; pathway?: string | null } = {}): ThesisWrite | null {
+export type WriteAmendments = {
+  text?: string;
+  pathway?: string | null;
+  title?: string;
+  watch?: string[];
+  basket?: string[];
+  evidence?: { source: string; summary: string; changes: string | null };
+  levels?: { below: number | null; above: number | null };
+  pillars?: number[];
+  triggers?: number[];
+  figures?: number[];
+};
+
+/** The items left in, by their place; leaving every item of a list out keeps none of the part, so a list Claude gave never becomes one that clears the thesis's own. */
+function keptAt<T>(xs: readonly T[] | undefined, at: readonly number[] | undefined): T[] | undefined {
+  if (xs === undefined || at === undefined) return xs ? [...xs] : undefined;
+  const kept = xs.filter((_, i) => at.includes(i));
+  return kept.length || !xs.length ? kept : undefined;
+}
+
+/**
+ * The write the person approved: the parts ticked, each as amended; null when
+ * nothing is kept. The subject (symbol, thesis) stays as Claude named it.
+ */
+export function chosenWrite(p: PendingWrite, keep: ReadonlySet<WritePart>, amended: WriteAmendments = {}): ThesisWrite | null {
   const w = p.write;
   const on = (part: WritePart) => p.parts.includes(part) && keep.has(part);
-  const base = { evidence: on("evidence") ? w.evidence : undefined, text: on("text") ? (amended.text ?? w.text) : undefined, pillars: on("pillars") ? w.pillars : undefined, watch: on("watch") ? w.watch : undefined, figures: on("figures") ? w.figures : undefined, removeFigures: on("figures") ? w.removeFigures : undefined };
+  const base = {
+    evidence: on("evidence") && w.evidence ? (amended.evidence ? { ...w.evidence, ...amended.evidence } : w.evidence) : undefined,
+    text: on("text") ? (amended.text ?? w.text) : undefined,
+    pillars: on("pillars") ? keptAt(w.pillars, amended.pillars) : undefined,
+    watch: on("watch") ? (amended.watch ?? w.watch) : undefined,
+    figures: on("figures") ? keptAt(w.figures, amended.figures) : undefined,
+    removeFigures: on("figures") ? w.removeFigures : undefined,
+  };
+  const levels = (lv: { below: number | null; above: number | null }) => (lv.below === null && lv.above === null ? null : lv);
   const next: ThesisWrite =
     w.kind === "stock"
-      ? { kind: "stock", symbol: w.symbol, ...base, pathway: on("pathway") ? (amended.pathway !== undefined ? amended.pathway : w.pathway) : undefined, triggers: on("triggers") ? w.triggers : undefined, levels: on("levels") ? w.levels : undefined, valuation: on("valuation") ? w.valuation : undefined }
-      : { kind: "market", thesis: w.thesis, ...base, title: on("title") ? w.title : undefined, basket: on("basket") ? w.basket : undefined };
+      ? {
+          kind: "stock",
+          symbol: w.symbol,
+          ...base,
+          pathway: on("pathway") ? (amended.pathway !== undefined ? amended.pathway : w.pathway) : undefined,
+          triggers: on("triggers") ? keptAt(w.triggers, amended.triggers) : undefined,
+          levels: on("levels") ? (amended.levels ? levels(amended.levels) : w.levels) : undefined,
+          valuation: on("valuation") ? w.valuation : undefined,
+        }
+      : { kind: "market", thesis: w.thesis, ...base, title: on("title") ? amended.title || w.title : undefined, basket: on("basket") ? (amended.basket ?? w.basket) : undefined };
   const clean = Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined)) as ThesisWrite;
   return partsOf(clean).length ? thesisWriteSchema.parse(clean) : null;
 }
 
 /** One part of a pending write as the card draws it: the words before and after where it has words, else what it does in a line. */
-export type PartView = { part: WritePart; words: string; before: string | null; after: string | null; line: string | null };
+export type PartView = {
+  part: WritePart;
+  words: string;
+  before: string | null;
+  after: string | null;
+  line: string | null;
+  /** Pillars, triggers and charts one line each, so each can be left out. */
+  items?: string[];
+  /** How the part is amended: its words, its lines, a list of tickers, the evidence entry's three fields or the two levels; none for a part kept or left whole. */
+  edit?: { kind: "words" | "lines" | "list" } | { kind: "evidence"; source: string; summary: string; changes: string } | { kind: "levels"; below: number | null; above: number | null };
+};
 
 const lines = (xs: readonly string[]) => xs.join("\n");
 const pillarLine = (p: { name: string; text: string; test: { field: string; is: "gte" | "lte"; value: number } | null }) => `${p.name}${p.text ? `: ${p.text}` : ""}${p.test ? ` (${p.test.field} ${p.test.is === "gte" ? "at or above" : "at or below"} ${p.test.value})` : ""}`;
@@ -138,29 +228,37 @@ export function partViews(theses: ThesesFile | null, p: PendingWrite): PartView[
   return p.parts.map((part) => {
     switch (part) {
       case "title":
-        return words(part, market?.title ?? "", w.kind === "market" ? (w.title ?? "") : "");
+        return { ...words(part, market?.title ?? "", w.kind === "market" ? (w.title ?? "") : ""), edit: { kind: "words" } };
       case "text":
-        return words(part, kept?.text ?? "", w.text ?? "");
+        return { ...words(part, kept?.text ?? "", w.text ?? ""), edit: { kind: "words" } };
       case "pathway":
-        return words(part, stock?.pathway ?? "", w.kind === "stock" ? (w.pathway ?? "") : "");
-      case "pillars":
-        return words(part, lines((kept?.pillars ?? []).map(pillarLine)), lines((w.pillars ?? []).map((x) => pillarLine({ name: x.name, text: x.text ?? "", test: x.test ?? null }))));
+        return { ...words(part, stock?.pathway ?? "", w.kind === "stock" ? (w.pathway ?? "") : ""), edit: { kind: "words" } };
+      case "pillars": {
+        const after = (w.pillars ?? []).map((x) => pillarLine({ name: x.name, text: x.text ?? "", test: x.test ?? null }));
+        return { ...words(part, lines((kept?.pillars ?? []).map(pillarLine)), lines(after)), items: after.length ? after : undefined };
+      }
       case "watch":
-        return words(part, lines(kept?.watch ?? []), lines(w.watch ?? []));
+        return { ...words(part, lines(kept?.watch ?? []), lines(w.watch ?? [])), edit: { kind: "lines" } };
       case "basket":
-        return words(part, (market?.basket ?? []).join(", "), w.kind === "market" ? (w.basket ?? []).map((x) => x.toUpperCase()).join(", ") : "");
-      case "figures":
-        return line(part, [...(w.figures ?? []).map((f) => `Adds "${f.title}" (${f.image ? "a picture" : "a chart"}, from ${f.source})`), ...(w.removeFigures ?? []).map((t) => `Takes off "${t}"`)].join("; "));
-      case "triggers":
-        return line(part, w.kind === "stock" && w.triggers ? (w.triggers.length ? w.triggers.map((t) => `${t.kind === "kill" ? "Kill signal" : "Trigger"}: ${t.field} ${t.is === "gte" ? "at or above" : "at or below"} ${t.value}${t.note ? ` (${t.note})` : ""}`).join("; ") : "Clears them") : "");
-      case "levels":
-        return line(part, w.kind === "stock" ? (w.levels ? [w.levels.below !== null ? `At or below ${w.levels.below}` : null, w.levels.above !== null ? `At or above ${w.levels.above}` : null].filter(Boolean).join("; ") || "Clears them" : "Clears them") : "");
+        return { ...words(part, (market?.basket ?? []).join(", "), w.kind === "market" ? (w.basket ?? []).map((x) => x.toUpperCase()).join(", ") : ""), edit: { kind: "list" } };
+      case "figures": {
+        const items = (w.figures ?? []).map((f) => `Adds "${f.title}" (${f.image ? "a picture" : "a chart"}, from ${f.source})`);
+        return { ...line(part, [...items, ...(w.removeFigures ?? []).map((t) => `Takes off "${t}"`)].join("; ")), items: items.length ? items : undefined };
+      }
+      case "triggers": {
+        const items = w.kind === "stock" && w.triggers ? w.triggers.map((t) => `${t.kind === "kill" ? "Kill signal" : "Trigger"}: ${t.field} ${t.is === "gte" ? "at or above" : "at or below"} ${t.value}${t.note ? ` (${t.note})` : ""}`) : [];
+        return { ...line(part, items.length ? items.join("; ") : "Clears them"), items: items.length ? items : undefined };
+      }
+      case "levels": {
+        const lv = w.kind === "stock" ? (w.levels ?? null) : null;
+        return { ...line(part, lv ? [lv.below !== null ? `At or below ${lv.below}` : null, lv.above !== null ? `At or above ${lv.above}` : null].filter(Boolean).join("; ") || "Clears them" : "Clears them"), edit: { kind: "levels", below: lv?.below ?? null, above: lv?.above ?? null } };
+      }
       case "valuation": {
         const v = w.kind === "stock" ? w.valuation : undefined;
         return line(part, v ? [v.method ? `Method ${v.method}` : null, v.cases ? `bear ${v.cases.bear}, base ${v.cases.base}, bull ${v.cases.bull} per share` : null, v.note ?? null].filter(Boolean).join("; ") || "The calculator's inputs" : "");
       }
       case "evidence":
-        return line(part, w.evidence ? `${w.evidence.source}: ${w.evidence.summary}` : "");
+        return { ...line(part, w.evidence ? `${w.evidence.source}: ${w.evidence.summary}${w.evidence.changes ? ` Changes: ${w.evidence.changes}` : ""}` : ""), edit: w.evidence ? { kind: "evidence", source: w.evidence.source, summary: w.evidence.summary, changes: w.evidence.changes ?? "" } : undefined };
     }
   });
 }

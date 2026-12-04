@@ -36,6 +36,7 @@ import { COMMUNITY_PREFIX } from "@/lib/community";
 import { CLUB_WATCH_PREFIX } from "@/lib/clubs";
 import { clubWatchAlerts } from "@/lib/clubs-run";
 import { thesesFileSchema, thesisFor } from "@/lib/theses";
+import { researchCacheSchema, THESIS_WATCH_PREFIX, thesisWatchNotices, watchBySymbolOf } from "@/lib/research-agent";
 import { HISTORY_DAYS, historyMetricFor, valuationHistory } from "@/lib/valuation-history";
 import { followedNotices } from "@/lib/community-run";
 import { customAgentNotices, customAgentsFileSchema } from "@/lib/custom-agents";
@@ -134,7 +135,10 @@ export async function checkAlerts(vault: Vault, email: string | null, now: Date 
   const macro = await vault.readJson("macro_reports", macroReportsFileSchema).catch(() => undefined);
   // What the agents the person built found (Hamza, 4 Nov 2026); a file that cannot be read keeps their alerts as they were.
   const custom = await vault.readJson("custom_agents", customAgentsFileSchema).catch(() => undefined);
-  const { file: reconciled, fired } = reconcile(prev, [...data.notices, ...own, ...levels, ...moveNotices(recaps, preferences?.moveAlertPct), ...earnings, ...(community ?? []), ...(clubWatch ?? []), ...lows.notices, ...found, ...macroNotices(macro ?? null, today), ...customAgentNotices(custom ?? null, today)], nowIso, [BROKER_PREFIX, ...(calendar ? [] : licensed ? [EARNINGS_PREFIX] : [EARNINGS_PREFIX, REPORT_PREFIX]), ...(community ? [] : [COMMUNITY_PREFIX]), ...(clubWatch ? [] : [CLUB_WATCH_PREFIX]), ...(macro === undefined ? [MACRO_PREFIX] : []), ...(custom === undefined ? [CUSTOM_AGENT_PREFIX] : [])]);
+  // What the Research Agent found on a thesis's watch items (Hamza, 4 Dec 2026: "Yes, alert me"); a file that cannot be read keeps their alerts as they were.
+  const [researchCache, thesesNow] = await Promise.all([vault.readJson("research_cache", researchCacheSchema).catch(() => undefined), vault.readJson("theses", thesesFileSchema).catch(() => undefined)]);
+  const watchFinds = researchCache !== undefined && thesesNow !== undefined ? thesisWatchNotices(researchCache, watchBySymbolOf(thesesNow), today) : undefined;
+  const { file: reconciled, fired } = reconcile(prev, [...data.notices, ...own, ...levels, ...moveNotices(recaps, preferences?.moveAlertPct), ...earnings, ...(community ?? []), ...(clubWatch ?? []), ...lows.notices, ...found, ...macroNotices(macro ?? null, today), ...customAgentNotices(custom ?? null, today), ...(watchFinds ?? [])], nowIso, [BROKER_PREFIX, ...(calendar ? [] : licensed ? [EARNINGS_PREFIX] : [EARNINGS_PREFIX, REPORT_PREFIX]), ...(community ? [] : [COMMUNITY_PREFIX]), ...(clubWatch ? [] : [CLUB_WATCH_PREFIX]), ...(macro === undefined ? [MACRO_PREFIX] : []), ...(custom === undefined ? [CUSTOM_AGENT_PREFIX] : []), ...(watchFinds === undefined ? [THESIS_WATCH_PREFIX] : [])]);
   const keep = (key: string) => unpriced.some((s) => key.startsWith(`watch:${s}:`)) || lows.unread.some((s) => key.startsWith(`${VALUATION_LOW_PREFIX}${s}:`));
   let file: AlertsFile = unpriced.length || lows.unread.length ? { ...reconciled, items: reconciled.items.map((i) => (i.clearedAt === nowIso && keep(i.key) ? { ...i, clearedAt: null } : i)) } : reconciled;
 
