@@ -1,4 +1,4 @@
-import { Bot, BookOpenCheck, Mic, Building2, CalendarClock, FileSearch, Search, FolderLock, Landmark, Layers, Lightbulb, Mail, Newspaper, Plug, RefreshCw, Sparkles, UserRound, Wallet, Home, Upload, KeyRound, ListOrdered, Trash2, History, AudioLines } from "lucide-react";
+import { Bot, BookOpenCheck, Mic, Building2, CalendarClock, FileSearch, Search, FolderLock, Landmark, Layers, Lightbulb, Mail, Newspaper, Plug, RefreshCw, Sparkles, UserRound, Wallet, Home, Upload, KeyRound, ListOrdered, Trash2, History, AudioLines, Wrench } from "lucide-react";
 import Link from "next/link";
 import { checkNewslettersAction } from "@/app/(app)/newsletters/actions";
 import type { KeptConfirmation } from "@/app/(app)/statements/actions";
@@ -18,6 +18,7 @@ import { connectSnapTradeAction, fetchNowAction, importBookAction, morningRefres
 import { dropBucketAction } from "@/app/(app)/setup/vault-actions";
 import { ActionButton } from "@/components/app/action-button";
 import { ActionForm } from "@/components/app/action-form";
+import { ConnectorTools } from "@/components/app/connector-tools";
 import { CopyButton } from "@/components/app/copy-button";
 import { FileAction } from "@/components/app/file-action";
 import { SampleButton } from "@/components/methodology/builder";
@@ -777,7 +778,7 @@ export function ClaudeCard({ url, demo }: { url: string; demo: boolean }) {
       id="claude"
       icon={Plug}
       title="Your own Claude or ChatGPT"
-      about="Add this app to Claude as a connector, or to ChatGPT as an app, and ask about your portfolio there. Either reads through the app's own tools; the only things it can write are a thesis and a newsletter proposal, each landing here for you to review."
+      about="Add this app to Claude as a connector, or to ChatGPT as an app, and ask about your portfolio there. Either calls the app's own tools, so every number and check comes from the app; it cannot trade, and what it writes lands here for you to review."
       state="optional"
       facts={[{ label: "Address", value: <span className="data break-all">{url}</span> }]}
       actions={
@@ -788,6 +789,11 @@ export function ClaudeCard({ url, demo }: { url: string; demo: boolean }) {
         </span>
       }
     >
+      <Fold title="What it can call: every tool" icon={Wrench}>
+        <div className="px-1">
+          <ConnectorTools />
+        </div>
+      </Fold>
       <Fold title="How to add it to Claude, step by step" icon={ListOrdered}>
         <Steps steps={CLAUDE_STEPS(demo)} note={demo ? "The demo's server reads the anonymized snapshot only, with no sign-in." : "Remove it in Claude at any time."} />
       </Fold>

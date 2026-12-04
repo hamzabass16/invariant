@@ -1,5 +1,9 @@
 # Changelog
 
+## 4 Dec 2026 (what the connector can call, in the tour)
+
+- The tour of your own app has a step on your own Claude or ChatGPT, and the demo's tour step on it lists the same: what the connector can do and every tool it can call, in plain words, split into what it reads and what it writes for you to review. Setup's card carries the same list under What it can call, and no longer says the connector writes only theses and newsletter proposals.
+
 ## 4 Dec 2026 (research your Claude writes)
 
 - Your Claude can now keep a research report it wrote on a thesis, through the connector's add_research: the report is kept whole under Research, laid out in the app's own sections, every figure checked against its text, with the original one press away. Before, only a PDF added by hand could be kept.

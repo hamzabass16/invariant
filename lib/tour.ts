@@ -7,7 +7,8 @@
  * inputs go, then the screens, and back to Setup, where the first answers
  * are changed.
  */
-export type Step = { href: string; target?: string; title: string; body: string };
+/** A step; `tools` lists every tool the connector offers under the words (lib/connector-tools.ts). */
+export type Step = { href: string; target?: string; title: string; body: string; tools?: true };
 
 /** The guided tour of the showcase, one part of a screen per step, in the order a first look would take. */
 export const TOUR: readonly Step[] = [
@@ -80,8 +81,9 @@ export const TOUR: readonly Step[] = [
   {
     href: "/setup",
     target: "setup-claude",
-    title: "8. Your own Claude",
-    body: "Copy this address into Claude as a custom connector and ask about your portfolio there. Claude reads the app's own figures and checks, each with its section, and cannot change anything.",
+    title: "8. Your own Claude or ChatGPT",
+    body: "Copy this address into Claude as a custom connector, or into ChatGPT as an app, and ask about your portfolio there. It calls the app's own tools, below, so every number and check comes from the app with its section. It cannot trade; what it writes lands in the app for you to review.",
+    tools: true,
   },
   { href: "/holdings", title: "Holdings", body: "The book by holding and by class, every position grouped by the class the methodology's own tests place it in, how the holdings move together, concentration, revenue by region from the filings, the Classification Register and sectors. Prices now are on the Dashboard." },
   { href: "/performance", title: "Performance", body: "The methodology's own return and risk figures first, then returns against the benchmarks it names, drawdowns and concentration. Returns are context; the methodology's rules decide." },
@@ -108,6 +110,7 @@ export const TOUR_APP: readonly Step[] = [
   { href: "/setup", target: "setup-money", title: "Your money", body: "One card per place you chose on Welcome. Paste a read-only token or key once and the app fetches every morning by itself; each card has its step-by-step guide folded away. Nothing here can trade." },
   { href: "/setup", target: "setup-automatic", title: "What runs by itself", body: "Company filings, results, markets and the morning refresh run on their own, and say here when they last did. Nothing to press." },
   { href: "/setup", target: "setup-newsletters", title: "Newsletters and the daily recap", body: "Forward the newsletters you read to your own newsletters address, with a Gmail filter set once. Each is read by the AI into a few lines for your reviews, and the free daily recap becomes What happened today on At the Close." },
+  { href: "/setup", target: "setup-claude", title: "Your own Claude or ChatGPT", body: "Add the address on this card to Claude as a connector, or to ChatGPT as an app, and ask about your portfolio there. It calls the app's own tools, below, so every number and check comes from the app with its section. It cannot trade; what it writes lands here for you to review.", tools: true },
   { href: "/", target: "headline", title: "The Dashboard", body: "This year against SPY and QQQ, net worth and the day, then your methodology's own headline figures and the session. Each card says how fresh it is." },
   { href: "/notifications", target: "notifications", title: "Notifications", body: "What needs a decision: a breach, a watch tripped, a date within a week, a trade without a reason, a report tomorrow. Checked twice a day and emailed once." },
   { href: "/holdings", title: "Holdings", body: "The book by holding and by class, concentration, how the holdings move together and revenue by region from the filings." },

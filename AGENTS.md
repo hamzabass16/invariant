@@ -2947,9 +2947,14 @@ price or payment code is added), and the public face is the demo.
   Finishing (`finishWelcomeAction`) notes `welcomed` in the preferences and
   opens `/setup?built=1&tour=1` in drive mode, the tour of the person's own
   app (`TOUR_APP` in `lib/tour.ts`, drawn by the same `Tour` component as
-  the showcase's `TOUR`): Setup first, where each input goes, then the
-  Dashboard, Notifications, Holdings and Customise, and back to Setup's
-  Your account, where the Welcome answers are changed. Every step is on
+  the showcase's `TOUR`): Setup first, where each input goes, ending on
+  the connector (Hamza, 4 Dec 2026: "add also in the app tour what the MCP
+  connection can do and all the tools"; a step's `tools` draws every tool
+  in plain words, `CONNECTOR_TOOLS` in the pure `lib/connector-tools.ts`,
+  read and write apart, `ConnectorTools`, which Setup's card also folds
+  under What it can call; `npm run check:mcp` holds it to `MCP_TOOLS`),
+  then the Dashboard, Notifications, Holdings and Customise, and back to
+  Setup's Your account, where the Welcome answers are changed. Every step is on
   before any methodology; `npm run check:screens` holds it. The Setup
   wizard stays on Setup for changes; the demo keeps its own first setup on
   Welcome too, with no Drive stage and no tour. `/privacy` and `/terms`

@@ -581,6 +581,7 @@ for (const width of [240, 311, 343, 480, 560, 900]) {
   const offApp = TOUR_APP.filter((t) => !base.has(t.href)).map((t) => t.href);
   check("every step of the own-app tour opens a screen that is on before any methodology", offApp.length === 0, offApp.join(", "));
   check("the own-app tour starts and ends on Setup and points at parts its screens draw", TOUR_APP[0].href === "/setup" && TOUR_APP.at(-1)!.href === "/setup" && TOUR_APP.filter((t) => t.target).every((t) => drawn(t.href).includes(`data-tour="${t.target}"`)));
+  check("both tours show what the connector can call, on the card that gives its address (Hamza, 4 Dec 2026)", [TOUR, TOUR_APP].every((tour) => tour.some((t) => t.tools && t.target === "setup-claude")));
 }
 
 {

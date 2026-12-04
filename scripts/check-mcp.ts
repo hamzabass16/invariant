@@ -43,6 +43,7 @@ import {
   tokenReply,
 } from "../lib/mcp-auth";
 import { RESEARCH_INSTRUCTIONS, RESEARCH_TOOLS, type ResearchSource } from "../lib/mcp-research";
+import { CONNECTOR_TOOLS } from "../lib/connector-tools";
 import { MCP_TOOLS, type McpSource } from "../lib/mcp-tools";
 import { addedReads, resultsToRead, ROUTINE_DAILY_DAYS, routineSchedule, withThesisReads } from "../lib/theses";
 import type { EarningsEntry } from "../lib/earnings";
@@ -218,6 +219,7 @@ const run = async () => {
   const listed = result(await rpc({ jsonrpc: "2.0", id: 6, method: "tools/list" }))!.tools as ReturnType<typeof toolList>;
   check("connecting and listing tools read nothing of the person", opened === 0);
   check("every tool is listed once, read-only but the ones that write to the person's own vault, and never destructive", listed.length === MCP_TOOLS.length && new Set(listed.map((t) => t.name)).size === listed.length && listed.every((t) => t.annotations.readOnlyHint === !WRITING.includes(t.name) && t.annotations.destructiveHint === false));
+  check("the tours and Setup's card list every connector tool in plain words, once each, writing exactly where the tool writes (Hamza, 4 Dec 2026)", CONNECTOR_TOOLS.length === MCP_TOOLS.length && new Set(CONNECTOR_TOOLS.map((t) => t.name)).size === CONNECTOR_TOOLS.length && MCP_TOOLS.every((m) => { const c = CONNECTOR_TOOLS.find((t) => t.name === m.name); return !!c && !!c.writes === !!m.writes && c.what.length > 0 && !c.what.includes("\u2014"); }));
   const wt = listed.find((t) => t.name === "write_thesis")!.inputSchema as { properties?: Record<string, unknown> };
   check("write_thesis takes the record's part too: the triggers, the levels and the valuation calculator, and says a new symbol joins the watchlist (Hamza, 19 Oct 2026)", ["triggers", "levels", "valuation"].every((k) => k in (wt.properties ?? {})) && /watchlist/.test(listed.find((t) => t.name === "write_thesis")!.description ?? ""));
   check("every tool's input is a JSON Schema object, with optional arguments left optional", listed.every((t) => (t.inputSchema as { type?: string }).type === "object") && !((listed.find((t) => t.name === "search_vault")!.inputSchema as { required?: string[] }).required ?? []).includes("k"));

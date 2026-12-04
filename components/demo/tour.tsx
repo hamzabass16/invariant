@@ -5,6 +5,7 @@ import type { Route } from "next";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 
+import { ConnectorTools } from "@/components/app/connector-tools";
 import { Button } from "@/components/ui/button";
 import type { Step } from "@/lib/tour";
 
@@ -50,6 +51,11 @@ export function Tour({ steps: TOUR }: { steps: readonly Step[] }) {
         </button>
       </div>
       <p className="mt-2 text-footnote text-text-secondary sm:text-subhead">{step.body}</p>
+      {step.tools ? (
+        <div className="mt-3 max-h-[38vh] overflow-y-auto border-t border-hairline pt-3 lg:max-h-72">
+          <ConnectorTools compact />
+        </div>
+      ) : null}
       <div className="mt-3 h-1 overflow-hidden rounded-full bg-surface-3" aria-hidden>
         <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${(n / TOUR.length) * 100}%` }} />
       </div>
