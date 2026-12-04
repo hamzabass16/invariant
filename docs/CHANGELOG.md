@@ -1,5 +1,10 @@
 # Changelog
 
+## 4 Dec 2026 (a page left on lets the database sleep)
+
+- A page left open with no one at it stops refreshing itself after half an hour without a tap, key or scroll. The first touch when you come back refreshes it at once. Live prices keep their own rhythm. Before, a screen left on overnight refreshed every five minutes and woke the database every half hour.
+- Opening the app checks whether it already caught up in the last half hour without asking the database.
+
 ## 4 Dec 2026 (what the connector can call, in the tour)
 
 - The tour of your own app has a step on your own Claude or ChatGPT, and the demo's tour step on it lists the same: what the connector can do and every tool it can call, in plain words, split into what it reads and what it writes for you to review. Setup's card carries the same list under What it can call, and no longer says the connector writes only theses and newsletter proposals.

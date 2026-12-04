@@ -48,6 +48,16 @@ async function firstSeen(key: string, now: Date): Promise<boolean> {
   return kept === at;
 }
 
+/**
+ * True for the first call in each window of `windowMs`, across every
+ * instance, with no database: what opening the app asks before it catches up
+ * (lib/catch-up.ts), so a page drawn again does not wake the database only to
+ * learn another page already caught up (Hamza, 4 Dec 2026).
+ */
+export async function firstInWindow(key: string, windowMs: number, now: Date): Promise<boolean> {
+  return firstSeen(`${key}:${Math.floor(now.getTime() / windowMs)}`, now);
+}
+
 // ---------------------------------------------------------------------------
 // The results watch: wake for a filing, not for the clock.
 

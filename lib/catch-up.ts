@@ -9,7 +9,7 @@ import { SyncError } from "@/lib/sync-error";
 import type { Workspace } from "@/lib/workspace";
 import { requestZone } from "@/lib/zone";
 
-/** How often one person's open app looks again for results and filings, across every instance (`allow`, lib/rate-limit.ts). */
+/** How often one person's open app looks again for results and filings, across every instance (`firstInWindow`, lib/wake-run.ts). */
 const EVERY_MS = 30 * 60 * 1000;
 const lastLook = new Map<string, number>();
 /** How often an open app looks in the inbox for the person's newsletters, per instance (Hamza, 23 Oct 2026: the recap should show within minutes of reaching their mail); the open page draws itself again every five minutes. */
@@ -145,9 +145,10 @@ export async function catchUpOnOpen(ws: Workspace): Promise<void> {
   newslettersOnOpen(ws, now);
   if (now - (lastLook.get(key) ?? 0) < EVERY_MS) return;
   lastLook.set(key, now);
-  // Once per half hour across every instance, not once per instance (docs/ARCHITECTURE.md §5.3): the instance's own note above spares the database on most pages.
-  const { allow, limitKey } = await import("@/lib/rate-limit");
-  if (!(await allow(limitKey("catch-up", key), 1, EVERY_MS / 1000))) return;
+  // Once per half hour across every instance, not once per instance (docs/ARCHITECTURE.md §5.3), asked of the shared data cache rather than the database (Hamza, 4 Dec 2026).
+  const { firstInWindow } = await import("@/lib/wake-run");
+  const { who } = await import("@/lib/log");
+  if (!(await firstInWindow(`catch-up:${who(key)}`, EVERY_MS, new Date(now)).catch(() => true))) return;
   const contact = ws.preferences.edgarContact ?? null;
   const filingsDue = !!book && !!contact && filingsStale(ws.filings, book, new Date(now));
   let vault;

@@ -24,6 +24,21 @@ export const LIVE_POLL_SECONDS = 30;
 export const LIVE_CLOSED_POLL_SECONDS = 10 * 60;
 /** How often a page left open asks the server for itself again, in minutes (Hamza, 17 Oct 2026). */
 export const OPEN_PAGE_REFRESH_MINUTES = 5;
+/** A page no one has tapped, typed in or scrolled for this long stops asking until they do, so a screen left on overnight does not wake the database (Hamza, 4 Dec 2026). */
+export const OPEN_PAGE_IDLE_MINUTES = 30;
+
+/**
+ * Whether a page left open asks the server for itself again now: only while
+ * it is in view, once `OPEN_PAGE_REFRESH_MINUTES` have passed since the last
+ * time, and only while the person has touched the page within
+ * `OPEN_PAGE_IDLE_MINUTES`. Their next tap, key or scroll after that asks at
+ * once.
+ */
+export function openPageRefreshDue(o: { now: number; lastRefresh: number; lastActive: number; visible: boolean }): boolean {
+  if (!o.visible) return false;
+  if (o.now - o.lastRefresh < OPEN_PAGE_REFRESH_MINUTES * 60_000) return false;
+  return o.now - o.lastActive < OPEN_PAGE_IDLE_MINUTES * 60_000;
+}
 /** The most symbols one request may name. */
 export const LIVE_MAX_SYMBOLS = 60;
 /** A price further than this from the book's own price is taken for another listing or a split, and not used. */

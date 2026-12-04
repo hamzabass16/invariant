@@ -54,7 +54,7 @@ import { composeBook } from "../lib/compose-book";
 import { EMPTY_MARKETS } from "../lib/markets";
 import { TOUR, TOUR_APP } from "../lib/tour";
 import { WELCOME_STEPS } from "../lib/welcome";
-import { OPEN_PAGE_REFRESH_MINUTES } from "../lib/live";
+import { OPEN_PAGE_IDLE_MINUTES, OPEN_PAGE_REFRESH_MINUTES, openPageRefreshDue } from "../lib/live";
 import { AWAY_MS, GREETING_GAP_MS, greetingFor, isEarningsSeason, isLaunch, mergedShown, nextQuote, quoteKey, QUOTES, quoteOfDay, shouldGreet, timeGreeting, withShown } from "../lib/greeting";
 import { livePositions, repriceHoldings, yearBase, yearReturn, yearStrip, type LiveQuote } from "../lib/live";
 import { asClosed, bookFreshness, closedOn, freshness } from "../lib/freshness";
@@ -620,6 +620,16 @@ for (const width of [240, 311, 343, 480, 560, 900]) {
   const layout = readFileSync("app/(app)/layout.tsx", "utf8");
   check("every screen carries the greeting with the person's record, and the demo greets no one by name and keeps no record", /<Greeting name=\{ws\.mode === "demo" \? null/.test(layout) && /shown=\{ws\.mode === "drive" \? ws\.preferences\.quotesShown : null\}/.test(layout));
   check("every screen asks for itself again while it stays open", /<RefreshWhileOpen \/>/.test(layout) && OPEN_PAGE_REFRESH_MINUTES >= 1 && OPEN_PAGE_REFRESH_MINUTES <= 15);
+  {
+    // A page left on with no one at it stops asking, so it does not wake the database all night (Hamza, 4 Dec 2026).
+    const min = 60_000;
+    const t = 1_000_000_000_000;
+    const due = (o: Partial<{ lastRefresh: number; lastActive: number; visible: boolean }>) => openPageRefreshDue({ now: t, lastRefresh: t - 6 * min, lastActive: t - min, visible: true, ...o });
+    const src = readFileSync("components/live/refresh.tsx", "utf8");
+    check("an open page asks again only in view, after its gap and while someone touched it lately; their next touch asks at once", due({}) && !due({ visible: false }) && !due({ lastRefresh: t - 2 * min }) && !due({ lastActive: t - OPEN_PAGE_IDLE_MINUTES * min }) && due({ lastActive: t - (OPEN_PAGE_IDLE_MINUTES - 1) * min }) && OPEN_PAGE_IDLE_MINUTES > OPEN_PAGE_REFRESH_MINUTES && /openPageRefreshDue\(/.test(src) && /"pointerdown", "keydown", "wheel", "touchstart", "scroll"/.test(src) && /capture: true/.test(src));
+    const catchUp = readFileSync("lib/catch-up.ts", "utf8");
+    check("opening the app asks the data cache, not the database, whether it caught up in the last half hour", /firstInWindow\(`catch-up:\$\{who\(key\)\}`, EVERY_MS/.test(catchUp) && !/limitKey\("catch-up"/.test(catchUp));
+  }
 }
 
 

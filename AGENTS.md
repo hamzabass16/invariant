@@ -2858,11 +2858,11 @@ price or payment code is added), and the public face is the demo.
 - **Opening the app catches up.** The scheduled runs need the enrolment
   registry; so nothing waits on a button or a cron, opening the app
   (`lib/catch-up.ts`, from the app layout, at most every half hour per
-  person across every instance, `allow` in `lib/rate-limit.ts`) reads, after the page is sent and with the
+  person across every instance, `firstInWindow` in `lib/wake-run.ts`, asked of the data cache and never the database) reads, after the page is sent and with the
   signed-in person's own vault, the reports after any followed company's
   results (`readEarningsInto`, only what is due; a report written is checked
   for alerts at once) and the filings when they are a day old or a new
-  holding has none (`filingsStale` in `lib/filings.ts`), and every three minutes at most the newsletters that reached the inbox, forwarded or the shared recap's (`newslettersOnOpen`; Hamza, 23 Oct 2026), so an open app, which draws itself again every five minutes, shows a recap within minutes of its arrival. A reading a little over a limit is clipped to fit (`fitReading` in `lib/newsletters.ts`), never thrown away. A sign-in whose refresh token differs from the one the
+  holding has none (`filingsStale` in `lib/filings.ts`), and every three minutes at most the newsletters that reached the inbox, forwarded or the shared recap's (`newslettersOnOpen`; Hamza, 23 Oct 2026), so an open app, which draws itself again every five minutes, shows a recap within minutes of its arrival. A page no one has tapped, typed in or scrolled for `OPEN_PAGE_IDLE_MINUTES` stops drawing itself again until they do (`openPageRefreshDue` in `lib/live.ts`, `RefreshWhileOpen`; Hamza, 4 Dec 2026: a screen left on overnight woke the database every half hour). A reading a little over a limit is clipped to fit (`fitReading` in `lib/newsletters.ts`), never thrown away. A sign-in whose refresh token differs from the one the
   enrolment keeps renews it (`renewAccess` in `lib/registry.ts`, the schedule
   left as it is; Hamza, 22 Oct 2026), so a token Google ended stops the
   scheduled runs only until the person signs in again. "Read results now"
