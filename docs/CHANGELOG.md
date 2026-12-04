@@ -1,5 +1,11 @@
 # Changelog
 
+## 4 Dec 2026 (Community search as you type)
+
+- The search on Community lists the closest people and tickers under the box as you type, best first: a few letters of a handle or a name, a word inside it, its letters in order or a typo or two find the person, and a ticker is offered by its start with how many hold or write about it. Up and down move, Enter opens the one marked, Escape closes; matched in your browser and sent nowhere.
+- A search pressed with Enter reads the same way, so part of a handle or a name lists the person, the closest first, where before it needed the words exactly as written.
+- With nobody sharing on the deployment, the search says so instead of "Nothing matches".
+
 ## 4 Dec 2026 (the whole thesis in its PDF)
 
 - Export as PDF on a thesis now carries everything on its page except the calculator, the DCF and the buttons: what is still owed, every research document laid out in full, what the price assumes, the thesis against its peers and its sector, the latest results, the study and the archive; a market thesis also carries its indicators and its basket against SPY.

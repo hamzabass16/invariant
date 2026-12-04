@@ -11,6 +11,7 @@ import { ScreenFreshness } from "@/components/app/screen-freshness";
 import { FamilySection, type FamilyGroup } from "@/components/community/family";
 import { FeedCard, PersonCard } from "@/components/community/feed";
 import { FollowButton } from "@/components/community/follow-button";
+import { PeopleSearch } from "@/components/community/people-search";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListRow, ListSection } from "@/components/ui/list";
 import { PageBody } from "@/components/ui/page-body";
@@ -18,7 +19,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { badgeSnippets } from "@/lib/badge";
 import { companyHref } from "@/lib/company";
 import { slotsOn } from "@/lib/screens";
-import { CHANGE_NOTICE_DAYS, communityFeed, communityIndex, handleFrom, INDEX_MIN_HOLDERS, matchesSearch, POOL_MIN_PEOPLE, pooledBenchmarks, splitFollowing, summaryOf, type CommunityProfile, type ProfileSummary } from "@/lib/community";
+import { CHANGE_NOTICE_DAYS, communityFeed, communityIndex, handleFrom, INDEX_MIN_HOLDERS, POOL_MIN_PEOPLE, pooledBenchmarks, SEARCH_MAX, searchEntries, searchScore, splitFollowing, summaryOf, type CommunityProfile, type ProfileSummary } from "@/lib/community";
 import { FAMILY_LABEL } from "@/lib/research";
 import { cn } from "@/lib/utils";
 import { localDay, daysBetween, longDate } from "@/lib/time";
@@ -53,7 +54,7 @@ const shareWords = (p: ProfileSummary) => [p.stocks ? `${p.stocks} stock ${p.sto
  */
 export default async function CommunityPage({ searchParams }: { searchParams: Promise<{ q?: string; tab?: string }> }) {
   const sp = await searchParams;
-  const q = (sp.q ?? "").slice(0, 40);
+  const q = (sp.q ?? "").slice(0, SEARCH_MAX);
   const tab = sp.tab === "following" ? "following" : "everyone";
   const ws = await screen("overview");
   const { profiles, mine, available, error } = await communityFor(ws);
@@ -66,7 +67,13 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
   const index = slotsOn("community", ws.shown).includes("community_index") ? communityIndex(profiles) : null;
   const followSet = new Set(ws.preferences.following);
   const feed = communityFeed(tab === "following" ? profiles.filter((p) => followSet.has(p.handle)) : profiles, q);
-  const people = [...followed, ...others].map((s) => byHandle.get(s.handle)!).filter((p) => matchesSearch(p, q));
+  // A search lists the people closest to it first (Hamza, 4 Dec 2026), the followed first among equals.
+  const people = [...followed, ...others]
+    .map((s, order) => ({ p: byHandle.get(s.handle)!, order }))
+    .map((r) => ({ ...r, score: searchScore(r.p, q) }))
+    .filter((r) => r.score > 0)
+    .sort((a, b) => (q ? b.score - a.score : 0) || a.order - b.order)
+    .map((r) => r.p);
   // How each family of methodologies did, from the records people share (Hamza, 9 Nov 2026); a family with fewer than three is left out.
   const pool = pooledBenchmarks(profiles);
   // The card's own link, for a mentor (Hamza, 9 Nov 2026): read back to its owner alone.
@@ -121,14 +128,9 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
           <EmptyState icon={Users} title="Not available on this deployment" instruction="The community needs the deployment's registry (DATABASE_URL and REPORT_KEY); the operator sets it up. Everything else in the app works without it." action={null} />
         ) : (
           <>
-            <div className="mb-5 flex flex-wrap items-center gap-3">
-              <form action="/community" method="get" role="search" className="min-w-0 flex-1">
-                {tab === "following" ? <input type="hidden" name="tab" value="following" /> : null}
-                <label className="sr-only" htmlFor="community-q">
-                  Search people or a ticker
-                </label>
-                <input id="community-q" name="q" defaultValue={q} maxLength={40} placeholder="Search people or a ticker" className="block w-full rounded-full border border-hairline-strong bg-surface-2 px-4 py-2 text-body text-text" />
-              </form>
+            {/* Above the feed, so the suggestions open over it: each section of the page is its own layer while it rises in. */}
+            <div className="relative z-30 mb-5 flex flex-wrap items-center gap-3">
+              <PeopleSearch key={`${tab}:${q}`} entries={searchEntries(profiles)} q={q} tab={tab} />
               <nav className="inline-flex rounded-full border border-hairline p-0.5" aria-label="Whose posts">
                 {(["everyone", "following"] as const).map((t) => (
                   <a key={t} href={tabHref(t)} aria-current={t === tab ? "page" : undefined} className={cn("rounded-full px-3.5 py-1.5 text-footnote font-medium transition-colors", t === tab ? "bg-text text-bg" : "text-text-secondary hover:text-text")}>
@@ -149,7 +151,7 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
                   </div>
                 ) : (
                   <ListSection>
-                    <ListRow wrap label={q ? "Nothing matches" : tab === "following" ? "Nothing from the people you follow yet" : "Nothing shared yet"} detail={q ? "Try a handle, a name or a ticker someone holds." : tab === "following" ? "Follow someone from People and what they write and move shows here." : "Share your own card below and others can follow you."} />
+                    <ListRow wrap label={q ? "Nothing matches" : tab === "following" ? "Nothing from the people you follow yet" : "Nothing shared yet"} detail={q ? (summaries.length ? "Nobody shared is close to that. Try a few letters of a handle or a name, or a ticker someone holds." : "Nobody shares on this deployment yet, so there is no one to find. A card shows here once someone shares it below.") : tab === "following" ? "Follow someone from People and what they write and move shows here." : "Share your own card below and others can follow you."} />
                   </ListSection>
                 )}
                 <p className="mt-3 px-1 text-caption text-text-tertiary">Each item is a shared thesis, a card&apos;s weights that moved a point or more, or the card itself; in percent, never an amount. Not investment advice, theirs or anyone&apos;s.</p>

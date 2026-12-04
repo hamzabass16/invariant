@@ -1486,7 +1486,7 @@ price or payment code is added), and the public face is the demo.
   18 Oct 2026; laid out after Blossom, 6 Nov 2026: a feed, `communityFeed`,
   of each shared thesis, a card's weight moves, `moves` on `changed` in
   percent before and after, or the card itself, For you or Following, a
-  search by person or ticker, `matchesSearch`; Most held from the index and
+  search by person or ticker as a typeahead (Hamza, 4 Dec 2026: "the closest match to what im typing"; `PeopleSearch` in `components/community/people-search.tsx`, client, on `suggestionsFor` and `searchEntries`, handles, names and tickers alone, matched in the browser; `searchScore`, `wordScore` and `tickerScore` rank a handle or name by exact, start, a word's start, inside, letters in order, then a typo by `editDistance`, a ticker only exactly or by its start, and the submitted search, `matchesSearch`, reads the same, closest first); Most held from the index and
   People with avatars and their largest holdings, `topHoldings`, beside it;
   `components/community/feed.tsx`; no post, like or comment is kept). The Community screen (`/community`; `lib/community.ts`,
   pure; the screen after Theses) lists everyone sharing on the deployment

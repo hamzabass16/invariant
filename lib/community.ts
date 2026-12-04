@@ -423,13 +423,145 @@ export function topHoldings(p: Pick<CommunityProfile, "weights">, n = TOP_HOLDIN
   return [...p.weights].sort((a, b) => b.weightPct - a.weightPct || a.symbol.localeCompare(b.symbol)).slice(0, n).map((w) => ({ symbol: w.symbol, weightPct: w.weightPct }));
 }
 
-/** Whether a card answers a search: its handle, name, line or methodology, or a symbol it holds or writes about. */
+// ---------------------------------------------------------------------------
+// Search (Hamza, 4 Dec 2026: "the app should show in real time as im typing
+// the closest match to what im typing from existing users, not forcing me to
+// search the full exact username"). One scorer for the typeahead and the
+// submitted search: a handle or name scores by exact, prefix, a word's
+// prefix, a substring, the letters in order and then a typo or two; a ticker
+// only exactly or by its start, so "a" never lists everyone's tickers; the
+// line, methodology and market titles only as a substring.
+
+/** Suggestions the typeahead lists. */
+export const SUGGEST_MAX = 8;
+/** Longest search read. */
+export const SEARCH_MAX = 40;
+
+const plain = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+const squeezed = (s: string) => plain(s).replace(/[^a-z0-9]+/g, "");
+
+/** Edits from a to b, a swap of two letters counting one (optimal string alignment), stopping once past `max`. */
+export function editDistance(a: string, b: string, max = 3): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev2: number[] = [];
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let low = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, prev2[j - 2] + 1);
+      cur.push(v);
+      low = Math.min(low, v);
+    }
+    if (low > max) return max + 1;
+    prev2 = prev;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/** Whether q's letters appear in s in order, the first at the start of s or of a word in it. */
+function inOrder(q: string, s: string): boolean {
+  if (!q || !(s.startsWith(q[0]) || s.includes(` ${q[0]}`) || s.includes(`-${q[0]}`))) return false;
+  let i = 0;
+  for (const c of s) if (c === q[i]) i += 1;
+  return i >= q.length;
+}
+
+/**
+ * How closely words (a handle or a name) answer the query, 0 when they do
+ * not: 100 exact, 90 the start, 80 a word's start, 70 inside, 50 the letters
+ * in order, then 40 less 10 an edit against the start of the same length.
+ */
+export function wordScore(words: string, query: string): number {
+  const w = plain(words).trim();
+  const q = plain(query).trim();
+  if (!w || !q) return 0;
+  const ws = squeezed(w);
+  const qs = squeezed(q);
+  if (!qs) return 0;
+  if (w === q || ws === qs) return 100;
+  if (w.startsWith(q) || ws.startsWith(qs)) return 90 - Math.min(9, Math.round(((ws.length - qs.length) / Math.max(ws.length, 1)) * 10));
+  if (w.split(/[^a-z0-9]+/).some((part) => part.startsWith(qs))) return 80;
+  if (ws.includes(qs)) return 70;
+  if (qs.length >= 3 && inOrder(qs, w)) return 50;
+  if (qs.length >= 4) {
+    const allowed = qs.length >= 8 ? 2 : 1;
+    const d = Math.min(editDistance(qs, ws.slice(0, qs.length), allowed), editDistance(qs, ws, allowed), ...w.split(/[^a-z0-9]+/).filter(Boolean).map((part) => editDistance(qs, part.slice(0, qs.length), allowed)));
+    if (d <= allowed) return 40 - 10 * d;
+  }
+  return 0;
+}
+
+/** How a ticker answers the query: 100 exact, 75 its start; a dollar sign is read as nothing. */
+export function tickerScore(symbol: string, query: string): number {
+  const s = symbol.toLowerCase();
+  const q = query.trim().toLowerCase().replace(/^\$/, "");
+  if (!q || !s) return 0;
+  if (s === q) return 100;
+  return s.startsWith(q) ? 75 : 0;
+}
+
+/** The symbols a card holds or writes about, upper case, each once. */
+export function symbolsOf(p: Pick<CommunityProfile, "weights" | "stocks">): string[] {
+  return [...new Set([...p.weights.map((w) => w.symbol), ...p.stocks.map((s) => s.symbol)].map((s) => s.toUpperCase()))];
+}
+
+/** How closely a card answers a search, 0 when it does not: the best of its handle, its name, its tickers and, inside them, its line, methodology and market titles. */
+export function searchScore(p: CommunityProfile, q: string): number {
+  const t = q.trim().slice(0, SEARCH_MAX);
+  if (!t) return 1;
+  const person = Math.max(wordScore(p.handle, t), wordScore(p.name, t));
+  const ticker = Math.max(0, ...symbolsOf(p).map((s) => tickerScore(s, t)));
+  const lower = plain(t);
+  const words = plain([p.about ?? "", p.methodology ?? "", ...p.markets.map((m) => m.title)].join(" "));
+  const inWords = lower.length >= 3 && words.includes(lower) ? 30 : 0;
+  return Math.max(person, ticker, inWords);
+}
+
+/** Whether a card answers a search, closely enough to list. */
 export function matchesSearch(p: CommunityProfile, q: string): boolean {
-  const t = q.trim().toLowerCase();
-  if (!t) return true;
-  const words = [p.handle, p.name, p.about ?? "", p.methodology ?? "", ...p.markets.map((m) => m.title)].join(" ").toLowerCase();
-  const symbols = new Set([...p.weights.map((w) => w.symbol), ...p.stocks.map((s) => s.symbol)].map((s) => s.toLowerCase()));
-  return words.includes(t) || symbols.has(t.replace(/^\$/, ""));
+  return searchScore(p, q) > 0;
+}
+
+/** A person or a ticker the typeahead offers. */
+export type Suggestion =
+  | { kind: "person"; key: string; handle: string; name: string; symbols: string[]; score: number }
+  | { kind: "ticker"; key: string; symbol: string; people: number; score: number };
+
+/** What the browser needs to suggest from: each card's handle, name and tickers, never a weight or an amount. */
+export type SearchEntry = { handle: string; name: string; symbols: string[] };
+
+export function searchEntries(profiles: readonly CommunityProfile[]): SearchEntry[] {
+  return profiles.map((p) => ({ handle: p.handle, name: p.name, symbols: [...topHoldings(p, 3).map((c) => c.symbol.toUpperCase()), ...symbolsOf(p)].filter((s, i, all) => all.indexOf(s) === i) }));
+}
+
+/**
+ * The typeahead's suggestions, best first: the people whose handle or name
+ * answers it, then a ticker the cards hold or write about when the query
+ * reads as one, each with how many hold or write about it.
+ */
+export function suggestionsFor(entries: readonly SearchEntry[], q: string, max = SUGGEST_MAX): Suggestion[] {
+  const t = q.trim().slice(0, SEARCH_MAX);
+  if (!t) return [];
+  const people: Suggestion[] = [];
+  const tickers = new Map<string, { people: number; score: number }>();
+  for (const e of entries) {
+    const score = Math.max(wordScore(e.handle, t), wordScore(e.name, t));
+    if (score > 0) people.push({ kind: "person", key: `p:${e.handle}`, handle: e.handle, name: e.name, symbols: e.symbols.slice(0, 3), score });
+    for (const s of new Set(e.symbols)) {
+      const ts = tickerScore(s, t);
+      if (!ts) continue;
+      const row = tickers.get(s) ?? { people: 0, score: ts };
+      row.people += 1;
+      tickers.set(s, row);
+    }
+  }
+  const ranked = [...people, ...[...tickers.entries()].map(([symbol, r]) => ({ kind: "ticker" as const, key: `t:${symbol}`, symbol, people: r.people, score: r.score }))];
+  const label = (s: Suggestion) => (s.kind === "person" ? s.handle : s.symbol);
+  return ranked.sort((a, b) => b.score - a.score || (a.kind === b.kind ? 0 : a.kind === "person" ? -1 : 1) || (b.kind === "ticker" && a.kind === "ticker" ? b.people - a.people : 0) || label(a).localeCompare(label(b))).slice(0, max);
 }
 
 /**

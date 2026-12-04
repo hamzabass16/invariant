@@ -10,12 +10,12 @@ import { cn } from "@/lib/utils";
 const HUES = ["var(--series-hcmp)", "var(--series-qqq)", "var(--series-spy)", "var(--arch-tr)", "var(--arch-cm)", "var(--arch-dg)", "var(--arch-ph)"];
 
 /** A person's initials in a circle tinted by their handle's hue. */
-export function Avatar({ name, handle, size = "md" }: { name: string; handle: string; size?: "md" | "lg" }) {
+export function Avatar({ name, handle, size = "md" }: { name: string; handle: string; size?: "sm" | "md" | "lg" }) {
   const hue = HUES[hueOf(handle, HUES.length)];
   return (
     <span
       aria-hidden
-      className={cn("inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-text", size === "lg" ? "size-16 text-title3" : "size-10 text-subhead")}
+      className={cn("inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-text", size === "lg" ? "size-16 text-title3" : size === "sm" ? "size-8 text-caption" : "size-10 text-subhead")}
       style={{ background: `color-mix(in oklab, ${hue} 30%, var(--surface))`, boxShadow: `inset 0 0 0 1.5px color-mix(in oklab, ${hue} 70%, var(--surface))` }}
     >
       {initialsOf(name, handle)}
