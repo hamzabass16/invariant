@@ -480,7 +480,7 @@ export const AGENTS: readonly AgentContract[] = [
     weeklyUsd: null,
     budget: "Per question.",
     placement: [{ label: "Analyst", href: "/analyst" }],
-    steps: [{ id: "plan", label: "Plan and call tools", tier: "sonnet", words: "A LangChain tool-calling loop over the app's pure functions." }],
+    steps: [{ id: "plan", label: "Plan and call tools", tier: "sonnet", words: "A tool-use loop over the app's pure functions, each turn a call on the shared runtime." }],
     vault: ["analyst"],
     code: ["lib/analyst-graph.ts", "lib/analyst-agent.ts"],
     rubric: ["Every number from a tool"],

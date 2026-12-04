@@ -1756,7 +1756,7 @@ price or payment code is added), and the public face is the demo.
   (both `after` tasks in `lib/catch-up.ts`) hold one ledger
   (`withAgentLedger`); a server action or route gets one of its own, keyed on
   the request and kept by `after`; a call with no vault runs ungated and
-  uncounted. The analyst is counted through LangChain's `handleLLMEnd`. A
+  uncounted. The analyst's turns are `callModel` calls like any other. A
   reading the app's check refuses is asked once more a tier up
   (`callChecked` in `lib/methodology-draft.ts`, `tierAbove`: Haiku to
   Sonnet, Sonnet to Opus, a Claude key only) for the statement, the release,
@@ -2195,8 +2195,9 @@ price or payment code is added), and the public face is the demo.
   `lib/preferences.ts`, `lib/report.ts`, `lib/review.ts`, `lib/class-register.ts`, `lib/ontology-graph.ts`, `lib/parity.ts`, `lib/synthetic.ts`,
   `lib/draft-prompt.ts`, `lib/research.ts`, `lib/edgar-facts.ts`,
   `lib/research-prompt.ts`, `lib/analyst.ts`, `lib/model-provider.ts`, `lib/connections.ts`,
-  `lib/statements.ts`, `lib/inbox.ts`, `lib/correlation.ts`, `lib/market-day.ts`, `lib/treemap.ts`, `lib/macro-sources.ts`, `lib/economies.ts`, `lib/donut-layout.ts`, `lib/compose-book.ts`, `lib/nport.ts`, `lib/look-through.ts`, `lib/alerts.ts`, `lib/review-pdf.ts`, `lib/review-html.ts`, `lib/newsletters.ts`, `lib/market-recap.ts`, `lib/custom-data.ts`, `lib/earnings.ts`, `lib/earnings-call.ts`, `lib/deck-brief.ts`, `lib/earnings-deck.ts`, `lib/portfolios.ts`, `lib/brokers.ts`, `lib/live.ts`, `lib/return-chart.ts`, `lib/freshness.ts`, `lib/mcp.ts`, `lib/mcp-tools.ts`, `lib/mcp-auth.ts`, `lib/greeting.ts`, `lib/dcf.ts`, `lib/theses.ts`, `lib/community.ts`, `lib/thesis-review.ts`, `lib/figure-range.ts`, `lib/company-news.ts`, `lib/portfolio-pe.ts`, `lib/holding-made.ts`, `lib/dividends.ts`, `lib/valuation-history.ts`, `lib/company.ts`, `lib/stealth.ts`, `lib/podcasts.ts`, `lib/thesis-hunter.ts`, `lib/thesis-pdf.ts`, `lib/push.ts`, `lib/reach.ts`, `lib/investigate.ts`, `lib/reaction-history.ts`, `lib/bull-bear.ts`, `lib/thesis-scorecard.ts`, `lib/watchers.ts`, `lib/screen-words.ts`, `lib/mcp-research.ts`, `lib/screener-table.ts`, `lib/forward.ts`, `lib/peers.ts`, `lib/watch-reference.ts`, `lib/earnings-email.ts`, `lib/agents.ts`, `lib/research-agent.ts`, `lib/methodology-evaluation.ts`, `lib/value-map.ts`, `lib/perf-insights.ts`, `lib/econ-exposure.ts`, `lib/event-history.ts`, `lib/event-sensitivity.ts`, `lib/calendar-agent.ts`, `lib/macro-report.ts`, `lib/macro-deck.ts`, `lib/metric-info.ts`, `lib/models.ts`, `lib/deployment.ts`, `lib/time.ts`, `lib/jobs.ts`, `lib/log.ts`, `lib/planner.ts`, `lib/lens-agents.ts`, `lib/custom-agents.ts`, `lib/printed-figures.ts`, `lib/extended-hours.ts`, `lib/resonance.ts`, `lib/palette.ts`, `lib/cite.ts`, `lib/licences.ts`, `lib/improvements.ts`, `lib/credit-stress.ts`, `lib/flow-notes.ts`, `lib/calendar-links.ts`, `lib/plans.ts`, `lib/clubs.ts`, `lib/open-rules.ts`, `lib/invariant-skill.ts`, `lib/zip-store.ts`, `lib/receipts.ts`, `lib/fund-creeds.ts`, `lib/methodology-versions.ts`, `lib/shadow.ts`, `lib/public-calls.ts`, `lib/badge.ts`, `lib/mentors.ts`, `lib/ask-claude.ts`, `lib/etf-flows.ts`, `lib/flows.ts`, `lib/portfolio-grid.ts`, `lib/ecosystem.ts`, `lib/db-usage.ts`, `lib/wake.ts` import nothing server-only. `lib/analyst-graph.ts`, `lib/judgement.ts`, `lib/rule-packs.ts`, `lib/marketplace.ts`, `lib/open-data.ts`, `lib/households.ts` is the LangChain agent loop over a model
-  the caller injects: no key, no network of its own, not for client components.
+  `lib/statements.ts`, `lib/inbox.ts`, `lib/correlation.ts`, `lib/market-day.ts`, `lib/treemap.ts`, `lib/macro-sources.ts`, `lib/economies.ts`, `lib/donut-layout.ts`, `lib/compose-book.ts`, `lib/nport.ts`, `lib/look-through.ts`, `lib/alerts.ts`, `lib/review-pdf.ts`, `lib/review-html.ts`, `lib/newsletters.ts`, `lib/market-recap.ts`, `lib/custom-data.ts`, `lib/earnings.ts`, `lib/earnings-call.ts`, `lib/deck-brief.ts`, `lib/earnings-deck.ts`, `lib/portfolios.ts`, `lib/brokers.ts`, `lib/live.ts`, `lib/return-chart.ts`, `lib/freshness.ts`, `lib/mcp.ts`, `lib/mcp-tools.ts`, `lib/mcp-auth.ts`, `lib/greeting.ts`, `lib/dcf.ts`, `lib/theses.ts`, `lib/community.ts`, `lib/thesis-review.ts`, `lib/figure-range.ts`, `lib/company-news.ts`, `lib/portfolio-pe.ts`, `lib/holding-made.ts`, `lib/dividends.ts`, `lib/valuation-history.ts`, `lib/company.ts`, `lib/stealth.ts`, `lib/podcasts.ts`, `lib/thesis-hunter.ts`, `lib/thesis-pdf.ts`, `lib/push.ts`, `lib/reach.ts`, `lib/investigate.ts`, `lib/reaction-history.ts`, `lib/bull-bear.ts`, `lib/thesis-scorecard.ts`, `lib/watchers.ts`, `lib/screen-words.ts`, `lib/mcp-research.ts`, `lib/screener-table.ts`, `lib/forward.ts`, `lib/peers.ts`, `lib/watch-reference.ts`, `lib/earnings-email.ts`, `lib/agents.ts`, `lib/research-agent.ts`, `lib/methodology-evaluation.ts`, `lib/value-map.ts`, `lib/perf-insights.ts`, `lib/econ-exposure.ts`, `lib/event-history.ts`, `lib/event-sensitivity.ts`, `lib/calendar-agent.ts`, `lib/macro-report.ts`, `lib/macro-deck.ts`, `lib/metric-info.ts`, `lib/models.ts`, `lib/deployment.ts`, `lib/time.ts`, `lib/jobs.ts`, `lib/log.ts`, `lib/planner.ts`, `lib/lens-agents.ts`, `lib/custom-agents.ts`, `lib/printed-figures.ts`, `lib/extended-hours.ts`, `lib/resonance.ts`, `lib/palette.ts`, `lib/cite.ts`, `lib/licences.ts`, `lib/improvements.ts`, `lib/credit-stress.ts`, `lib/flow-notes.ts`, `lib/calendar-links.ts`, `lib/plans.ts`, `lib/clubs.ts`, `lib/open-rules.ts`, `lib/invariant-skill.ts`, `lib/zip-store.ts`, `lib/receipts.ts`, `lib/fund-creeds.ts`, `lib/methodology-versions.ts`, `lib/shadow.ts`, `lib/public-calls.ts`, `lib/badge.ts`, `lib/mentors.ts`, `lib/ask-claude.ts`, `lib/etf-flows.ts`, `lib/flows.ts`, `lib/portfolio-grid.ts`, `lib/ecosystem.ts`, `lib/db-usage.ts`, `lib/wake.ts` import nothing server-only. `lib/analyst-graph.ts`, `lib/judgement.ts`, `lib/rule-packs.ts`, `lib/marketplace.ts`, `lib/open-data.ts`, `lib/households.ts` hold no key and make no network call of their own;
+  `lib/analyst-graph.ts` is the analyst's tool loop over a `send` the caller
+  injects, not for client components.
   `lib/workspace.ts`, `lib/vault.ts`, `lib/review-page-run.ts`, `lib/review-pdf-run.ts`, `lib/agent-ledger.ts`, `lib/agents-run.ts`, `lib/model-catalog.ts`, `lib/user-drive.ts`,
   `lib/google-user.ts`, `lib/methodology-draft.ts`, `lib/analyst-agent.ts`,
   `lib/edgar.ts`, `lib/markets-feed.ts`, `lib/property-watch-run.ts`,
@@ -2322,9 +2323,8 @@ price or payment code is added), and the public face is the demo.
   provider with a sentence saying what to do instead, never attempted.
   `npm run check:model` holds the translation. A turn Claude pauses mid-search (`pause_turn`) is sent back as its own turn and the parts read as one answer (`continuedRequest`, `joinedResponses`, `PAUSE_TURNS`, in `callModel`; Hamza, 29 Oct 2026). A web search's citation markup written into an answer (`<cite index="...">`) is dropped with its words kept, from every answer `callModel` returns, every vault read and every shared figure read (`withoutCiteTags` and `withoutCiteTagsDeep` in the pure `lib/cite.ts`; Hamza, 3 Dec 2026: a notification showed it). On a Claude key every call is
   sent with its prompt cached (`withPromptCache`, applied in `callModel`: a
-  breakpoint on the system prompt, the automatic one on a conversation; the
-  analyst's loop through `anthropicPromptCachingMiddleware`; Hamza, 24 Oct
-  2026), and the agents' cost counts cache writes and reads. The synthetic loop reads the
+  breakpoint on the system prompt, the automatic one on a conversation, the
+  analyst's turns included; Hamza, 24 Oct 2026), and the agents' cost counts cache writes and reads. The synthetic loop reads the
   same two provider kinds from `.env.local`, so an open model is scored
   against Claude on the same personas before anyone is told it is enough.
 - **A statement is read by the model and checked by the app.** A bank
@@ -2572,10 +2572,19 @@ price or payment code is added), and the public face is the demo.
   the page it came from (`watchRequestBody` and `parseWatchResponse` in the
   pure `lib/property-watch.ts`). A property that could not be checked keeps
   a sentence; a suggested revaluation is never applied by itself.
-- **The analyst plans; the app computes.** The Analyst screen is a LangChain
-  tool-calling agent (`lib/analyst-graph.ts`) on the person's provider
-  (`lib/analyst-agent.ts`, the only file that may name the Anthropic or
-  OpenAI chat clients). Its tools run only the app's own pure functions on the person's own
+- **The analyst plans; the app computes.** The Analyst screen is a
+  tool-use loop (`lib/analyst-graph.ts`, `runAnalyst`) whose every turn is
+  one `callModel` (`lib/analyst-agent.ts`), so it is capped, metered, gated
+  by its contract, given its approved lessons, cached and sent to the tier's
+  newest model like every other agent (Hamza, 4 Dec 2026: what the Claude
+  Agent SDK does that fits the app, without LangChain; no model client
+  library is imported anywhere, which the guard holds). Each turn runs every
+  tool the answer calls with its input checked against the tool's zod
+  schema, sends all the results back in one turn, a failed tool or input as
+  an error result rather than a dropped one, returns the answer's own blocks
+  unchanged so its thinking carries, and stops at `MAX_STEPS` rounds of
+  tools (`AnalystLimitError`). No request forces a tool (`tool_choice` is
+  `auto`), since Sonnet 5.5 and Opus 5.5 refuse a forced call. Its tools run only the app's own pure functions on the person's own
   data: a question becomes recipes over the ontology that `computeFigure`
   computes, verdicts come from `evaluate()` and cite their sections, context
   comes from a BM25 search of the vault (methodology, studies, reports,
@@ -2583,7 +2592,7 @@ price or payment code is added), and the public face is the demo.
   tools did not return does not appear. A lesson the analyst proposes is kept
   in the vault and used only once the person approves it; a figure it computed
   can be kept as one of their own. `npm run check:analyst` runs the loop over
-  a fake tool-calling model. The demo shows one conversation built by the
+  a scripted model. The demo shows one conversation built by the
   tools themselves and runs no model.
 - **The library is a shelf, never a shortcut.** A ready-made methodology
   (`lib/library.ts`, `data/library/`) is a methodology file plus a plain

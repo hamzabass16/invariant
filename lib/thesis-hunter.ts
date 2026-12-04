@@ -230,7 +230,8 @@ ${input.web ? `${INVESTIGATIVE} A find about something the company did that nobo
 - When nothing new bears on it, record no finds and say so in note.
 - Your whole answer is one call to record_finds; write nothing outside it.`,
     tools: [...(input.web ? [{ type: "web_search_20250305", name: "web_search", max_uses: HUNTER_SEARCHES }] : []), { name: "record_finds", description: "Record what was found that bears on the thesis.", input_schema: schema }],
-    tool_choice: input.web ? { type: "auto" } : { type: "tool", name: "record_finds" },
+    // Asked for, not forced: Sonnet 5.5 and Opus 5.5 refuse a forced tool call with a 400 (Anthropic's tool-use docs, 4 Dec 2026).
+    tool_choice: { type: "auto" },
     messages: [{ role: "user", content: [{ type: "text", text: `${subjectLines(input.subject)}\n\nAlready found (do not repeat):\n${known}\n\nThe person's own newsletters and podcasts that speak to it, and the Research Agent's items (F refs):\n${items}\n\nHunt for what bears on this thesis today, ${input.today}.` }] }],
   };
 }

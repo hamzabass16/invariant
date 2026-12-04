@@ -1,5 +1,10 @@
 # Changelog
 
+## 4 Dec 2026 (the analyst on the shared runtime)
+
+- The Analyst now runs on the same runtime as every other agent, without LangChain: each step is held to your monthly AI cap, counted on Agents against its own switch and ceiling, given its approved lessons, sent with its prompt cached and to the newest model of its tier. A tool the analyst calls with the wrong input, or one that fails, comes back to it as an error to correct, and the rest of its calls still run.
+- Laying out a research document and the weekly Thesis Hunter no longer force the model to call their tool, which Sonnet 5.5 and Opus 5.5 refuse; they ask for it instead.
+
 ## 4 Dec 2026 (the newest HCMP methodology to choose)
 
 - Choosing a ready-made methodology now offers HCMP Investment Methodology v3.6, the version adopted on 1 Dec 2026, instead of v3.4: Engines and Diversifiers, a fund or macro Diversifier capped at 5% each and 10% together, the diversification test, peers by SIC code, banks, insurers and transport kept out of the Compounding Machines by industry, and the cash buffer. Its card names the version and the day it was adopted. Someone who adopted an earlier version keeps theirs until they choose again.

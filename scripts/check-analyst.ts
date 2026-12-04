@@ -3,13 +3,13 @@
  * searchable and finds the right element, a model's tasks compile to recipes
  * the app computes (and an invalid one comes back as issues, a starved one as
  * needs), the methodology's checks cite their sections, the prompt carries the
- * methodology and only approved lessons, and the agent loop over a fake
- * tool-calling model yields an answer with its trace, its figures and its
- * proposed lesson, with no key anywhere. Run: npm run check:analyst
+ * methodology and only approved lessons, and the agent loop over a scripted
+ * model yields an answer with its trace, its figures and its proposed lesson,
+ * answers every tool call in one turn (a bad input as an error result), hands
+ * the model's own blocks back unchanged and stops at the step cap, with no
+ * key anywhere. Run: npm run check:analyst
  */
 import { readFileSync } from "node:fs";
-
-import { FakeToolCallingModel } from "langchain";
 
 import {
   analystFileSchema,
@@ -33,7 +33,8 @@ import {
   withThread,
   type Lesson,
 } from "../lib/analyst";
-import { runAnalyst } from "../lib/analyst-graph";
+import { AnalystLimitError, runAnalyst, type SendTurn } from "../lib/analyst-graph";
+import type { ModelRequest } from "../lib/model-provider";
 import { bookSchema } from "../lib/holdings";
 import { computeFigure, contextFor, methodologySchema } from "../lib/methodology";
 import { setupSchema } from "../lib/setup";
@@ -127,20 +128,32 @@ check("a lesson is proposed once, not in force", file.lessons.length === 1 && fi
 check("approving and withdrawing a lesson", approveLesson(file, "cccccccccccc", now).lessons[0].status === "approved" && withoutLesson(file, "cccccccccccc", now).lessons.length === 0);
 check("an analyst file round-trips its schema", analystFileSchema.safeParse(JSON.parse(JSON.stringify(file))).success);
 
-// --- The agent loop over a fake model --------------------------------------------------------
+// --- The agent loop over a scripted model ----------------------------------------------------
+type Call = { id: string; name: string; input: unknown };
+/** A model that makes the calls given, one turn at a time, then answers in words; every request it was sent is kept. */
+function scripted(turns: Call[][]): { send: SendTurn; seen: ModelRequest[] } {
+  const seen: ModelRequest[] = [];
+  let i = 0;
+  const send: SendTurn = async (body) => {
+    seen.push(JSON.parse(JSON.stringify(body)) as ModelRequest);
+    const calls = turns[i++] ?? [];
+    if (!calls.length) return { content: [{ type: "text", text: "Two holdings are over their caps." }], stop_reason: "end_turn" };
+    return { content: [{ type: "thinking", thinking: "", signature: `sig-${i}` }, ...calls.map((c) => ({ type: "tool_use", ...c }))], stop_reason: "tool_use" };
+  };
+  return { send, seen };
+}
+
 async function agent() {
-  const model = new FakeToolCallingModel({
-    toolStyle: "anthropic",
-    toolCalls: [
-      [{ id: "c1", name: "compute_figures", args: { figures: [total, broken] } }],
-      [
-        { id: "c2", name: "methodology_checks", args: { ruleIds: ["position-cap"] } },
-        { id: "c3", name: "propose_lesson", args: { lesson: "Treat a holding within 0.5 points of its cap as near the limit.", reason: "The methodology has no near-limit band." } },
-      ],
-      [],
+  const base = { methodology: m, setup, book, corpus: { research: null, reports: null, records: null }, lessons, today, inputs };
+  const { send, seen } = scripted([
+    [{ id: "c1", name: "compute_figures", input: { figures: [total, broken] } }],
+    [
+      { id: "c2", name: "methodology_checks", input: { ruleIds: ["position-cap"] } },
+      { id: "c3", name: "propose_lesson", input: { lesson: "Treat a holding within 0.5 points of its cap as near the limit.", reason: "The methodology has no near-limit band." } },
     ],
-  });
-  const out = await runAnalyst(model, { methodology: m, setup, book, corpus: { research: null, reports: null, records: null }, lessons, today, inputs, history: [{ role: "person", text: "Hello" }, { role: "analyst", text: "Ask about your holdings." }], question: "Which holdings are over cap?", edgar: null });
+    [],
+  ]);
+  const out = await runAnalyst(send, "claude-sonnet-5-5", { ...base, history: [{ role: "person", text: "Hello" }, { role: "analyst", text: "Ask about your holdings." }], question: "Which holdings are over cap?", edgar: null });
   check("the agent returns text", typeof out.text === "string" && out.text.length > 0, out.text.slice(0, 80));
   check("the trace has one step per tool call, in order", out.trace.map((t) => t.tool).join(",") === "compute_figures,methodology_checks,propose_lesson", out.trace.map((t) => t.tool).join(","));
   check("the compute step's result carries the figure and the invalid recipe's issues", /Total value/.test(out.trace[0].result) && /not valid/.test(out.trace[0].result), out.trace[0].result.slice(0, 200));
@@ -148,10 +161,36 @@ async function agent() {
   check("only the valid recipe is offered to keep", out.figures.length === 1 && out.figures[0].id === "total-value");
   check("the proposed lesson comes back as a proposal, not applied", out.lessons.length === 1 && /near the limit/.test(out.lessons[0].text) && /not in force/.test(out.trace[2].result));
   check("three model rounds", out.rounds === 3, String(out.rounds));
-  const noBook = await runAnalyst(new FakeToolCallingModel({ toolStyle: "anthropic", toolCalls: [[{ id: "d1", name: "methodology_checks", args: {} }], []] }), { methodology: m, setup, book: null, corpus: { research: null, reports: null, records: null }, lessons: [], today, inputs, history: [], question: "Anything?", edgar: null });
+  const first = seen[0];
+  check("each turn carries the system prompt, the six tools as JSON Schema and the choice left to the model", typeof first.system === "string" && first.system.length > 0 && first.tools?.length === 6 && first.tools.every((t) => (t.input_schema as { type?: string })?.type === "object") && first.tool_choice?.type === "auto" && first.model === "claude-sonnet-5-5", JSON.stringify(first.tools?.map((t) => t.name)));
+  check("the thread's turns come first as plain text, then the question", first.messages.map((x) => x.role).join(",") === "user,assistant,user" && first.messages[2].content === "Which holdings are over cap?");
+  const third = seen[2].messages;
+  const handed = third[5] as { role: string; content: { type: string; signature?: string }[] };
+  const answered = third[6] as { role: string; content: { type: string; tool_use_id?: string }[] };
+  check("the model's own blocks go back unchanged, its thinking with them", handed.role === "assistant" && handed.content[0].type === "thinking" && handed.content[0].signature === "sig-2" && handed.content.filter((b) => b.type === "tool_use").length === 2);
+  check("every call of a turn is answered in one user turn, in order", answered.role === "user" && answered.content.map((b) => `${b.type}:${b.tool_use_id}`).join(",") === "tool_result:c2,tool_result:c3", JSON.stringify(answered.content.map((b) => b.tool_use_id)));
+
+  const bad = scripted([[{ id: "b1", name: "edgar_facts", input: { ticker: "not a ticker!" } }, { id: "b2", name: "no_such_tool", input: {} }], []]);
+  const badOut = await runAnalyst(bad.send, "m", { ...base, history: [], question: "Filings?", edgar: null });
+  const badResults = bad.seen[1].messages.at(-1) as unknown as { content: { tool_use_id: string; is_error?: boolean; content: string }[] };
+  check("a bad input and an unknown tool come back as error results, and the loop goes on", badResults.content.length === 2 && badResults.content.every((r) => r.is_error === true) && /did not fit edgar_facts/.test(badResults.content[0].content) && /no tool named/.test(badResults.content[1].content) && badOut.rounds === 2, JSON.stringify(badResults.content));
+
+  const endless = scripted(Array.from({ length: 20 }, (_, i) => [{ id: `s${i}`, name: "search_vault", input: { query: "cap" } }]));
+  let capped = false;
+  try {
+    await runAnalyst(endless.send, "m", { ...base, history: [], question: "Loop?", edgar: null });
+  } catch (e) {
+    capped = e instanceof AnalystLimitError;
+  }
+  check("the loop stops at the step cap with a sentence", capped && endless.seen.length === 9, String(endless.seen.length));
+
+  const noBook = await runAnalyst(scripted([[{ id: "d1", name: "methodology_checks", input: {} }], []]).send, "m", { ...base, book: null, lessons: [], history: [], question: "Anything?", edgar: null });
   check("with no book, checks say that no rule can be tested", /No figures have arrived yet/.test(noBook.trace[0].result), noBook.trace[0].result);
-  const noEdgar = await runAnalyst(new FakeToolCallingModel({ toolStyle: "anthropic", toolCalls: [[{ id: "e1", name: "edgar_facts", args: { ticker: "ABC" } }], []] }), { methodology: m, setup, book, corpus: { research: null, reports: null, records: null }, lessons: [], today, inputs, history: [], question: "ABC filings?", edgar: null });
+  const noEdgar = await runAnalyst(scripted([[{ id: "e1", name: "edgar_facts", input: { ticker: "ABC" } }], []]).send, "m", { ...base, lessons: [], history: [], question: "ABC filings?", edgar: null });
   check("without a filings reader the tool says so", /cannot be read here/.test(noEdgar.trace[0].result), noEdgar.trace[0].result);
+  const imports = /from\s+["'](langchain|@langchain\/[\w-]+)["']/;
+  check("no LangChain is left in the app", !/"(langchain|@langchain\/[\w-]+)"\s*:/.test(readFileSync("package.json", "utf8")) && !imports.test(readFileSync("lib/analyst-graph.ts", "utf8")) && !imports.test(readFileSync("lib/analyst-agent.ts", "utf8")));
+  check("each turn of the analyst is one callModel, the runtime every agent shares", /callModel\(provider, body, tag\)/.test(readFileSync("lib/analyst-agent.ts", "utf8")) && /agent: "analyst", step: "plan"/.test(readFileSync("lib/analyst-agent.ts", "utf8")));
 }
 
 agent()

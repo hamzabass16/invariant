@@ -113,7 +113,7 @@ const bare: ModelRequest = { messages: [{ role: "user", content: "Doc." }] };
 const already: ModelRequest = { system: "S", cache_control: { type: "ephemeral", ttl: "1h" }, messages: [{ role: "user", content: "x" }] };
 check("a bare one-message request and one already marked are sent as written", withPromptCache(bare) === bare && withPromptCache(already) === already);
 check("the translation to an OpenAI-compatible endpoint is made from the unmarked request", !JSON.stringify(toOpenAIRequest({ system: "Rules.", messages: [{ role: "user", content: "x" }] }, "m")).includes("cache_control"));
-check("every Claude call goes through the cache, and the analyst's loop too", /anthropic \? withPromptCache\(body\) : body/.test(readFileSync("lib/methodology-draft.ts", "utf8")) && /anthropicPromptCachingMiddleware\(\{[^}]*unsupportedModelBehavior: "ignore"/.test(readFileSync("lib/analyst-graph.ts", "utf8")));
+check("every Claude call goes through the cache, and the analyst's loop too, each turn a callModel", /anthropic \? withPromptCache\(body\) : body/.test(readFileSync("lib/methodology-draft.ts", "utf8")) && /callModel\(provider, body, tag\)/.test(readFileSync("lib/analyst-agent.ts", "utf8")));
 
 // Hamza, 29 Oct 2026: a brief came back in words; a turn the API paused mid-search is carried on, not read as the answer.
 const paused = { content: [{ type: "server_tool_use", id: "s1", name: "web_search", input: { query: "q" } }, { type: "web_search_tool_result", tool_use_id: "s1", content: [] }], stop_reason: "pause_turn", usage: { input_tokens: 100, output_tokens: 10, server_tool_use: { web_search_requests: 3 } } };
@@ -154,7 +154,7 @@ async function hostedChecks() {
     p?.kind === "anthropic" && p.meter === key && /^[0-9a-f]{24}$/.test(key) && !key.includes("example") && demo === null && noOwner === null && badKey === null &&
       cap === meter.DEFAULT_CAP_USD && set === 40 && spent === 0 && meter.monthOf(new Date("2026-11-30T23:59:00Z")) === "2026-11",
   );
-  check("callModel and the analyst hold the cap and count each call", /assertWithinCap/.test(readFileSync("lib/methodology-draft.ts", "utf8")) && /addSpend/.test(readFileSync("lib/methodology-draft.ts", "utf8")) && /assertWithinCap/.test(readFileSync("lib/analyst-agent.ts", "utf8")) && /addSpend/.test(readFileSync("lib/analyst-agent.ts", "utf8")));
+  check("callModel and the analyst hold the cap and count each call", /assertWithinCap/.test(readFileSync("lib/methodology-draft.ts", "utf8")) && /addSpend/.test(readFileSync("lib/methodology-draft.ts", "utf8")) && /callModel\(provider, body, tag\)/.test(readFileSync("lib/analyst-agent.ts", "utf8")));
   for (const [k, v] of [["ANTHROPIC_API_KEY", saved.key], ["STORAGE", saved.storage], ["MODEL_CAP_USD", saved.cap], ["DATABASE_URL", saved.db]] as const) {
     if (v === undefined) delete process.env[k];
     else process.env[k] = v;

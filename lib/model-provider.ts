@@ -14,7 +14,7 @@
  * request shape the app writes (the Anthropic Messages shape, built by the
  * pure prompt modules) to and from the OpenAI shape, so every parser in the
  * app reads one shape whatever the provider. The calls themselves are made in
- * lib/methodology-draft.ts (fetch) and lib/analyst-agent.ts (LangChain) alone.
+ * lib/methodology-draft.ts (fetch) alone, the analyst's turns included.
  */
 import { z } from "zod";
 

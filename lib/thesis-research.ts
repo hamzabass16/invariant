@@ -266,7 +266,8 @@ export function layoutRequestBody(d: Pick<ResearchDoc, "title" | "name" | "pages
     max_tokens: LAYOUT_MAX_TOKENS,
     system: `You lay out a research document a person added to one of their investment theses, in their own portfolio app.\n\n${LAYOUT_RULES}\n- Your whole answer is one call to record_layout; write nothing outside it.`,
     tools: [{ name: "record_layout", description: "Record the document laid out in sections and blocks.", input_schema: schema }],
-    tool_choice: { type: "tool", name: "record_layout" },
+    // Asked for, not forced: Sonnet 5.5 and Opus 5.5 refuse a forced tool call with a 400 (Anthropic's tool-use docs, 4 Dec 2026); the parser says when no call came back.
+    tool_choice: { type: "auto" },
     messages: [{ role: "user", content: [{ type: "text", text: layoutBrief(d) }] }],
   };
 }
