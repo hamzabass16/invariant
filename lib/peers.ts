@@ -1,4 +1,5 @@
-import { forwardPeOf } from "@/lib/forward";
+import type { FilingEntry } from "@/lib/filings";
+import { forwardPeOf, multiplesAt } from "@/lib/forward";
 import type { ScreenCompany } from "@/lib/screener";
 
 /**
@@ -156,4 +157,16 @@ export function peerRowWords(r: PeerRow): string {
   const peers = r.peersMedian === null ? "no peer read" : `peers' median ${r.peersMedian.toFixed(1)}x (${r.peersN})`;
   const sector = r.sectorWhole === null ? "the sector not read" : `the sector as a whole ${r.sectorWhole.toFixed(1)}x`;
   return `${r.label} ${r.company.toFixed(1)}x against ${peers} and ${sector}.`;
+}
+
+/**
+ * The peers on a thesis, as its page and its PDF read them: the filings'
+ * values with the holding's own fundamentals over them; a watchlist company,
+ * which has no price of its own, at its last close, as on its company page.
+ */
+export function thesisPeers(i: { symbol: string; filing: FilingEntry | null; fundamentals: Readonly<Record<string, number | null | undefined>> | null; held: boolean; lastClose: number | null; listed: Pick<ScreenCompany, "sector" | "subIndustry" | "sic"> | undefined; companies: readonly ScreenCompany[] }): PeerComparison {
+  const { filing } = i;
+  const values: Record<string, number | null | undefined> = { ...(filing && !filing.error ? filing.values : {}), ...(i.fundamentals ?? {}) };
+  if (!i.held && (filing?.perShareCurrency ?? "USD") === "USD") for (const [k, v] of Object.entries(multiplesAt(i.lastClose, filing?.perShareTtm ?? []))) if (values[k] === null || values[k] === undefined) values[k] = v;
+  return peerComparison({ symbol: i.symbol, sector: filing?.sector ?? i.listed?.sector ?? null, subIndustry: filing?.subIndustry ?? i.listed?.subIndustry ?? null, sic: filing?.sic ?? i.listed?.sic ?? null, values }, i.companies);
 }

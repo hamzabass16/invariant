@@ -30,7 +30,12 @@ import { CHART_COLOURS, studyCharts } from "../lib/study-charts";
 import { ThesisPdf } from "../components/theses/thesis-pdf";
 import { paragraphsOf, thesesFileSchema, thesisFigureSchema } from "../lib/theses";
 import { huntFor, huntKey, shownFinds, thesisHunterFileSchema } from "../lib/thesis-hunter";
-import { factsHoldMoney, figureGeometry, picturesOf, thesisPdfName, type ThesisPdfData } from "../lib/thesis-pdf";
+import { factsHoldMoney, figureGeometry, markdownSections, pdfWordParts, peersSection, picturesOf, pricedInSection, researchPdf, researchPictureKey, resultsSection, thesisPdfName, type ThesisPdfData } from "../lib/thesis-pdf";
+import { researchDocSchema } from "../lib/thesis-research";
+import { researchCacheSchema } from "../lib/research-agent";
+import { peerComparison } from "../lib/peers";
+import { reportKey } from "../lib/earnings";
+import { PDFDocument } from "pdf-lib";
 
 let passed = 0;
 const failures: string[] = [];
@@ -79,7 +84,7 @@ async function main() {
   Font.register({ family: DOC_FONTS.sans, fonts: [400, 600].map((w) => ({ src: `${dir}/Inter-${w}.ttf`, fontWeight: w })) });
   Font.register({ family: DOC_FONTS.mono, fonts: [400, 500, 600].map((w) => ({ src: `${dir}/ibm-plex-mono-${w}.ttf`, fontWeight: w })) });
   Font.register({ family: DOC_FONTS.head, fonts: [500, 600].map((w) => ({ src: `${dir}/barlow-condensed-${w}.ttf`, fontWeight: w })) });
-  Font.registerHyphenationCallback((word) => [word]);
+  Font.registerHyphenationCallback(pdfWordParts);
   // --- The earnings report as a PDF and a page, from the same blocks (Hamza, 4 Nov 2026) ---
   {
     const demo = demoEarnings(JSON.parse(readFileSync("data/samples/earnings.json", "utf8")), "2026-10-15");
@@ -216,12 +221,79 @@ async function main() {
       watch: ma.watch,
       signals: [{ label: "Revenue growth at or below 8", kind: "kill", reading: "Today 12.1", met: false }],
       valuation: { low: 480, base: 560, high: 640, price: 512.4, currency: "USD", basis: "DCF", asOf: "2026-10-01" },
-      results: { date: "2026-07-31", quarter: "Jun/2026", headline: "Revenue up 13% on the year; every kill signal clear." },
+      owed: ["The pathway to the class it is short of"],
       figures,
       evidence: [...ma.evidence].reverse(),
       hunted: finds,
+      research: [],
+      more: [],
+      appendix: [],
       tryUrl: "https://portfolio-os-demo.vercel.app/try",
     };
+    // Everything on the thesis page but what is pressed or typed in (Hamza, 4 Dec 2026): the research laid out, what the price assumes, the peers, the latest results, and the documents bound in.
+    const doc = researchDocSchema.parse({
+      id: "abcdef0123",
+      title: "A fictional research note",
+      name: "note.pdf",
+      bytes: 1000,
+      pages: 3,
+      file: "research_abcdef0123.pdf",
+      addedAt: "2026-10-18T10:00:00Z",
+      text: "[Page 1] Volume grew 13%.",
+      pictures: [
+        { n: 1, page: 1, width: 600, height: 300, file: "pic1" },
+        { n: 2, page: 2, width: 600, height: 300, file: "pic2" },
+      ],
+      layout: {
+        title: "Volume and pricing",
+        subtitle: "A fictional note",
+        sections: [
+          { kicker: "Section 01", title: "Volume", blocks: [{ kind: "text", text: "Volume grew 13%." }, { kind: "tiles", tiles: [{ label: "Volume", value: "+13%" }] }, { kind: "picture", picture: 1, caption: "Volume by month" }] },
+          { title: "Pricing", blocks: [{ kind: "table", columns: ["Year", "Growth"], rows: [["2025", "13%"]] }, { kind: "chart", title: "Growth", chart: line, replaces: 2 }, { kind: "picture", picture: 2 }, { kind: "points", items: ["One", "Two"] }] },
+        ],
+        sources: [{ title: "A fictional page", url: "https://example.com/p" }],
+      },
+      laidOut: { at: "2026-10-18T10:05:00Z", by: "claude", dropped: [] },
+    });
+    const rp = researchPdf(doc);
+    const blocks = rp.sections.flatMap((x) => x.blocks);
+    check("a laid-out research document keeps every section, its sources, and draws a picture once, never where a chart redraws it", rp.sections.length === 3 && rp.sections[2].title === "Sources" && blocks.filter((b) => b.kind === "picture").length === 1 && blocks.some((b) => b.kind === "chart") && /bound in whole/.test(rp.note ?? ""));
+    const md = researchDocSchema.parse({ ...doc, id: "abcdef0124", format: "markdown", layout: null, laidOut: null, pictures: [], text: "# Title\n\nA **bold** claim with [a link](https://example.com/x).\n\n## Numbers\n\n| Year | Growth |\n|---|---|\n| 2025 | 13% |\n\n- one\n- two\n" });
+    const mdx = researchPdf(md);
+    check("a written report not laid out yet reads as its own sections: words, a table, points, each address a reference under Sources", mdx.sections.length === 3 && mdx.sections[0].blocks[0].kind === "text" && (mdx.sections[0].blocks[0] as { text: string }).text === "A bold claim with a link [1]." && mdx.sections[1].blocks.some((b) => b.kind === "table") && mdx.sections[1].blocks.some((b) => b.kind === "points") && mdx.sections[2].title === "Sources" && JSON.stringify(mdx.sections[2].blocks[0]).includes("https://example.com/x"));
+    const refd = markdownSections("Says so (BigGo (https://a.example/x)), again https://a.example/x, and (https://b.example/y).", "T");
+    check("the same address is one reference, a bare one too, and none runs inline", JSON.stringify(refd[0].blocks[0]) === JSON.stringify({ kind: "text", text: "Says so (BigGo [1]), again [1], and [2]." }) && refd[1].title === "Sources");
+    check("a word longer than a line is split where a line may break; a normal word is kept whole", pdfWordParts("https://www.sec.gov/Archives/edgar/data/1045810/000104581026000088/q3fy27cfocommentary.htm").length > 2 && pdfWordParts("semiconductor").length === 1);
+    check("a research PDF not laid out yet is bound in rather than drawn twice", researchPdf(researchDocSchema.parse({ ...doc, layout: null, laidOut: null })).sections.length === 0);
+    check("markdownSections keeps a document with no heading under its title", markdownSections("Just words.", "T")[0].title === "T");
+    const cache = researchCacheSchema.parse(JSON.parse(readFileSync("data/samples/research_cache.json", "utf8")));
+    const priced = pricedInSection(cache.pricedIn.MA);
+    check("what the price assumes carries the app's figures and each pillar's reading", priced.blocks[0].kind === "tiles" && priced.blocks.some((b) => b.kind === "rows"));
+    const peers = peersSection("MA", peerComparison({ symbol: "MA", sector: "Financials", subIndustry: null, sic: null, values: { pe_ratio: 30 } }, []), null);
+    check("the peers are a table, with the analysts' line, or a sentence when none is read", peers.blocks.length >= 1);
+    const earningsDemo = demoEarnings(JSON.parse(readFileSync("data/samples/earnings.json", "utf8")), "2026-10-15");
+    const latest = earningsDemo.file.reports.find((r) => r.symbol === "MA" && r.detail)!;
+    const boundRes = resultsSection(latest, true, null);
+    const openRes = resultsSection(latest, false, null);
+    check("the latest results point to the bound earnings report, or carry the card's figures when it is not bound", boundRes.blocks.some((b) => b.kind === "text" && /bound in after the thesis/.test(b.text)) && !boundRes.blocks.some((b) => b.kind === "table") && (openRes.blocks.some((b) => b.kind === "table") || !latest.figures.length));
+    const full: ThesisPdfData = { ...d, research: [rp, mdx], more: [priced, peers, boundRes], appendix: [{ title: "MA earnings report", ref: { kind: "earnings", key: reportKey(latest) } }] };
+    const bufFull = await renderToBuffer(createElement(ThesisPdf, { d: full, pictures: { "https://example.com/a.png": { data: icon, format: "png" }, [researchPictureKey(doc.id, 1)]: { data: icon, format: "png" } }, appendix: [{ title: "MA earnings report", pages: 20, from: 9 }] }) as unknown as ReactElement<DocumentProps>);
+    const rawFull = bufFull.toString("latin1");
+    check("the whole thesis renders with its research, sections and what is bound in", bufFull.subarray(0, 5).toString() === "%PDF-" && /\/Subtype\s*\/Image/.test(rawFull));
+    // A long thesis keeps its footer on every page: a fixed text's line height is resolved again on each page and grew until react-pdf threw past about a dozen pages.
+    const long = markdownSections(Array.from({ length: 60 }, (_, i) => `## Part ${i + 1}\n\n${"Sovereign demand and enterprise inference grow beside the hyperscalers' own chips. ".repeat(14)}`).join("\n\n"), "Long");
+    const bufLong = await renderToBuffer(createElement(ThesisPdf, { d: { ...full, research: [{ ...mdx, sections: long }] }, pictures: {} }) as unknown as ReactElement<DocumentProps>);
+    const longPages = (await PDFDocument.load(bufLong)).getPageCount();
+    check("a thesis of many pages renders whole, with its footer on each", longPages >= 15, `${longPages} pages`);
+    // Binding: the thesis's pages, then every page of the earnings report, in order.
+    const reportPdf = await renderToBuffer(createElement(ReportDocPdf, { doc: earningsDoc(latest, "A fictional methodology") }) as unknown as ReactElement<DocumentProps>);
+    const out = await PDFDocument.load(bufFull);
+    const thesisPages = out.getPageCount();
+    const src = await PDFDocument.load(reportPdf);
+    for (const pg of await out.copyPages(src, src.getPageIndices())) out.addPage(pg);
+    const merged = await out.save();
+    if (process.env.PDF_OUT) writeFileSync(process.env.PDF_OUT.replace(/\.pdf$/, "-thesis-full.pdf"), merged);
+    check("the earnings report is bound in whole after the thesis", (await PDFDocument.load(merged)).getPageCount() === thesisPages + src.getPageCount() && src.getPageCount() > 1, `${thesisPages} + ${src.getPageCount()}`);
     check("the thesis PDF's facts hold no amount of money, and an amount would be caught", !factsHoldMoney(d.facts) && factsHoldMoney([{ label: "Held", value: "$56,119", detail: null, tone: "neutral" }]));
     check("every picture on the thesis and its finds is read once", picturesOf({ figures: [...figures, figures[1]], hunted: finds }).length === 2);
     const g = figureGeometry(line)!;
@@ -234,7 +306,7 @@ async function main() {
     check("a thesis renders to a PDF marked Invariant, in Inter, with its picture", bufT.subarray(0, 5).toString() === "%PDF-" && /Invariant/.test(rawT) && /Inter/.test(rawT) && /\/Subtype\s*\/Image/.test(rawT), `${bufT.length} bytes`);
     check("the file is named for the thesis and the day", thesisPdfName(d) === "MA thesis 2026-10-20.pdf");
     const market = theses.markets[0];
-    const bufMk = await renderToBuffer(createElement(ThesisPdf, { d: { ...d, kind: "market", title: market.title, subtitle: "Market thesis", facts: [], signals: [], valuation: null, results: null, figures: [], evidence: [], hunted: shownFinds(huntFor(hunter, huntKey({ kind: "market", id: market.id }))) }, pictures: {} }) as unknown as ReactElement<DocumentProps>);
+    const bufMk = await renderToBuffer(createElement(ThesisPdf, { d: { ...d, kind: "market", title: market.title, subtitle: "Market thesis", facts: [], owed: [], signals: [], valuation: null, figures: [], evidence: [], hunted: shownFinds(huntFor(hunter, huntKey({ kind: "market", id: market.id }))) }, pictures: {} }) as unknown as ReactElement<DocumentProps>);
     check("a market thesis with no facts or figures renders too", bufMk.subarray(0, 5).toString() === "%PDF-");
   }
   if (failures.length) {

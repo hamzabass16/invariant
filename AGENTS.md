@@ -2549,6 +2549,25 @@ price or payment code is added), and the public face is the demo.
   per share. Its pictures are read once from their public addresses
   (`publicPicture` in `lib/custom-data-run.ts`, PNG or JPEG, the same
   checks as Add data); one that cannot be read is named with its page.
+  Since 4 Dec 2026 (Hamza: "everything in the whole page should show ...
+  except obviously the DCF thing ... all research should show ... The
+  earnings report as an embedded PDF, everything") it follows the page's
+  slots (`stockThesisPdf`, `marketThesisPdf`): what is still owed, every
+  research document laid out as the page draws it (`researchPdf`; a written
+  report not laid out yet from its Markdown, `markdownSections`, each web
+  address a numbered reference under Sources), what the price assumes
+  (`pricedInSection`), the peers (`peersSection`, `thesisPeers` in
+  `lib/peers.ts`, shared with the page), the latest results
+  (`resultsSection`), the study and the archive, a market thesis's
+  indicators and basket; the calculator, the DCF and every control are left
+  out. The ready earnings report (`renderReportDocPdf`) and every research
+  PDF as filed (`readResearchFile`) are bound in whole after the thesis with
+  pdf-lib (`renderThesisPdf`, `MAX_BOUND_BYTES`, the thesis listing each
+  with its first page), and the response is streamed past Vercel's 4.5 MB
+  limit (`pdfResponse`). The footer is a fixed View whose text is new on
+  each page: a fixed Text's line height is resolved again on every page and
+  grew until react-pdf threw. A word longer than a line is split where a
+  line may break (`pdfWordParts`, the hyphenation callback for every PDF).
   `npm run check:pdf`.
 - **One notification after each close** (Hamza, 20 Oct 2026). Notifications
   carries On this device (`PushCard`, `components/notifications/push-card.tsx`):

@@ -1,5 +1,12 @@
 # Changelog
 
+## 4 Dec 2026 (the whole thesis in its PDF)
+
+- Export as PDF on a thesis now carries everything on its page except the calculator, the DCF and the buttons: what is still owed, every research document laid out in full, what the price assumes, the thesis against its peers and its sector, the latest results, the study and the archive; a market thesis also carries its indicators and its basket against SPY.
+- The latest earnings report and every research PDF added to the thesis are bound in whole after it, and the thesis lists each with the page it starts on.
+- A report your Claude wrote shows each web address as a numbered reference listed under Sources, so no address runs past the margin.
+- The page number at the foot of every page of a thesis PDF now shows on every page; past the second page it was drawn off the page, and a long thesis failed to export.
+
 ## 4 Dec 2026 (the analyst on the shared runtime)
 
 - The Analyst now runs on the same runtime as every other agent, without LangChain: each step is held to your monthly AI cap, counted on Agents against its own switch and ceiling, given its approved lessons, sent with its prompt cached and to the newest model of its tier. A tool the analyst calls with the wrong input, or one that fails, comes back to it as an error to correct, and the rest of its calls still run.

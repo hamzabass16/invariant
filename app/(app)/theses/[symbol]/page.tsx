@@ -42,8 +42,7 @@ import { listingRate } from "@/lib/markets-feed";
 import { companyHref } from "@/lib/company";
 import { historiesFor } from "@/lib/company-run";
 import { PeerValuation } from "@/components/company/peer-valuation";
-import { multiplesAt } from "@/lib/forward";
-import { peerComparison } from "@/lib/peers";
+import { thesisPeers } from "@/lib/peers";
 import { valuationDefaults } from "@/lib/valuation";
 import { proposalFor } from "@/lib/thesis-review";
 import { huntFor, huntKey } from "@/lib/thesis-hunter";
@@ -112,11 +111,7 @@ export default async function ThesisPage({ params }: { params: Promise<{ symbol:
   const histories = await historiesFor(symbol, ws.filings?.bySymbol[symbol] ?? null, holding?.currency ?? "USD", ws.mode === "demo", today);
   const filing = ws.filings?.bySymbol[symbol] ?? null;
   const screener = on("thesis_peers") ? await screenerFor(ws) : null;
-  const listed = screener?.file.bySymbol[symbol];
-  const peerValues: Record<string, number | null | undefined> = { ...(filing && !filing.error ? filing.values : {}), ...(holding?.fundamentals ?? {}) };
-  // A watchlist company has no price of its own: its multiples are read at the last close, as on its company page.
-  if (!holding && (filing?.perShareCurrency ?? "USD") === "USD") for (const [k, v] of Object.entries(multiplesAt(histories.price ?? null, filing?.perShareTtm ?? []))) if (peerValues[k] === null || peerValues[k] === undefined) peerValues[k] = v;
-  const peers = screener ? peerComparison({ symbol, sector: filing?.sector ?? listed?.sector ?? null, subIndustry: filing?.subIndustry ?? listed?.subIndustry ?? null, sic: filing?.sic ?? listed?.sic ?? null, values: peerValues }, Object.values(screener.file.bySymbol)) : null;
+  const peers = screener ? thesisPeers({ symbol, filing, fundamentals: holding?.fundamentals ?? null, held: !!holding, lastClose: histories.price ?? null, listed: screener.file.bySymbol[symbol], companies: Object.values(screener.file.bySymbol) }) : null;
   const rec = f.record;
   const earlier = f.reports.slice(1);
   const otherStudies = f.studies.filter((s) => s.id !== f.study?.id);
