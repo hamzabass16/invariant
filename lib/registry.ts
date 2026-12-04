@@ -654,7 +654,7 @@ export async function communityProfiles(): Promise<{ profiles: CommunityProfile[
 }
 
 /** What a shared row is: the screener's row (lib/screener.ts), a company page's read (lib/filings.ts), what a top fund says it does, by the fund's id (lib/fund-creeds.ts), an ETF's monthly flows by its ticker, a trust's N-PORT filings by series, by its CIK (lib/etf-flows.ts), or a followed company's next results day for the results watch's gate (lib/wake.ts), never who follows it. */
-export type SharedKind = "screen" | "page" | "fund" | "etf_flow" | "nport_index" | "flow" | "eco" | "results";
+export type SharedKind = "screen" | "page" | "fund" | "etf_flow" | "nport_index" | "flow" | "eco" | "core" | "results";
 
 export type SharedFigures = { symbol: string; entry: unknown; readAt: string };
 

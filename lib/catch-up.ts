@@ -274,6 +274,13 @@ export async function catchUpOnOpen(ws: Workspace): Promise<void> {
       } catch (e) {
         console.error(`[catch-up] ecosystem: ${e instanceof SyncError ? (e.logDetail ?? "failed") : "unexpected error"}`);
       }
+      // And its core business from the same kind of report (Hamza, 4 Dec 2026), one at a time.
+      try {
+        const { coreOnOpen } = await import("@/lib/company-core-run");
+        await coreOnOpen(vault, ecoSymbols, contact, at);
+      } catch (e) {
+        console.error(`[catch-up] core business: ${e instanceof SyncError ? (e.logDetail ?? "failed") : "unexpected error"}`);
+      }
     }
     // The screener's next few companies and the top funds due a look (Hamza, 21 Oct 2026); the 05:00 run takes the rest.
     if (contact) {

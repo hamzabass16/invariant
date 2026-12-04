@@ -46,6 +46,10 @@ import { consensusPe, estimateBars, multiplesAt } from "@/lib/forward";
 import { EstimatesCard } from "@/components/company/estimates";
 import { EcosystemCard, ecosystemWaiting } from "@/components/company/ecosystem";
 import { ecosystemFor } from "@/lib/ecosystem-run";
+import { CoreBusiness } from "@/components/company/core-business";
+import { coreWaiting } from "@/lib/company-core";
+import { coreDueOnPage, coreFor, coreOnPage } from "@/lib/company-core-run";
+import { after } from "next/server";
 import { registryAvailable } from "@/lib/registry";
 import { peerComparison } from "@/lib/peers";
 import { HISTORY_DAYS, historyMetricFor } from "@/lib/valuation-history";
@@ -118,6 +122,10 @@ export default async function CompanyPage({ params }: { params: Promise<{ symbol
   // The companies its annual report names, read once per report for everyone (Hamza, 21 Nov 2026); the demo reads none.
   const registry = !demo && registryAvailable();
   const eco = registry ? await ecosystemFor(symbol) : null;
+  // What the company does, from its own annual report, before any figure (Hamza, 4 Dec 2026): read once for everyone, and on opening a page that has none.
+  const core = registry ? await coreFor(symbol) : null;
+  const readingCore = registry && !!contact && (await coreDueOnPage(symbol, core, new Date()));
+  if (readingCore) after(() => coreOnPage(symbol, core, contact!));
   const estimates = filing?.consensus?.years.length ? estimateBars(filing && !filing.error ? filing.years : null, filing.consensus, filedCcy) : [];
   const brief = briefReport(report, today);
   const next = nextReport(earnings.entries, symbol, today);
@@ -227,6 +235,15 @@ export default async function CompanyPage({ params }: { params: Promise<{ symbol
           {/* The brief is the company now, in parts (Hamza, 20 Oct 2026: the report after the results is one part of it, never the whole).
               Each part runs across the page with its own two halves, so neither sits beside an empty side (Hamza, 3 Dec 2026). */}
           <div className="grid grid-cols-1 gap-4">
+            <CoreBusiness
+              symbol={symbol}
+              core={core}
+              waiting={coreWaiting(core, { demo, registry, contact: !!contact, reading: readingCore })}
+              reading={readingCore}
+              thesis={thesisText ? { text: thesisText, on: thesis?.updatedAt ? longDate(thesis.updatedAt.slice(0, 10)) : null } : null}
+              canWrite={!!(holding || record)}
+              filedOn={core?.filed ? longDate(core.filed) : null}
+            />
             {brief ? (
               <div className="card px-4 py-4 lg:grid lg:grid-cols-2 lg:gap-x-10 lg:px-6">
                 <div className="min-w-0">
@@ -311,20 +328,10 @@ export default async function CompanyPage({ params }: { params: Promise<{ symbol
                     </dd>
                   </div>
                 ) : null}
-                {thesisText ? (
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                    <dt className="text-text-secondary">Your thesis</dt>
-                    <dd className="min-w-0 text-right">
-                      <Link href={`/theses/${encodeURIComponent(symbol)}` as Route} className="text-accent-text">
-                        On file{thesis?.updatedAt ? `, ${longDate(thesis.updatedAt.slice(0, 10))}` : ""}
-                      </Link>
-                    </dd>
-                  </div>
-                ) : null}
               </dl>
             </div>
           </div>
-          <p className="mt-2 px-1 text-caption text-text-tertiary">{brief ? `The week's headlines and filings, and for ${BRIEF_DAYS} days after the results the report after them, with how the stock took them.` : `The week's headlines and filings. For ${BRIEF_DAYS} days after ${next ? `the results on ${longDate(next.date)}` : "the next results"}, the report after them joins the brief.`}</p>
+          <p className="mt-2 px-1 text-caption text-text-tertiary">{brief ? `What the company does, from its annual report; the week's headlines and filings, and for ${BRIEF_DAYS} days after the results the report after them, with how the stock took them.` : `What the company does, from its annual report, and the week's headlines and filings. For ${BRIEF_DAYS} days after ${next ? `the results on ${longDate(next.date)}` : "the next results"}, the report after them joins the brief.`}</p>
         </section>
 
         <section className="mb-8" aria-labelledby="figures">
@@ -399,7 +406,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ symbol
 
         <section className="mb-8 grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
           {year.length > 1 ? (
-            <LineChart title="Price, past year" subtitle={`Daily closes, ${ccy}`} dates={year.map((p) => p.date)} series={[{ key: "price", label: symbol, color: "var(--series-hcmp)", values: year.map((p) => p.value) }]} format="num2" height={240} tableCaption={`${symbol} daily closes, past year`} tableEvery={5} />
+            <LineChart title="Price, past year" subtitle={`Daily closes, ${ccy}`} dates={year.map((p) => p.date)} series={[{ key: "price", label: symbol, color: "var(--series-hcmp)", values: year.map((p) => p.value) }]} format="num2" height={420} tableCaption={`${symbol} daily closes, past year`} tableEvery={5} />
           ) : (
             <p className="card px-4 py-3 text-footnote text-text-secondary">{closes.problems[0] ?? "No closes came back."}</p>
           )}
@@ -427,7 +434,8 @@ export default async function CompanyPage({ params }: { params: Promise<{ symbol
         <section className="mb-8 grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div className="card px-4 py-4">
             <h2 className="section-header mb-2">Your thesis</h2>
-            {thesisText ? <p className="text-subhead">{thesisText}</p> : <p className="text-footnote text-text-secondary">No thesis written yet.</p>}
+            {/* Its words open the brief, under the template's question; here, where the rest of it is. */}
+            {thesisText ? <p className="text-subhead">{`Its opening words are in the brief above${thesis?.updatedAt ? `; kept ${longDate(thesis.updatedAt.slice(0, 10))}` : ""}. Its pillars, what to watch and your valuation are on Theses.`}</p> : <p className="text-footnote text-text-secondary">No thesis written yet.</p>}
             <Link href={`/theses/${encodeURIComponent(symbol)}` as Route} className="mt-3 inline-block text-subhead text-accent-text">
               {thesisText ? "The thesis, its pillars and the valuation" : "Write one, with the valuation calculator"}
             </Link>

@@ -17,6 +17,7 @@ import { closenessOf, filingOf, fundFilings, FUNDS, FUNDS_READ, fundsDue, infoTa
 import { readFileSync } from "node:fs";
 import { creedMatch, creedMethodology, creedRequestBody, creedsDue, creedSchema, creedThesis, CREED_REFRESH_DAYS, CREED_RETRY_DAYS, CREED_VERSION, failedCreed, fundNameOf, fundThesisTaken, lensOf, matchWords, parseCreedResponse, printedIn, rankByCreed, STATED_SECTION, takeFundThesis, themesOf, type FundCreed } from "../lib/fund-creeds";
 import { MAX_MARKET_THESES } from "../lib/theses";
+import { withoutRunningHeads, coreCandidate, coreNeedsRead, coreRequestBody, coreSection, coreWaiting, companyCoreSchema, CORE_MAX_CHARS, CORE_QUESTIONS, CORE_RECHECK_DAYS, CORE_VERSION, failedCore, parseCoreResponse } from "../lib/company-core";
 import { businessSections, ecoCandidate, ecoGroups, ecoNeedsRead, ecoRequestBody, ecosystemSchema, ECO_MAX_CHARS, ECO_RECHECK_DAYS, ECO_RETRY_DAYS, ECO_VERSION, failedEco, latestAnnualOf, parseEcoResponse } from "../lib/ecosystem";
 
 import { foreignFiler, segmentChart } from "../lib/company";
@@ -1217,6 +1218,50 @@ check("a fundamentals figure needs data before research and computes after", bef
   const bad = failedEco(null, "NVDA", null, "2026-11-20T05:00:00Z", "No report.");
   check("ecosystem: a failed read waits its days; over a good one the good one stays", !ecoCandidate(bad, now) && ecoCandidate(bad, new Date(Date.parse("2026-11-20T05:00:00Z") + ECO_RETRY_DAYS * 86_400_000)) && failedEco(good, "NVDA", null, "2026-11-20T05:00:00Z", "x").accession === good.accession && !failedEco(good, "NVDA", null, "2026-11-20T05:00:00Z", "x").error);
   check("ecosystem: the same report is not read again, a newer one is", !ecoNeedsRead(good, { accession: "0001-26-000002", form: "10-K", filed: "2026-02-10", primary: "k.htm" }) && ecoNeedsRead(good, { accession: "0001-27-000001", form: "10-K", filed: "2027-02-10", primary: "k.htm" }) && ecoNeedsRead({ ...good, version: 0 }, { accession: "0001-26-000002", form: "10-K", filed: null, primary: "k.htm" }));
+}
+
+// The core business from the company's own annual report, before any figure (Hamza, 4 Dec 2026)
+{
+  const filler = "The company designs graphics processors and the software that runs on them. ".repeat(40);
+  const report = `Table of contents Item 1. Business 3 Item 1A. Risk Factors 12 Item 2. Properties 20\n\nItem 1. Business\nAcme Chips designs accelerated computing platforms for data centers, gaming and automotive customers.\nOur customers include cloud service providers, consumer internet companies, enterprises and PC makers.\nWe estimate our total addressable market at approximately $1 trillion.\n${filler}Our Compute & Networking segment includes data center platforms. Our Graphics segment includes GeForce gaming GPUs.\nWe believe our full-stack platform and our large developer ecosystem set us apart from competitors.\nThe risks are described in Item 1A. Risk Factors of this report, and our competitors are many.\nItem 1A. Risk Factors\nOur sales are concentrated in a few customers.\nItem 2. Properties\nWe lease offices.`;
+  const part = coreSection(report, "10-K");
+  check("core: the business section read without the risk factors or the properties, the table of contents skipped", part.found && part.text.startsWith("Item 1. Business\n") && part.text.includes("set us apart") && !part.text.includes("concentrated in a few") && !part.text.includes("We lease offices") && !part.cut, part.text.slice(-120));
+  check("core: a cross-reference to the risk factors inside a sentence does not cut the business", part.text.includes("described in Item 1A. Risk Factors of this report"));
+  const piped = coreSection(`INDEX\nItem 1. | Business\n| 3\nItem 1A. | Risk Factors\n| 6\nPART I\nItem 1. | Business |\n${"Amazon serves consumers through its online stores. ".repeat(60)}\nItem 1A. | Risk Factors\nRisks.`, "10-K");
+  check("core: a heading split by a table cell's bar is found, the index skipped", piped.found && piped.text.startsWith("Item 1. | Business |") && !piped.text.includes("Risks."), piped.text.slice(0, 60));
+  const heads = withoutRunningHeads(Array.from({ length: 10 }, (_, i) => `| Annual Report 2025\n| ${i}\nPage ${i} text that runs past eighty characters so that it is kept whole as a paragraph here.`).join("\n"));
+  check("core: a running head repeated on every page is dropped, the paragraphs kept", !heads.includes("Annual Report 2025") && (heads.match(/Page \d text/g) ?? []).length === 10);
+  const spaced = parseCoreResponse({ content: [{ type: "tool_use", name: "record_core_business", input: { summary: { words: "ASML makes lithography systems for chipmakers.", quote: "ASML has been helping microchip manufacturers power technology forward since 1984." } } }] }, "At a glance\nASM L has been helping microchip\nmanufacturers power technology forward\nsince 1984. More.");
+  check("core: a quote is found across a stray space inside a word and the report's line breaks", spaced.ok, JSON.stringify(spaced));
+  check("core: a long section is cut to its limit, said so", (() => { const p = coreSection(`Item 1. Business\n${"y".repeat(CORE_MAX_CHARS * 2)}\nItem 2. Properties\nz`, "10-K"); return p.cut && p.text.length === CORE_MAX_CHARS; })());
+  const body = coreRequestBody({ symbol: "ACME", name: "Acme Chips" }, { form: "10-K", filed: "2026-02-10" }, part.text) as { tools: { name?: string }[]; tool_choice: { type: string }; system: string };
+  check("core: one tool, no web search, the choice left to the model, no forecast or advice asked", body.tools.length === 1 && body.tools[0].name === "record_core_business" && body.tool_choice.type === "auto" && /never a forecast/i.test(body.system));
+  check("core: the template's questions in its order, the thesis the person's own", Object.values(CORE_QUESTIONS).join("|") === "Business summary|Who's their customer?|TAM and business segments|What makes them different?|What is the investment thesis?");
+  const call = (input: unknown) => ({ content: [{ type: "tool_use", name: "record_core_business", input }] });
+  const parsed = parseCoreResponse(call({
+    summary: { words: "Acme Chips designs accelerated computing platforms used in data centers, gaming and cars.", quote: "Acme Chips designs accelerated computing platforms for data centers, gaming and automotive customers." },
+    customers: { words: "Cloud providers, internet companies, enterprises and PC makers.", quote: "Our customers include cloud service providers, consumer internet companies, enterprises and PC makers." },
+    market: { words: "The company puts its addressable market at about $1 trillion.", quote: "We estimate our total addressable market at approximately $1 trillion." },
+    different: { words: "It says its platform serves 40 million developers.", quote: "We believe our full-stack platform and our large developer ecosystem set us apart from competitors." },
+    segments: [
+      { name: "Compute & Networking", words: "Data center platforms.", quote: "Our Compute & Networking segment includes data center platforms." },
+      { name: "Graphics", words: "Gaming GPUs.", quote: "Our Graphics segment includes GeForce gaming GPUs." },
+      { name: "Automotive", words: "Self-driving chips.", quote: "Our Automotive segment sells self-driving chips to carmakers." },
+      { name: "Graphics", words: "Gaming GPUs.", quote: "Our Graphics segment includes GeForce gaming GPUs." },
+    ],
+  }), part.text);
+  check("core: an answer kept only when its quote is printed; a made-up quote, a repeat and a figure the quote does not print dropped", parsed.ok && parsed.summary !== null && parsed.customers !== null && parsed.market !== null && parsed.different === null && parsed.segments.length === 2 && parsed.dropped === 3, JSON.stringify(parsed));
+  check("core: a market size kept when its quote prints it", parsed.ok && parsed.market?.words.includes("$1 trillion") === true);
+  const noSummary = parseCoreResponse(call({ summary: { words: "Acme sells shoes.", quote: "Acme Chips sells running shoes to athletes everywhere." } }), part.text);
+  check("core: a reading whose summary the report does not print is none", !noSummary.ok);
+  check("core: an answer in words is no reading", !parseCoreResponse({ content: [{ type: "text", text: "Acme makes chips" }] }, part.text).ok);
+  const now = new Date("2026-12-04T05:00:00Z");
+  const good = companyCoreSchema.parse({ symbol: "ACME", form: "10-K", accession: "0001-26-000002", filed: "2026-02-10", url: null, readAt: "2026-02-12T05:00:00Z", model: "m", summary: { words: "w", quote: "q" }, customers: null, market: null, segments: [], different: null, dropped: 0, note: null, version: CORE_VERSION });
+  check("core: none kept is due; a report read this year is not; a year on it is asked weekly", coreCandidate(null, now) && !coreCandidate({ ...good, filed: "2026-06-01" }, now) && !coreCandidate(good, now) && coreCandidate(good, new Date(Date.parse("2026-02-10") + CORE_RECHECK_DAYS * 86_400_000)) && !coreCandidate({ ...good, checkedAt: new Date(Date.parse("2026-02-10") + (CORE_RECHECK_DAYS - 1) * 86_400_000).toISOString() }, new Date(Date.parse("2026-02-10") + CORE_RECHECK_DAYS * 86_400_000)));
+  const bad = failedCore(null, "ACME", null, "2026-12-03T05:00:00Z", "No report.");
+  check("core: a failed read waits its days; over a good one the good one stays", !coreCandidate(bad, now) && failedCore(good, "ACME", null, "2026-12-03T05:00:00Z", "x").summary !== null && !failedCore(good, "ACME", null, "2026-12-03T05:00:00Z", "x").error);
+  check("core: the same report is not read again, a newer one is", !coreNeedsRead(good, { accession: "0001-26-000002", form: "10-K", filed: "2026-02-10", primary: "k.htm" }) && coreNeedsRead(good, { accession: "0001-27-000001", form: "10-K", filed: "2027-02-10", primary: "k.htm" }) && coreNeedsRead({ ...good, version: 0 }, { accession: "0001-26-000002", form: "10-K", filed: null, primary: "k.htm" }));
+  check("core: the demo says it reads none; a page being read says so", /demo/.test(coreWaiting(null, { demo: true, registry: false, contact: false, reading: false })) && /Being read/.test(coreWaiting(null, { demo: false, registry: true, contact: true, reading: true })));
 }
 
 // A company that does not file with the SEC: Yahoo Finance's fundamentals, laid into the facts reader's shape and marked as Yahoo's (Hamza, 4 Dec 2026)

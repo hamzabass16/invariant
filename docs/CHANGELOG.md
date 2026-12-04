@@ -1,5 +1,10 @@
 # Changelog
 
+## 4 Dec 2026 (what the company does, at the top of its page)
+
+- A company page's brief now opens with the core business, in the order of the stock template's first section: the business summary, who its customer is, the market it serves and its segments, what makes it different, and your investment thesis. The answers come from the company's latest annual report (10-K, 20-F or 40-F), each with the report's own sentence behind it, which opens under the answer; an answer is kept only when the report prints that sentence and every figure in it. The thesis is yours, from Theses.
+- It is read once per annual report for everyone: the S&P 500 and the Nasdaq-100 each morning, a company you hold or watch when you open the app, and any other company when you open its page, which says it is being read and shows it within a minute.
+
 ## 4 Dec 2026 (listings abroad and funds named by ISIN)
 
 - A company that does not file with the SEC (AIXTRON on Xetra, Nestlé in Zurich, a share in Athens or Tokyo) now has fundamentals: its income statement, balance sheet, cash flow, margins, P/E, EV and free cash flow figures come from Yahoo Finance's public fundamentals, read the same way as the SEC's. The SEC stays first for every company it lists. The company page and every note say the figures are Yahoo Finance's and not checked against the company's own report; the EPS is the net income over the shares outstanding, said so, since Yahoo gives no diluted EPS; and when neither source has the company, the page says so plainly. Insiders, short interest, segments and geography stay the SEC's and FINRA's alone.

@@ -27,6 +27,7 @@ import { WATCH_MODEL } from "../lib/property-watch";
 import { PROSE_MODEL } from "../lib/report";
 import { CREED_MODEL } from "../lib/fund-creeds";
 import { ECO_MODEL } from "../lib/ecosystem";
+import { CORE_MODEL } from "../lib/company-core";
 import { RESEARCH_MODEL } from "../lib/research-prompt";
 import { NEWS_MODEL } from "../lib/review";
 import { SCREEN_WORDS_MODEL } from "../lib/screen-words";
@@ -249,11 +250,11 @@ check("the agents' server module is the one that calls a model for them", /callM
     ["newsletter_reader", "newsletter", NEWSLETTER_MODEL], ["newsletter_reader", "podcast", PODCAST_MODEL],
     ["property_watch", "watch", WATCH_MODEL], ["words", "watcher", WATCHER_MODEL], ["words", "screen", SCREEN_WORDS_MODEL], ["words", "data", DATA_MODEL],
     ["analyst", "plan", ANALYST_MODEL], ["methodology", "draft", DEFAULT_MODEL], ["methodology", "evaluation", EVAL_MODEL], ["perf_insights", "read", INSIGHT_MODEL],
-    ["planner", "plan", PLANNER_MODEL], ["lenses", "read", LENS_MODEL], ["agent_builder", "compile", COMPILE_MODEL], ["fund_creeds", "read", CREED_MODEL], ["ecosystem", "read", ECO_MODEL],
+    ["planner", "plan", PLANNER_MODEL], ["lenses", "read", LENS_MODEL], ["agent_builder", "compile", COMPILE_MODEL], ["fund_creeds", "read", CREED_MODEL], ["ecosystem", "read", ECO_MODEL], ["core_business", "read", CORE_MODEL],
   ];
   const wrong = sites.filter(([a, st, m]) => stepOf(a, st)?.tier !== tierOfModel(m));
   check("each step's tier on its contract is the tier its call runs on", !wrong.length, JSON.stringify(wrong));
-  const files = ["lib/methodology-draft.ts", "lib/words-run.ts", "lib/inbox-run.ts", "lib/earnings-call-run.ts", "lib/perf-insights-run.ts", "lib/market-recap-run.ts", "lib/methodology-evaluation-run.ts", "lib/property-watch-run.ts", "lib/custom-data-run.ts", "lib/thesis-review-run.ts", "lib/podcasts-run.ts", "lib/statements-run.ts", "lib/report-run.ts", "lib/earnings-run.ts", "lib/analyst-agent.ts", "lib/agents-run.ts", "lib/fund-creeds-run.ts", "lib/ecosystem-run.ts"];
+  const files = ["lib/methodology-draft.ts", "lib/words-run.ts", "lib/inbox-run.ts", "lib/earnings-call-run.ts", "lib/perf-insights-run.ts", "lib/market-recap-run.ts", "lib/methodology-evaluation-run.ts", "lib/property-watch-run.ts", "lib/custom-data-run.ts", "lib/thesis-review-run.ts", "lib/podcasts-run.ts", "lib/statements-run.ts", "lib/report-run.ts", "lib/earnings-run.ts", "lib/analyst-agent.ts", "lib/agents-run.ts", "lib/fund-creeds-run.ts", "lib/ecosystem-run.ts", "lib/company-core-run.ts"];
   const tagged = files.flatMap((f) => [...read(f).matchAll(/agent: "(\w+)", step: "(\w+)"/g)].map((m) => [m[1], m[2]] as const));
   const unknown = tagged.filter(([a, st]) => !stepOf(a, st));
   check("every tag in the code names a step its contract has", tagged.length >= sites.length && !unknown.length, JSON.stringify(unknown));

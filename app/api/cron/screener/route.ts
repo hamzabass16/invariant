@@ -4,6 +4,8 @@ import { readEtfFlows } from "@/lib/etf-flows-run";
 import { readFlowSources } from "@/lib/flows-run";
 import { readFundCreeds } from "@/lib/fund-creeds-run";
 import { ECO_PER_RUN } from "@/lib/ecosystem";
+import { CORE_PER_RUN } from "@/lib/company-core";
+import { readCores } from "@/lib/company-core-run";
 import { readEcosystems } from "@/lib/ecosystem-run";
 import { usageWords } from "@/lib/db-usage";
 import { runAsJobs } from "@/lib/jobs-run";
@@ -27,6 +29,7 @@ const FLOWS_BUDGET_MS = 120_000;
 const SOURCES_BUDGET_MS = 90_000;
 /** The companies' ecosystems from their annual reports, read for everyone after them, at most. */
 const ECO_BUDGET_MS = 90_000;
+const CORE_BUDGET_MS = 60_000;
 
 /**
  * The screener's and the top funds' daily pass, called by Vercel's cron at
@@ -54,7 +57,7 @@ export async function GET(request: Request) {
   if (!registryAvailable()) return Response.json({ status: "not-configured", reason: "Set DATABASE_URL and REPORT_KEY to turn on scheduled runs." }, { status: 503 });
   const now = new Date();
   const started = Date.now();
-  const summary = { shared: 0, creeds: 0, flows: 0, sources: 0, eco: 0, failed: [] as string[] };
+  const summary = { shared: 0, creeds: 0, flows: 0, sources: 0, eco: 0, core: 0, failed: [] as string[] };
   // The database's compute this month, one line a day, so the drop after 25 Nov 2026 can be checked in the logs.
   await databaseUsage()
     .then((u) => (u ? logEvent("info", "db.usage", { cuHours: Math.round(u.cuHours * 10) / 10, activeHours: Math.round(u.activeHours), plan: u.plan, words: usageWords(u, now) }) : undefined))
@@ -90,9 +93,15 @@ export async function GET(request: Request) {
       console.error(`[screener] ecosystems failed: ${err instanceof SyncError ? (err.logDetail ?? "failed") : "unexpected error"}`);
       summary.failed.push(err instanceof SyncError ? err.message : "The companies' ecosystems could not be read.");
     }
+    try {
+      summary.core = (await readCores(now, CORE_PER_RUN, CORE_BUDGET_MS)).read;
+    } catch (err) {
+      console.error(`[screener] businesses failed: ${err instanceof SyncError ? (err.logDetail ?? "failed") : "unexpected error"}`);
+      summary.failed.push(err instanceof SyncError ? err.message : "The companies' businesses could not be read.");
+    }
     // Two workers at a time: each reads its companies three at a time, within the SEC's ten requests a second.
     const run = await runAsJobs("screener", request, now, 2, started);
-    console.info(`[screener] shared ${summary.shared}, creeds ${summary.creeds}, flows ${summary.flows}, sources ${summary.sources}, eco ${summary.eco}, queued ${run.queued}, ran ${run.ran}, failed ${run.failed}`);
+    console.info(`[screener] shared ${summary.shared}, creeds ${summary.creeds}, flows ${summary.flows}, sources ${summary.sources}, eco ${summary.eco}, core ${summary.core}, queued ${run.queued}, ran ${run.ran}, failed ${run.failed}`);
     return Response.json({ status: summary.failed.length || run.failed ? "partial" : "ok", ...summary, ...run, failed: summary.failed, jobsFailed: run.failed }, { status: 200 });
   } catch (e) {
     console.error(`[screener] run failed: ${e instanceof SyncError ? (e.logDetail ?? "failed") : "unexpected error"}`);
