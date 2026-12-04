@@ -1,5 +1,9 @@
 # Changelog
 
+## 4 Dec 2026 (the newest HCMP methodology to choose)
+
+- Choosing a ready-made methodology now offers HCMP Investment Methodology v3.6, the version adopted on 1 Dec 2026, instead of v3.4: Engines and Diversifiers, a fund or macro Diversifier capped at 5% each and 10% together, the diversification test, peers by SIC code, banks, insurers and transport kept out of the Compounding Machines by industry, and the cash buffer. Its card names the version and the day it was adopted. Someone who adopted an earlier version keeps theirs until they choose again.
+
 ## 4 Dec 2026 (evidence you can correct, proposals you can amend, watch items watched)
 
 - An entry under Added to the thesis can be edited or removed: what it is, what it says and what it changed. Correcting an entry does not change the thesis.

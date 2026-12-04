@@ -52,7 +52,13 @@ for (const e of LIBRARY) {
 // HCMP in particular: the archetypes, caps and what the app says it cannot count.
 const hcmp = libraryEntry("hcmp")!;
 const m = adoptMethodology(hcmp);
-check("HCMP: three archetypes with 10, 20 and 5% caps", capsFor(m).map((c) => `${c.classId}:${c.cap}`).sort().join(",") === "cm:10,dg:5,tr:20");
+check("HCMP: three archetypes with 10, 20 and 5% caps, and the 5% cap on each fund", capsFor(m).map((c) => `${c.classId}:${c.cap}`).sort().join(",") === "compounding_machine:10,disruptive_growth:5,null:5,transitional:20", capsFor(m).map((c) => `${c.classId}:${c.cap}`).sort().join(","));
+// The library carries the version its author adopted last, laid by `npm run library:hcmp` (Hamza, 4 Dec 2026).
+const hcmpFile = JSON.parse(readFileSync("data/library/hcmp.methodology.json", "utf8"));
+const versionOf = (s: string) => /v(\d+(?:\.\d+)*)/.exec(s)?.[1] ?? null;
+check("HCMP: the card's name is the file's, the version the source names, adopted on a day", hcmp.name === hcmpFile.name && versionOf(hcmp.name) !== null && versionOf(hcmp.name) === versionOf(hcmpFile.source.title) && /^\d{4}-\d{2}-\d{2}$/.test(hcmpFile.adopted ?? "") && hcmpFile.source.title.includes(hcmpFile.adopted));
+check("HCMP: v3.6 or later, with the Diversifier caps", (([a, b]) => a * 100 + (b ?? 0))((versionOf(hcmp.name) ?? "0").split(".").map(Number)) >= 306 && m.rules.some((r) => r.id === "diversifier-each-cap" && r.test?.limit === 5) && m.rules.some((r) => r.id === "diversifier-aggregate-cap" && r.test?.limit === 10));
+check("HCMP: the summary names the version and its day", hcmp.summary[0].includes(hcmpFile.adopted));
 check("HCMP: sixteen template sections, classification and kill signals among them", hcmp.template!.sections.length === 16 && hcmp.template!.sections.some((s) => s.id === "classification" && s.tags.includes("classes")) && hcmp.template!.sections.some((s) => s.id === "kill-signals" && s.tags.includes("exit")));
 check("HCMP: the sale reasons and the vote are rules the owner checks", m.rules.some((r) => !r.test && /Quality Erosion/.test(r.text)) && m.rules.some((r) => !r.test && /vote/i.test(r.text)));
 const ctx = contextFor(dani, "2026-10-11", m);

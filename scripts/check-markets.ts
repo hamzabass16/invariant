@@ -212,7 +212,10 @@ check("a minimum above the count of criteria does not validate", !methodologySch
 check("the class in words carries the gate and the count", /at most 20; then at least 5 of 7: Return on invested capital at least 20/.test(classWords(cm)) && !/at least/.test(classWords(dg).split(":")[0]), classWords(cm));
 
 // --- The library and the screen -----------------------------------------------------
-const hcmp = adoptMethodology(libraryEntry("hcmp")!);
+// The class test's mechanics are held on v3.4 as it was written (a fixture), since the library follows the author's newest version (Hamza, 4 Dec 2026).
+const hcmp = methodologySchema.parse({ ...JSON.parse(readFileSync("scripts/fixtures/hcmp-v3.4.methodology.json", "utf8")), adopted: null, origin: "library" });
+const current = adoptMethodology(libraryEntry("hcmp")!);
+check("the library's HCMP keeps the 71% and 57% shares behind the engine gate", current.classes.some((c) => c.minimumShare === 71 && c.required?.[0].field === "engine_growth_pct" && c.criteria.length === 7) && current.classes.some((c) => c.minimumShare === 57));
 check("HCMP's archetypes count 71% and 57% of the measurable thresholds behind a growth gate", hcmp.classes.find((c) => c.id === "cm")?.minimumShare === 71 && hcmp.classes.find((c) => c.id === "tr")?.minimumShare === 57 && hcmp.classes.find((c) => c.id === "cm")?.required?.[0].field === "engine_growth_pct" && hcmp.classes.find((c) => c.id === "cm")?.criteria.length === 7);
 // The v3.4 measurement rules, as the library writes them: C4 (ROIC on NOPAT at 21%, non-positive capital passes, goodwill), C6 (FCF less intangibles, a lender is not measured), C7 (net interest for a net-cash company), C8 (margin against the prior year).
 const hcmpCm = hcmp.classes.find((c) => c.id === "cm")!;

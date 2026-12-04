@@ -2591,6 +2591,13 @@ price or payment code is added), and the public face is the demo.
   carries rules, classes and figures and nothing of anyone's portfolio, book,
   Decision Log or figures; a class in it is criteria on fields, never a list
   of symbols. Adopting it makes a draft the person confirms, like any other.
+  HCMP's entry is the operator's newest adopted version (Hamza, 4 Dec 2026:
+  a new person got v3.4 after v3.6 was adopted): its name and version are
+  the file's, and `npm run library:hcmp -- <methodology.json>` lays the
+  connector's `get_methodology` (`format: "json"`) on
+  `data/library/hcmp.methodology.json`, the author's name and the book left
+  out, whenever he adopts a new version. Checks that hold the engine's
+  mechanics read v3.4 as written (`scripts/fixtures/`), never the library.
   `npm run check:library` holds this.
 - **The to-do list is what the rules call for, read against what is on
   file.** `lib/todo.ts` derives it from the methodology's rules, the book,
@@ -3081,7 +3088,7 @@ price or payment code is added), and the public face is the demo.
 `npm run check:performance` · `npm run check:decisions` · `npm run check:library` · `npm run check:todo` · `npm run check:data` ·
 `npm run check:options` · `npm run check:exposure` · `npm run check:synthetic` ·
 `npm run check:report` · `npm run check:vault` · `npm run check:statements` · `npm run check:import` ·
-`npm run check:research` · `npm run check:analyst` · `npm run check:markets` · `npm run check:earnings` · `npm run check:theses` · `npm run check:community` · `npm run check:agents` · `npm run check:model` · `npm run check:mcp` · `npm run check:pdf` · `npm run check:guard` · `npm run synth:loop -- [--dry-run] [--persona <id>]` ·
+`npm run library:hcmp -- <methodology.json>` · `npm run check:research` · `npm run check:analyst` · `npm run check:markets` · `npm run check:earnings` · `npm run check:theses` · `npm run check:community` · `npm run check:agents` · `npm run check:model` · `npm run check:mcp` · `npm run check:pdf` · `npm run check:guard` · `npm run synth:loop -- [--dry-run] [--persona <id>]` ·
 `npm run check:parity -- <target> <methodology> [book]` ·
 `npm run check:review-parity -- <book> <methodology> <week.json> [decisions.json] [--out report.md]` · `npm run smoke` ·
 `npm run typecheck` · `npm run lint`

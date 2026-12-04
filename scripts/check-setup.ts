@@ -6,7 +6,6 @@
  * Run: npm run check:setup
  */
 import { readFileSync } from "node:fs";
-import { adoptMethodology, LIBRARY } from "../lib/library";
 import { packHeld, RULE_PACKS, rulePack, withPack } from "../lib/rule-packs";
 
 import { z } from "zod";
@@ -280,7 +279,8 @@ check("series words", exprWords(fig(mInd, "beta-spy").expr) === "beta of the acc
 
 // --- Rule packs (9 Nov 2026) ----------------------------------------------------
 {
-  const base = adoptMethodology(LIBRARY[0]);
+  // HCMP v3.4 as written (a fixture): the library's HCMP follows the author's newest version, which may already hold a pack.
+  const base = methodologySchema.parse({ ...JSON.parse(readFileSync("scripts/fixtures/hcmp-v3.4.methodology.json", "utf8")), adopted: null, origin: "library" });
   const conc = rulePack("concentration")!;
   const r = withPack(base, rulePack("cash")!);
   check("rule packs: each pack's figures and rules hold under the ontology's schemas", RULE_PACKS.length >= 4 && RULE_PACKS.every((p) => p.rules.every((x) => !x.test || p.figures.some((f) => f.id === x.test!.figure))));

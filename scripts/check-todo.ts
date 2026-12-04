@@ -9,7 +9,6 @@ import { readFileSync } from "node:fs";
 
 import { EMPTY_DECISIONS, withDecision, type Decision, type DecisionsFile } from "../lib/decisions";
 import { bookSchema, type Book } from "../lib/holdings";
-import { adoptMethodology, libraryEntry } from "../lib/library";
 import { methodologySchema, type Methodology, type Rule } from "../lib/methodology";
 import { DEFAULT_PREFERENCES, EMPTY_RECORDS } from "../lib/preferences";
 import { deriveScreens } from "../lib/screen-data";
@@ -27,7 +26,8 @@ function check(name: string, ok: boolean, detail = "") {
 const read = (f: string) => JSON.parse(readFileSync(`data/samples/${f}`, "utf8"));
 const dani = bookSchema.parse(read("dani.book.json"));
 const mInd = methodologySchema.parse(read("methodology.individual.json"));
-const hcmp = adoptMethodology(libraryEntry("hcmp")!);
+// The to-do's duties are held on HCMP v3.4 as it was written (a fixture), since the library follows the author's newest version (Hamza, 4 Dec 2026).
+const hcmp = methodologySchema.parse({ ...JSON.parse(readFileSync("scripts/fixtures/hcmp-v3.4.methodology.json", "utf8")), adopted: null, origin: "library" });
 const today = "2026-10-11";
 const INPUTS = ["ibkr", "schwab"] as const;
 

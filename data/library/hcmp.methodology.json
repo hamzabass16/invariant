@@ -1,16 +1,18 @@
 {
- "name": "HCMP Investment Methodology v3.4",
+ "name": "HCMP Investment Methodology v3.6",
+ "adopted": "2026-12-01",
  "source": {
-  "title": "Investment Methodology v3.4, HCMP (adopted by IC vote 1-0, 13 Oct 2026)",
+  "title": "Investment Methodology v3.6, HCMP (adopted 2026-12-01)",
   "fileId": null
  },
  "origin": "library",
- "summary": "A concentrated book of quality businesses, each sorted by a seven-threshold Classification Test into Compounding Machines (10% cap), Transitional holdings (20% cap) or Disruptive Growth (5% cap), with a Probation Hold for a near miss. The test decides the class (C1); its measurement bases (C4 to C8) are written so that anyone reading the same filings reaches the same archetype. Every buy, sale or reclassification is a logged vote, and a sale needs one of four named reasons.",
+ "lineage": null,
+ "summary": "A concentrated, long-horizon stock portfolio in the accumulation phase. A Classification Test sorts each company into one of four archetypes from SEC filings; caps follow the archetype: 20% per Transitional Holding, 10% per Compounding Machine, 5% per Disruptive Growth stock. Every holding is also an Engine or a Diversifier, which must lower the book's loading on its dominant factor. Fund and Macro Diversifiers are capped at 5% each and 10% together. Entries are staged over about three months, and every decision goes to an IC vote and a written record.",
  "figures": [
   {
-   "id": "nav",
-   "label": "Net liquidation",
-   "about": "Everything in the account at the broker's marks.",
+   "id": "net-worth",
+   "label": "Net worth",
+   "about": "Everything at the owner's share.",
    "unit": "money",
    "expr": {
     "op": "measure",
@@ -24,21 +26,25 @@
    "view": "tile"
   },
   {
-   "id": "cash-weight",
-   "label": "Cash",
-   "about": "Cash as a share of net liquidation.",
+   "id": "largest-holding",
+   "label": "Largest position",
+   "about": "The biggest single position outside cash and options, as a share of the portfolio.",
    "unit": "pct",
    "expr": {
     "op": "ratio",
     "num": {
-     "measure": "sum",
+     "measure": "max",
      "over": "holdings",
      "field": "owner_value",
      "where": [
       {
        "field": "asset_class",
-       "is": "eq",
-       "value": "cash"
+       "is": "not_in",
+       "value": [
+        "cash",
+        "deposit",
+        "option"
+       ]
       }
      ]
     },
@@ -52,64 +58,9 @@
    "view": "tile"
   },
   {
-   "id": "unrealised-pnl",
-   "label": "Unrealised P&L",
-   "about": "Market value less cost, every position.",
-   "unit": "money",
-   "expr": {
-    "op": "difference",
-    "a": {
-     "measure": "sum",
-     "over": "holdings",
-     "field": "value",
-     "where": [
-      {
-       "field": "asset_class",
-       "is": "eq",
-       "value": "equity"
-      }
-     ]
-    },
-    "b": {
-     "measure": "sum",
-     "over": "holdings",
-     "field": "cost",
-     "where": [
-      {
-       "field": "asset_class",
-       "is": "eq",
-       "value": "equity"
-      }
-     ]
-    }
-   },
-   "view": "tile"
-  },
-  {
-   "id": "positions",
-   "label": "Positions",
-   "about": "Open positions.",
-   "unit": "count",
-   "expr": {
-    "op": "measure",
-    "of": {
-     "measure": "count",
-     "over": "holdings",
-     "where": [
-      {
-       "field": "asset_class",
-       "is": "eq",
-       "value": "equity"
-      }
-     ]
-    }
-   },
-   "view": "tile"
-  },
-  {
    "id": "weight-by-holding",
-   "label": "Portfolio by holding",
-   "about": "Weight of net liquidation, by holding.",
+   "label": "Weight by holding",
+   "about": "Each position's share of total portfolio.",
    "unit": "pct",
    "expr": {
     "op": "ratio",
@@ -120,8 +71,12 @@
      "where": [
       {
        "field": "asset_class",
-       "is": "eq",
-       "value": "equity"
+       "is": "not_in",
+       "value": [
+        "cash",
+        "deposit",
+        "option"
+       ]
       }
      ]
     },
@@ -134,12 +89,12 @@
     }
    },
    "by": "symbol",
-   "view": "donut"
+   "view": "table"
   },
   {
-   "id": "weight-by-archetype",
-   "label": "Portfolio by archetype",
-   "about": "Weight of net liquidation, by archetype (3.1).",
+   "id": "weight-by-class",
+   "label": "Weight by archetype",
+   "about": "Share of the portfolio in each archetype.",
    "unit": "pct",
    "expr": {
     "op": "ratio",
@@ -147,13 +102,7 @@
      "measure": "sum",
      "over": "holdings",
      "field": "owner_value",
-     "where": [
-      {
-       "field": "asset_class",
-       "is": "eq",
-       "value": "equity"
-      }
-     ]
+     "where": []
     },
     "den": {
      "measure": "sum",
@@ -167,9 +116,9 @@
    "view": "donut"
   },
   {
-   "id": "weight-cm",
-   "label": "Weight, Compounding Machines",
-   "about": "Each holding of the archetype as a share of net liquidation.",
+   "id": "cm-weight",
+   "label": "Compounding Machine weights",
+   "about": "Each Compounding Machine's share of total portfolio, against its 10% cap.",
    "unit": "pct",
    "expr": {
     "op": "ratio",
@@ -181,7 +130,7 @@
       {
        "field": "class",
        "is": "eq",
-       "value": "cm"
+       "value": "compounding_machine"
       }
      ]
     },
@@ -197,9 +146,9 @@
    "view": "table"
   },
   {
-   "id": "weight-tr",
-   "label": "Weight, Transitional",
-   "about": "Each holding of the archetype as a share of net liquidation.",
+   "id": "transitional-weight-each",
+   "label": "Transitional Holding weights",
+   "about": "Each Transitional Holding's share of total portfolio, against its 20% cap.",
    "unit": "pct",
    "expr": {
     "op": "ratio",
@@ -211,7 +160,7 @@
       {
        "field": "class",
        "is": "eq",
-       "value": "tr"
+       "value": "transitional"
       }
      ]
     },
@@ -227,9 +176,9 @@
    "view": "table"
   },
   {
-   "id": "weight-dg",
-   "label": "Weight, Disruptive Growth",
-   "about": "Each holding of the archetype as a share of net liquidation.",
+   "id": "disruptive-weight",
+   "label": "Disruptive Growth weights",
+   "about": "Each Disruptive Growth stock's share of total assets, against its 5% cap.",
    "unit": "pct",
    "expr": {
     "op": "ratio",
@@ -241,7 +190,7 @@
       {
        "field": "class",
        "is": "eq",
-       "value": "dg"
+       "value": "disruptive_growth"
       }
      ]
     },
@@ -257,118 +206,85 @@
    "view": "table"
   },
   {
-   "id": "oldest-mark",
-   "label": "Oldest mark",
-   "about": "Days since the oldest position mark.",
-   "unit": "days",
+   "id": "transitional-aggregate",
+   "label": "Aggregate Transitional weight",
+   "about": "All Transitional Holdings together; reported every quarter (no aggregate cap).",
+   "unit": "pct",
    "expr": {
-    "op": "measure",
-    "of": {
-     "measure": "max",
+    "op": "ratio",
+    "num": {
+     "measure": "sum",
      "over": "holdings",
-     "field": "age_days",
+     "field": "owner_value",
+     "where": [
+      {
+       "field": "class",
+       "is": "eq",
+       "value": "transitional"
+      }
+     ]
+    },
+    "den": {
+     "measure": "sum",
+     "over": "holdings",
+     "field": "owner_value",
      "where": []
     }
    },
    "view": "tile"
   },
   {
-   "id": "roic",
-   "label": "ROIC by holding",
-   "about": "Classification Test: ROIC at least 20%.",
+   "id": "unclassified-weight",
+   "label": "No qualifying archetype",
+   "about": "Equities the Classification Test gives no archetype: they face the 3.4 review or Probation Hold. Funds are left out, since Fund and Macro Diversifiers have no archetype.",
    "unit": "pct",
    "expr": {
-    "op": "measure",
-    "of": {
-     "measure": "min",
+    "op": "ratio",
+    "num": {
+     "measure": "sum",
      "over": "holdings",
-     "field": "roic_pct",
+     "field": "owner_value",
      "where": [
       {
        "field": "class",
-       "is": "in",
-       "value": [
-        "cm",
-        "tr",
-        "dg"
-       ]
-      }
-     ]
-    }
-   },
-   "by": "symbol",
-   "view": "table"
-  },
-  {
-   "id": "revenue-growth",
-   "label": "Organic growth by holding",
-   "about": "Classification Test: organic growth above zero.",
-   "unit": "pct",
-   "expr": {
-    "op": "measure",
-    "of": {
-     "measure": "min",
-     "over": "holdings",
-     "field": "revenue_growth_pct",
-     "where": [
+       "is": "is_null"
+      },
       {
-       "field": "class",
+       "field": "asset_class",
        "is": "in",
        "value": [
-        "cm",
-        "tr",
-        "dg"
+        "equity"
        ]
       }
      ]
+    },
+    "den": {
+     "measure": "sum",
+     "over": "holdings",
+     "field": "owner_value",
+     "where": []
     }
    },
-   "by": "symbol",
-   "view": "table"
+   "view": "tile"
   },
   {
-   "id": "fcf-margin",
-   "label": "FCF margin by holding",
-   "about": "Context for FCF conversion.",
-   "unit": "pct",
+   "id": "stock-count",
+   "label": "Number of stocks",
+   "about": "Stocks held, against the target holding count for the portfolio's size.",
+   "unit": "count",
    "expr": {
     "op": "measure",
     "of": {
-     "measure": "min",
+     "measure": "count",
      "over": "holdings",
-     "field": "fcf_margin_pct",
-     "where": [
-      {
-       "field": "class",
-       "is": "in",
-       "value": [
-        "cm",
-        "tr",
-        "dg"
-       ]
-      }
-     ]
-    }
-   },
-   "by": "symbol",
-   "view": "table"
-  },
-  {
-   "id": "avg-revenue-growth",
-   "label": "Look-through revenue growth",
-   "about": "Average trailing revenue growth across holdings (unweighted).",
-   "unit": "pct",
-   "expr": {
-    "op": "measure",
-    "of": {
-     "measure": "avg",
-     "over": "holdings",
-     "field": "revenue_growth_pct",
      "where": [
       {
        "field": "asset_class",
-       "is": "eq",
-       "value": "equity"
+       "is": "in",
+       "value": [
+        "equity",
+        "etf"
+       ]
       }
      ]
     }
@@ -376,127 +292,9 @@
    "view": "tile"
   },
   {
-   "id": "last-session-pnl",
-   "label": "Last session P&L",
-   "about": "Change since the previous close, from the broker.",
-   "unit": "money",
-   "expr": {
-    "op": "measure",
-    "of": {
-     "measure": "sum",
-     "over": "holdings",
-     "field": "day_change",
-     "where": []
-    }
-   },
-   "view": "tile"
-  },
-  {
-   "id": "dcf-premium",
-   "label": "Price against own DCF",
-   "about": "Price as a percentage of the DCF base case per holding; 100 is at value.",
-   "unit": "pct",
-   "expr": {
-    "op": "measure",
-    "of": {
-     "measure": "avg",
-     "over": "holdings",
-     "field": "price_to_own_valuation_pct",
-     "where": [
-      {
-       "field": "price_to_own_valuation_pct",
-       "is": "not_null"
-      }
-     ]
-    }
-   },
-   "by": "symbol",
-   "view": "table"
-  },
-  {
-   "id": "returns-by-period",
-   "label": "Return over the last year",
-   "about": "Change in NAV over the last year.",
-   "unit": "pct",
-   "expr": {
-    "op": "series",
-    "stat": "return",
-    "of": "nav",
-    "period": "1y"
-   },
-   "view": "tile"
-  },
-  {
-   "id": "return-spy",
-   "label": "SPY over the last year",
-   "about": "The benchmark over the same period.",
-   "unit": "pct",
-   "expr": {
-    "op": "series",
-    "stat": "return",
-    "of": "SPY",
-    "period": "1y"
-   },
-   "view": "tile"
-  },
-  {
-   "id": "growth-of-100",
-   "label": "Growth of 100",
-   "about": "What 100 grew to, by day.",
-   "unit": "number",
-   "expr": {
-    "op": "series",
-    "stat": "growth_of_100",
-    "of": "nav",
-    "period": "1y"
-   },
-   "by": "date",
-   "view": "line"
-  },
-  {
-   "id": "drawdown",
-   "label": "Below the high-water mark",
-   "about": "How far NAV sits below its high.",
-   "unit": "pct",
-   "expr": {
-    "op": "series",
-    "stat": "high_water_gap",
-    "of": "nav",
-    "period": "1y"
-   },
-   "view": "tile"
-  },
-  {
-   "id": "max-drawdown",
-   "label": "Worst fall",
-   "about": "Worst peak-to-trough fall over the last year.",
-   "unit": "pct",
-   "expr": {
-    "op": "series",
-    "stat": "max_drawdown",
-    "of": "nav",
-    "period": "1y"
-   },
-   "view": "tile"
-  },
-  {
-   "id": "rolling-beta",
-   "label": "Beta vs SPY",
-   "about": "Beta of NAV to SPY over the last year.",
-   "unit": "ratio",
-   "expr": {
-    "op": "series",
-    "stat": "beta",
-    "of": "nav",
-    "vs": "SPY",
-    "period": "1y"
-   },
-   "view": "tile"
-  },
-  {
-   "id": "top5",
-   "label": "Top five weight",
-   "about": "The five largest holdings together, as a share of NAV.",
+   "id": "weight-by-sector",
+   "label": "Weight by sector",
+   "about": "Sector exposure, for sector neutrality across the 10 major sectors.",
    "unit": "pct",
    "expr": {
     "op": "ratio",
@@ -509,11 +307,12 @@
        "field": "asset_class",
        "is": "not_in",
        "value": [
-        "cash"
+        "cash",
+        "deposit",
+        "option"
        ]
       }
-     ],
-     "top": 5
+     ]
     },
     "den": {
      "measure": "sum",
@@ -523,127 +322,125 @@
      "whole": true
     }
    },
+   "by": "sector",
+   "view": "bars"
+  },
+  {
+   "id": "return-1y",
+   "label": "Return, 1 year",
+   "unit": "pct",
+   "expr": {
+    "op": "series",
+    "stat": "return",
+    "of": "nav",
+    "period": "1y"
+   },
    "view": "tile"
   },
   {
-   "id": "fcf-conversion",
-   "label": "Classification Test: FCF conversion",
-   "about": "FCF conversion per holding.",
+   "id": "return-inception",
+   "label": "Return since inception",
+   "unit": "pct",
+   "expr": {
+    "op": "series",
+    "stat": "return",
+    "of": "nav",
+    "period": "inception"
+   },
+   "view": "tile"
+  },
+  {
+   "id": "spy-return-inception",
+   "label": "SPY return since inception",
+   "unit": "pct",
+   "expr": {
+    "op": "series",
+    "stat": "return",
+    "of": "SPY",
+    "period": "inception"
+   },
+   "view": "tile"
+  },
+  {
+   "id": "volatility-1y",
+   "label": "Volatility, 1 year",
+   "about": "Volatility drag on compound growth (D.6 Concentration Principle).",
+   "unit": "pct",
+   "expr": {
+    "op": "series",
+    "stat": "volatility",
+    "of": "nav",
+    "period": "1y"
+   },
+   "view": "tile"
+  },
+  {
+   "id": "spy-volatility-1y",
+   "label": "SPY volatility, 1 year",
+   "unit": "pct",
+   "expr": {
+    "op": "series",
+    "stat": "volatility",
+    "of": "SPY",
+    "period": "1y"
+   },
+   "view": "tile"
+  },
+  {
+   "id": "max-drawdown-1y",
+   "label": "Max drawdown, 1 year",
+   "unit": "pct",
+   "expr": {
+    "op": "series",
+    "stat": "max_drawdown",
+    "of": "nav",
+    "period": "1y"
+   },
+   "view": "tile"
+  },
+  {
+   "id": "beta-spy",
+   "label": "Beta to SPY, 1 year",
    "unit": "ratio",
    "expr": {
-    "op": "measure",
-    "of": {
-     "measure": "avg",
-     "over": "holdings",
-     "field": "fcf_conversion",
-     "where": [
-      {
-       "field": "asset_class",
-       "is": "eq",
-       "value": "equity"
-      }
-     ]
-    }
+    "op": "series",
+    "stat": "beta",
+    "of": "nav",
+    "vs": "SPY",
+    "period": "1y"
    },
-   "by": "symbol",
-   "view": "table"
+   "view": "tile"
   },
   {
-   "id": "gross-margin",
-   "label": "Classification Test: gross margin",
-   "about": "Gross margin per holding.",
+   "id": "growth-of-100",
+   "label": "Growth of 100 since inception",
+   "unit": "number",
+   "expr": {
+    "op": "series",
+    "stat": "growth_of_100",
+    "of": "nav",
+    "period": "inception"
+   },
+   "by": "date",
+   "view": "line"
+  },
+  {
+   "id": "drawdown-series",
+   "label": "Drawdown",
    "unit": "pct",
    "expr": {
-    "op": "measure",
-    "of": {
-     "measure": "avg",
-     "over": "holdings",
-     "field": "gross_margin_pct",
-     "where": [
-      {
-       "field": "asset_class",
-       "is": "eq",
-       "value": "equity"
-      }
-     ]
-    }
+    "op": "series",
+    "stat": "drawdown",
+    "of": "nav",
+    "period": "inception"
    },
-   "by": "symbol",
-   "view": "table"
-  },
-  {
-   "id": "interest-cover",
-   "label": "Classification Test: interest cover",
-   "about": "Interest cover per holding.",
-   "unit": "ratio",
-   "expr": {
-    "op": "measure",
-    "of": {
-     "measure": "avg",
-     "over": "holdings",
-     "field": "interest_cover",
-     "where": [
-      {
-       "field": "asset_class",
-       "is": "eq",
-       "value": "equity"
-      }
-     ]
-    }
-   },
-   "by": "symbol",
-   "view": "table"
-  },
-  {
-   "id": "fcf-share-growth",
-   "label": "Classification Test: FCF per share growth",
-   "about": "FCF per share growth per holding.",
-   "unit": "pct",
-   "expr": {
-    "op": "measure",
-    "of": {
-     "measure": "avg",
-     "over": "holdings",
-     "field": "fcf_per_share_growth_pct",
-     "where": [
-      {
-       "field": "asset_class",
-       "is": "eq",
-       "value": "equity"
-      }
-     ]
-    }
-   },
-   "by": "symbol",
-   "view": "table"
-  },
-  {
-   "id": "signals",
-   "label": "Classification readings",
-   "about": "Each holding's ROIC reading, the first Classification Test threshold.",
-   "unit": "pct",
-   "expr": {
-    "op": "measure",
-    "of": {
-     "measure": "avg",
-     "over": "holdings",
-     "field": "roic_pct",
-     "where": [
-      {
-       "field": "asset_class",
-       "is": "eq",
-       "value": "equity"
-      }
-     ]
-    }
-   },
-   "by": "symbol",
-   "view": "table"
+   "by": "date",
+   "view": "line"
   },
   {
    "id": "vix",
    "label": "VIX",
-   "about": "CBOE volatility index: above 30 is panic, below 15 complacency (0).",
+   "about": "Volatility regime: above 30 panic, below 15 complacency.",
    "unit": "number",
    "expr": {
     "op": "measure",
@@ -663,16 +460,16 @@
    "view": "tile"
   },
   {
-   "id": "us10y",
-   "label": "US 10-year yield",
-   "about": "The 10-year Treasury yield, in percent (0).",
+   "id": "us10y-1m",
+   "label": "10-year yield, 1-month change",
+   "about": "Equity-bond yield dynamics: read with SPY's move.",
    "unit": "number",
    "expr": {
     "op": "measure",
     "of": {
      "measure": "max",
      "over": "markets",
-     "field": "market_level",
+     "field": "market_change_1m",
      "where": [
       {
        "field": "market_symbol",
@@ -685,10 +482,30 @@
    "view": "tile"
   },
   {
-   "id": "us2y",
-   "label": "US 2-year yield",
-   "about": "The 2-year Treasury yield, in percent (0).",
-   "unit": "number",
+   "id": "spy-1m",
+   "label": "S&P 500, 1-month change",
+   "unit": "pct",
+   "expr": {
+    "op": "measure",
+    "of": {
+     "measure": "max",
+     "over": "markets",
+     "field": "market_change_1m_pct",
+     "where": [
+      {
+       "field": "market_symbol",
+       "is": "eq",
+       "value": "SPY"
+      }
+     ]
+    }
+   },
+   "view": "tile"
+  },
+  {
+   "id": "gold-silver",
+   "label": "Gold-to-silver ratio",
+   "unit": "ratio",
    "expr": {
     "op": "measure",
     "of": {
@@ -699,7 +516,7 @@
       {
        "field": "market_symbol",
        "is": "eq",
-       "value": "US2Y"
+       "value": "GOLDSILVER"
       }
      ]
     }
@@ -707,9 +524,30 @@
    "view": "tile"
   },
   {
-   "id": "yield-curve",
-   "label": "Yield curve, 10y less 2y",
-   "about": "Negative when inverted; the medium-term recession indicator (0).",
+   "id": "gold-silver-1m",
+   "label": "Gold-to-silver ratio, 1-month change",
+   "about": "A rising ratio reflects risk aversion.",
+   "unit": "pct",
+   "expr": {
+    "op": "measure",
+    "of": {
+     "measure": "max",
+     "over": "markets",
+     "field": "market_change_1m_pct",
+     "where": [
+      {
+       "field": "market_symbol",
+       "is": "eq",
+       "value": "GOLDSILVER"
+      }
+     ]
+    }
+   },
+   "view": "tile"
+  },
+  {
+   "id": "curve-10y2y",
+   "label": "Yield curve 10y-2y",
    "unit": "number",
    "expr": {
     "op": "measure",
@@ -729,9 +567,50 @@
    "view": "tile"
   },
   {
-   "id": "gold-silver",
-   "label": "Gold to silver ratio",
-   "about": "Ounces of silver per ounce of gold; high in fear, falling in risk-on (0).",
+   "id": "recession-prob",
+   "label": "Fed recession probability",
+   "unit": "pct",
+   "expr": {
+    "op": "measure",
+    "of": {
+     "measure": "max",
+     "over": "markets",
+     "field": "market_level",
+     "where": [
+      {
+       "field": "market_symbol",
+       "is": "eq",
+       "value": "RECPROB"
+      }
+     ]
+    }
+   },
+   "view": "tile"
+  },
+  {
+   "id": "xhb",
+   "label": "Homebuilders (XHB), 1-month change",
+   "unit": "pct",
+   "expr": {
+    "op": "measure",
+    "of": {
+     "measure": "max",
+     "over": "markets",
+     "field": "market_change_1m_pct",
+     "where": [
+      {
+       "field": "market_symbol",
+       "is": "eq",
+       "value": "XHB"
+      }
+     ]
+    }
+   },
+   "view": "tile"
+  },
+  {
+   "id": "sentiment",
+   "label": "Consumer sentiment",
    "unit": "number",
    "expr": {
     "op": "measure",
@@ -743,7 +622,7 @@
       {
        "field": "market_symbol",
        "is": "eq",
-       "value": "GOLDSILVER"
+       "value": "SENTIMENT"
       }
      ]
     }
@@ -751,9 +630,50 @@
    "view": "tile"
   },
   {
-   "id": "dollar",
-   "label": "US dollar index",
-   "about": "Trade-weighted dollar, read against the ISM PMI (0).",
+   "id": "unemployment",
+   "label": "Unemployment rate",
+   "unit": "pct",
+   "expr": {
+    "op": "measure",
+    "of": {
+     "measure": "max",
+     "over": "markets",
+     "field": "market_level",
+     "where": [
+      {
+       "field": "market_symbol",
+       "is": "eq",
+       "value": "UNRATE"
+      }
+     ]
+    }
+   },
+   "view": "tile"
+  },
+  {
+   "id": "tax-receipts",
+   "label": "Federal income tax receipts",
+   "unit": "number",
+   "expr": {
+    "op": "measure",
+    "of": {
+     "measure": "max",
+     "over": "markets",
+     "field": "market_change_1y_pct",
+     "where": [
+      {
+       "field": "market_symbol",
+       "is": "eq",
+       "value": "TAXREC"
+      }
+     ]
+    }
+   },
+   "view": "tile"
+  },
+  {
+   "id": "dxy",
+   "label": "Dollar index (DXY)",
    "unit": "number",
    "expr": {
     "op": "measure",
@@ -774,8 +694,7 @@
   },
   {
    "id": "oil",
-   "label": "Oil, WTI",
-   "about": "West Texas Intermediate, dollars a barrel (0).",
+   "label": "Oil (WTI)",
    "unit": "number",
    "expr": {
     "op": "measure",
@@ -795,23 +714,94 @@
    "view": "tile"
   },
   {
-   "id": "spx-earnings-yield",
-   "label": "S&P 500 earnings yield",
-   "about": "Trailing twelve-month reported earnings over the index's close, in percent: S&P's earnings monthly (multpl), the index daily (0).",
-   "unit": "number",
+   "id": "cash-share",
+   "label": "Cash",
+   "about": "Cash and deposits as a share of the portfolio.",
+   "unit": "pct",
    "expr": {
-    "op": "measure",
-    "of": {
-     "measure": "max",
-     "over": "markets",
-     "field": "market_level",
+    "op": "ratio",
+    "num": {
+     "measure": "sum",
+     "over": "holdings",
+     "field": "owner_value",
      "where": [
       {
-       "field": "market_symbol",
-       "is": "eq",
-       "value": "SPXEY"
+       "field": "asset_class",
+       "is": "in",
+       "value": [
+        "cash",
+        "deposit"
+       ]
       }
      ]
+    },
+    "den": {
+     "measure": "sum",
+     "over": "holdings",
+     "field": "owner_value",
+     "where": []
+    }
+   },
+   "view": "tile"
+  },
+  {
+   "id": "fund-weight-each",
+   "label": "Fund weights",
+   "about": "Each fund's share of the portfolio, against the 5% cap for a Fund or Macro Diversifier (E.5). Every fund held is read as a Diversifier.",
+   "unit": "pct",
+   "expr": {
+    "op": "ratio",
+    "num": {
+     "measure": "sum",
+     "over": "holdings",
+     "field": "owner_value",
+     "where": [
+      {
+       "field": "asset_class",
+       "is": "in",
+       "value": [
+        "etf"
+       ]
+      }
+     ]
+    },
+    "den": {
+     "measure": "sum",
+     "over": "holdings",
+     "field": "owner_value",
+     "where": [],
+     "whole": true
+    }
+   },
+   "by": "symbol",
+   "view": "table"
+  },
+  {
+   "id": "fund-weight-total",
+   "label": "Funds, all together",
+   "about": "All funds together, against the 10% aggregate cap for Fund and Macro Diversifiers (E.5).",
+   "unit": "pct",
+   "expr": {
+    "op": "ratio",
+    "num": {
+     "measure": "sum",
+     "over": "holdings",
+     "field": "owner_value",
+     "where": [
+      {
+       "field": "asset_class",
+       "is": "in",
+       "value": [
+        "etf"
+       ]
+      }
+     ]
+    },
+    "den": {
+     "measure": "sum",
+     "over": "holdings",
+     "field": "owner_value",
+     "where": []
     }
    },
    "view": "tile"
@@ -819,149 +809,9 @@
  ],
  "classes": [
   {
-   "id": "cm",
-   "label": "Compounding Machine",
-   "about": "No disruption engine (neither company revenue nor a line at least 15% of it grows above 20%) and at least 71% of the measurable thresholds; 10% cap (3.1, C1). An unread threshold leaves the count.",
-   "required": [
-    {
-     "field": "engine_growth_pct",
-     "is": "lte",
-     "value": 20
-    }
-   ],
-   "criteria": [
-    {
-     "field": "roic_pct",
-     "is": "gte",
-     "value": 20,
-     "or": [
-      {
-       "field": "invested_capital",
-       "is": "lte",
-       "value": 0,
-       "given": [
-        {
-         "field": "operating_margin_pct",
-         "is": "gt",
-         "value": 0
-        }
-       ]
-      },
-      {
-       "field": "roic_ex_goodwill_pct",
-       "is": "gte",
-       "value": 20,
-       "given": [
-        {
-         "field": "goodwill_share_of_capital_pct",
-         "is": "gt",
-         "value": 50
-        }
-       ]
-      }
-     ]
-    },
-    {
-     "field": "gross_margin_pct",
-     "is": "gte",
-     "value": 40
-    },
-    {
-     "field": "operating_margin_change_pts",
-     "is": "gt",
-     "value": 0
-    },
-    {
-     "field": "fcf_conversion",
-     "is": "gte",
-     "value": 0.9,
-     "given": [
-      {
-       "field": "loans_to_equity",
-       "is": "lte",
-       "value": 1
-      }
-     ],
-     "or": [
-      {
-       "field": "fcf_conversion_operating",
-       "is": "gte",
-       "value": 0.9,
-       "given": [
-        {
-         "field": "loans_to_equity",
-         "is": "lte",
-         "value": 1
-        },
-        {
-         "field": "nonoperating_share_of_net_income_pct",
-         "is": "gt",
-         "value": 20
-        }
-       ]
-      }
-     ]
-    },
-    {
-     "field": "interest_cover",
-     "is": "gt",
-     "value": 15,
-     "or": [
-      {
-       "field": "net_interest_expense",
-       "is": "lte",
-       "value": 0,
-       "given": [
-        {
-         "field": "cash_to_debt_pct",
-         "is": "gte",
-         "value": 75
-        }
-       ]
-      },
-      {
-       "field": "net_interest_expense",
-       "is": "lte",
-       "value": 0,
-       "given": [
-        {
-         "field": "net_debt",
-         "is": "lte",
-         "value": 0
-        }
-       ]
-      },
-      {
-       "field": "interest_cover_net",
-       "is": "gt",
-       "value": 15,
-       "given": [
-        {
-         "field": "cash_to_debt_pct",
-         "is": "gte",
-         "value": 75
-        }
-       ]
-      }
-     ]
-    },
-    {
-     "field": "revenue_growth_pct",
-     "is": "gt",
-     "value": 0
-    },
-    {
-     "field": "fcf_per_share_growth_pct",
-     "is": "gt",
-     "value": 0
-    }
-   ],
-   "minimumShare": 71
-  },
-  {
-   "id": "tr",
-   "label": "Transitional",
-   "about": "A disruption engine (company revenue, or a line at least 15% of it, growing above 20%; D.1(a), C3) and at least 57% of the measurable thresholds; 20% cap (3.1, C2). Pathway and triggers in 30 days.",
+   "id": "transitional",
+   "label": "Transitional Holding",
+   "about": "A disruption engine (engine growth above 20%) plus at least 57% of the measurable A.2 thresholds; 20% cap. With 71% or more it stays Transitional unless the IC rules out D.1(b) (C2).",
    "required": [
     {
      "field": "engine_growth_pct",
@@ -1020,6 +870,11 @@
        "field": "loans_to_equity",
        "is": "lte",
        "value": 1
+      },
+      {
+       "field": "nonoperating_share_of_net_income_pct",
+       "is": "lte",
+       "value": 20
       }
      ],
      "or": [
@@ -1046,15 +901,22 @@
      "field": "interest_cover",
      "is": "gt",
      "value": 15,
+     "given": [
+      {
+       "field": "cash_to_debt_pct",
+       "is": "lte",
+       "value": 75
+      }
+     ],
      "or": [
       {
-       "field": "net_interest_expense",
-       "is": "lte",
-       "value": 0,
+       "field": "interest_cover_net",
+       "is": "gt",
+       "value": 15,
        "given": [
         {
          "field": "cash_to_debt_pct",
-         "is": "gte",
+         "is": "gt",
          "value": 75
         }
        ]
@@ -1065,20 +927,8 @@
        "value": 0,
        "given": [
         {
-         "field": "net_debt",
-         "is": "lte",
-         "value": 0
-        }
-       ]
-      },
-      {
-       "field": "interest_cover_net",
-       "is": "gt",
-       "value": 15,
-       "given": [
-        {
          "field": "cash_to_debt_pct",
-         "is": "gte",
+         "is": "gt",
          "value": 75
         }
        ]
@@ -1099,9 +949,176 @@
    "minimumShare": 57
   },
   {
-   "id": "dg",
-   "label": "Disruptive Growth",
-   "about": "An engine (D.1(a), C3) without the quality floor yet: below 57% of the measurable thresholds; 5% cap (3.1).",
+   "id": "compounding_machine",
+   "label": "Compounding Machine",
+   "about": "No disruption engine, outside A.4's excluded industries (banks, insurance, airlines, transport, energy, utilities), and at least 71% of the measurable A.2 thresholds; 10% cap.",
+   "required": [
+    {
+     "field": "engine_growth_pct",
+     "is": "lte",
+     "value": 20
+    },
+    {
+     "field": "sector",
+     "is": "not_in",
+     "value": [
+      "Energy",
+      "Utilities"
+     ]
+    },
+    {
+     "field": "industry",
+     "is": "not_in",
+     "value": [
+      "Diversified Banks",
+      "Regional Banks",
+      "Life & Health Insurance",
+      "Property & Casualty Insurance",
+      "Multi-line Insurance",
+      "Reinsurance",
+      "Insurance Brokers",
+      "Passenger Airlines",
+      "Air Freight & Logistics",
+      "Cargo Ground Transportation",
+      "Rail Transportation",
+      "Marine Transportation",
+      "Passenger Ground Transportation"
+     ]
+    }
+   ],
+   "criteria": [
+    {
+     "field": "roic_pct",
+     "is": "gte",
+     "value": 20,
+     "or": [
+      {
+       "field": "invested_capital",
+       "is": "lte",
+       "value": 0,
+       "given": [
+        {
+         "field": "operating_margin_pct",
+         "is": "gt",
+         "value": 0
+        }
+       ]
+      },
+      {
+       "field": "roic_ex_goodwill_pct",
+       "is": "gte",
+       "value": 20,
+       "given": [
+        {
+         "field": "goodwill_share_of_capital_pct",
+         "is": "gt",
+         "value": 50
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "field": "gross_margin_pct",
+     "is": "gte",
+     "value": 40
+    },
+    {
+     "field": "operating_margin_change_pts",
+     "is": "gt",
+     "value": 0
+    },
+    {
+     "field": "fcf_conversion",
+     "is": "gte",
+     "value": 0.9,
+     "given": [
+      {
+       "field": "loans_to_equity",
+       "is": "lte",
+       "value": 1
+      },
+      {
+       "field": "nonoperating_share_of_net_income_pct",
+       "is": "lte",
+       "value": 20
+      }
+     ],
+     "or": [
+      {
+       "field": "fcf_conversion_operating",
+       "is": "gte",
+       "value": 0.9,
+       "given": [
+        {
+         "field": "loans_to_equity",
+         "is": "lte",
+         "value": 1
+        },
+        {
+         "field": "nonoperating_share_of_net_income_pct",
+         "is": "gt",
+         "value": 20
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "field": "interest_cover",
+     "is": "gt",
+     "value": 15,
+     "given": [
+      {
+       "field": "cash_to_debt_pct",
+       "is": "lte",
+       "value": 75
+      }
+     ],
+     "or": [
+      {
+       "field": "interest_cover_net",
+       "is": "gt",
+       "value": 15,
+       "given": [
+        {
+         "field": "cash_to_debt_pct",
+         "is": "gt",
+         "value": 75
+        }
+       ]
+      },
+      {
+       "field": "net_interest_expense",
+       "is": "lte",
+       "value": 0,
+       "given": [
+        {
+         "field": "cash_to_debt_pct",
+         "is": "gt",
+         "value": 75
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "field": "revenue_growth_pct",
+     "is": "gt",
+     "value": 0
+    },
+    {
+     "field": "fcf_per_share_growth_pct",
+     "is": "gt",
+     "value": 0
+    }
+   ],
+   "minimumShare": 71
+  },
+  {
+   "id": "disruptive_growth",
+   "label": "Disruptive Growth Stock",
+   "about": "A disruption engine with less than 57% of the measurable thresholds; 5% cap.",
    "criteria": [
     {
      "field": "engine_growth_pct",
@@ -1113,255 +1130,448 @@
  ],
  "rules": [
   {
-   "id": "cap-cm",
+   "id": "cm-cap",
    "section": "3.1",
-   "text": "A Compounding Machine holds at most 10% of net liquidation.",
+   "text": "During the accumulation phase each Compounding Machine is capped at 10% of total portfolio; excess from appreciation is trimmed at the next quarterly review.",
    "severity": "breach",
    "test": {
-    "figure": "weight-cm",
+    "figure": "cm-weight",
     "is": "lte",
     "limit": 10
    }
   },
   {
-   "id": "cap-tr",
-   "section": "3.1",
-   "text": "A Transitional holding holds at most 20%.",
+   "id": "transitional-cap",
+   "section": "D.3",
+   "text": "Maximum weight per Transitional Holding: 20% of total portfolio; no aggregate cap.",
    "severity": "breach",
    "test": {
-    "figure": "weight-tr",
+    "figure": "transitional-weight-each",
     "is": "lte",
     "limit": 20
    }
   },
   {
-   "id": "cap-dg",
-   "section": "3.1",
-   "text": "A Disruptive Growth holding holds at most 5%.",
+   "id": "disruptive-cap",
+   "section": "C.4",
+   "text": "No single Disruptive Growth stock may exceed 5% of total assets.",
    "severity": "breach",
    "test": {
-    "figure": "weight-dg",
+    "figure": "disruptive-weight",
     "is": "lte",
     "limit": 5
    }
   },
   {
-   "id": "ct-roic",
-   "section": "Classification Test",
-   "text": "ROIC at least 20% for every classified holding.",
-   "severity": "guideline",
-   "test": {
-    "figure": "roic",
-    "is": "gte",
-    "limit": 20
-   }
+   "id": "records-30-days",
+   "section": "D.1 (C1)",
+   "text": "D.1(b) pathway and D.1(c) triggers are filed within 30 days of a Transitional result, with no new money before; if late, the pathway counts as rejected (W8).",
+   "severity": "breach",
+   "test": null
   },
   {
-   "id": "ct-growth",
-   "section": "Classification Test",
-   "text": "Organic growth above zero for every classified holding.",
-   "severity": "guideline",
+   "id": "no-archetype-review",
+   "section": "Section 2 summary",
+   "text": "An existing equity with no qualifying archetype triggers the 3.4 Quality Erosion or Thesis Failure review within 30 days; for a new idea it rules out purchase. Fund and Macro Diversifiers have no archetype and are tested under Subsection E alone.",
+   "severity": "breach",
    "test": {
-    "figure": "revenue-growth",
-    "is": "gt",
+    "figure": "unclassified-weight",
+    "is": "lte",
     "limit": 0
    }
   },
   {
-   "id": "sell-reasons",
-   "section": "3.4",
-   "text": "A sale needs one of four reasons: Quality Erosion, Thesis Failure, Unpredictability, Opportunity Cost.",
-   "severity": "breach",
-   "test": null
-  },
-  {
-   "id": "ic-vote",
-   "section": "D.1(b)",
-   "text": "Every buy, sell or reclassification is a logged IC vote.",
-   "severity": "breach",
-   "test": null
-  },
-  {
-   "id": "new-money",
-   "section": "D.1(c)",
-   "text": "New money goes only to holdings within their cap and passing their tests.",
-   "severity": "breach",
-   "test": null
-  },
-  {
-   "id": "probation-no-new-money",
-   "section": "v3.1 (d)",
-   "text": "No new money into a Probation Hold; sell if still failing at the fourth quarterly filing.",
-   "severity": "breach",
-   "test": null
-  },
-  {
-   "id": "tariff",
-   "section": "v3.3",
-   "text": "A tariff counts as short-term only once ended by ruling or lapse.",
-   "severity": "guideline",
-   "test": null
-  },
-  {
-   "id": "ct-rest",
-   "section": "Classification Test",
-   "text": "Gross margin at least 40%, FCF conversion at least 0.9x, interest cover above 15x, FCF per share growth positive.",
-   "severity": "guideline",
-   "test": {
-    "figure": "gross-margin",
-    "is": "gte",
-    "limit": 40
-   }
-  },
-  {
    "id": "probation-hold",
-   "section": "v3.1 (d)",
-   "text": "A holding one threshold short of an archetype may be held on probation: a named cure, your own valuation 30% above the price, a 5% cap, no new money, a vote, and a sale if still failing at the fourth quarterly filing.",
+   "section": "Section 2 summary",
+   "text": "Probation Hold: one threshold short, a named cure within four filings, own valuation at least 30% above price; capped at 5% each and 5% together, no new money, IC vote recorded in the Decision Log.",
+   "severity": "breach",
+   "test": null
+  },
+  {
+   "id": "reclass-trim",
+   "section": "D.4",
+   "text": "On graduation to Compounding Machine or reversion to Disruptive Growth, excess weight over the new cap is trimmed within 30 days.",
+   "severity": "breach",
+   "test": null
+  },
+  {
+   "id": "no-cap-escape",
+   "section": "D.5",
+   "text": "No reclassification to escape a cap; a holding above its cap must pass the test on figures published before the breach.",
+   "severity": "breach",
+   "test": null
+  },
+  {
+   "id": "dg-entry-checks",
+   "section": "C.2 (W14)",
+   "text": "For a new Disruptive Growth purchase, every C.2 threshold and C.4 red flag is a hard entry requirement unless the IC records a waiver. Sector average: the median price to sales of every US-listed company with at least $100 million TTM revenue in the candidate's SIC code, read the same day (A2).",
+   "severity": "breach",
+   "test": null
+  },
+  {
+   "id": "spac-ipo-wait",
+   "section": "C.4",
+   "text": "No investment in a SPAC or IPO until at least one 10-Q/10-K is published.",
+   "severity": "breach",
+   "test": null
+  },
+  {
+   "id": "no-dgp-accumulation",
+   "section": "B",
+   "text": "Dividend Growth Powerhouses are not held during the accumulation phase.",
+   "severity": "breach",
+   "test": null
+  },
+  {
+   "id": "cm-excluded-sectors",
+   "section": "A.4",
+   "text": "Airlines and transportation, banks and insurance, commodities and energy, and highly regulated utilities are excluded as Compounding Machines.",
+   "severity": "breach",
+   "test": null
+  },
+  {
+   "id": "ic-majority",
+   "section": "Investment Committee",
+   "text": "A stock is invested in only by IC majority vote.",
+   "severity": "breach",
+   "test": null
+  },
+  {
+   "id": "quarterly-review",
+   "section": "3.3",
+   "text": "Every investment gets a formal review at least once a quarter after its 10-Q or 10-K; Transitional Holdings get dual monitoring.",
+   "severity": "guideline",
+   "test": null
+  },
+  {
+   "id": "sell-discipline",
+   "section": "3.4",
+   "text": "Sell on Quality Erosion (ROIC consistently below 20%, gross margin deteriorating), Thesis Failure, Unpredictability or Opportunity Cost.",
+   "severity": "guideline",
+   "test": null
+  },
+  {
+   "id": "staged-entry",
+   "section": "3.1",
+   "text": "Entries are sized by conviction at a low valuation and invested in steps over about three months; Fund Diversifiers too. Macro Diversifiers are exempt (E.5).",
+   "severity": "guideline",
+   "test": null
+  },
+  {
+   "id": "concentration-skill-test",
+   "section": "D.6",
+   "text": "Every quarter, test the share of buy dollars that beat SPY and the information ratio against SPY; if both stay unfavourable after three years, review the Concentration Principle.",
+   "severity": "guideline",
+   "test": null
+  },
+  {
+   "id": "data-sourcing",
+   "section": "Introduction (v2)",
+   "text": "Financial data comes first from primary regulatory filings; aggregators are used only to cross-check.",
    "severity": "guideline",
    "test": null
   },
   {
    "id": "vix-panic",
    "section": "0",
-   "text": "VIX above 30 is a panic regime: fear-driven selling, a time to look for quality at a discount, not to sell.",
+   "text": "VIX > 30 signals extreme panic, historically associated with trough formation.",
    "severity": "watch",
    "test": {
     "figure": "vix",
-    "is": "lt",
+    "is": "gt",
     "limit": 30
    }
   },
   {
    "id": "vix-complacency",
    "section": "0",
-   "text": "VIX below 15 is complacency: leverage builds and corrections follow; tighten the entry discipline.",
+   "text": "VIX < 15 reflects complacency and low uncertainty.",
    "severity": "watch",
    "test": {
     "figure": "vix",
-    "is": "gt",
+    "is": "lt",
     "limit": 15
    }
   },
   {
-   "id": "curve-inverted",
+   "id": "curve-inversion",
    "section": "0",
-   "text": "A 10y less 2y yield curve below zero is inverted: the medium-term recession indicator.",
+   "text": "Yield curve structure and inversion dynamics are monitored.",
    "severity": "watch",
    "test": {
-    "figure": "yield-curve",
+    "figure": "curve-10y2y",
+    "is": "lt",
+    "limit": 0
+   }
+  },
+  {
+   "id": "gold-silver-rising",
+   "section": "0",
+   "text": "A rising gold-to-silver ratio reflects risk aversion.",
+   "severity": "watch",
+   "test": {
+    "figure": "gold-silver-1m",
     "is": "gt",
     "limit": 0
    }
+  },
+  {
+   "id": "pack-cash-floor",
+   "section": "Cash buffer",
+   "text": "Keep at least 2% of the portfolio in cash.",
+   "severity": "guideline",
+   "test": {
+    "figure": "cash-share",
+    "is": "gte",
+    "limit": 2
+   }
+  },
+  {
+   "id": "pack-cash-ceiling",
+   "section": "Cash buffer",
+   "text": "Keep no more than 20% of the portfolio in cash.",
+   "severity": "guideline",
+   "test": {
+    "figure": "cash-share",
+    "is": "lte",
+    "limit": 20
+   }
+  },
+  {
+   "id": "diversifier-each-cap",
+   "section": "E.5",
+   "text": "Fund and Macro Diversifiers: 5% maximum per position, halved to 2.5% where uncollateralised counterparty exposure exceeds 50% of the fund's net assets. A Business Diversifier keeps its archetype's cap.",
+   "severity": "breach",
+   "test": {
+    "figure": "fund-weight-each",
+    "is": "lte",
+    "limit": 5
+   }
+  },
+  {
+   "id": "diversifier-aggregate-cap",
+   "section": "E.5",
+   "text": "Fund and Macro Diversifiers: 10% for all combined.",
+   "severity": "breach",
+   "test": {
+    "figure": "fund-weight-total",
+    "is": "lte",
+    "limit": 10
+   }
+  },
+  {
+   "id": "diversification-test",
+   "section": "E.2(d)",
+   "text": "Every Diversifier, Business Diversifiers included, passes the diversification test on at least 100 weekly returns against the book at its current weights without it: beta below 0.6, correlation below 0.5, and a 5% position lowering the book's yearly volatility by at least 0.5 percentage points (A1).",
+   "severity": "breach",
+   "test": null
+  },
+  {
+   "id": "diversifier-qualification",
+   "section": "E.2",
+   "text": "A Fund or Macro Diversifier needs a Diversifier Qualification Record (stated variable, origin, regression on 100+ observations, the E.2(d) test, cost ceiling and historical analog) attached to an IC vote; a Business Diversifier records E.2(d) beside its research.",
+   "severity": "breach",
+   "test": null
+  },
+  {
+   "id": "diversifier-cost-ceiling",
+   "section": "E.2(e)",
+   "text": "Total annual cost of a Fund or Macro Diversifier must not exceed 0.50%; leveraged, inverse and front-month futures-roll products are excluded.",
+   "severity": "breach",
+   "test": null
+  },
+  {
+   "id": "diversifier-single-security",
+   "section": "E.3",
+   "text": "Where no diversified instrument meets the cost ceiling, a Macro Diversifier may be a single security with the position size halved.",
+   "severity": "breach",
+   "test": null
+  },
+  {
+   "id": "diversification-decay",
+   "section": "E.6",
+   "text": "Diversification Decay: when the E.2(d) test fails at two semi-annual reviews in a row, a Fund or Macro Diversifier is sold; a Business Diversifier becomes an Engine holding under its archetype's rules.",
+   "severity": "breach",
+   "test": null
+  },
+  {
+   "id": "hold-a-diversifier",
+   "section": "3.2",
+   "text": "In the accumulation phase the portfolio should hold at least one Diversifier. Each quarterly review reports the book's beta to SPY, average pairwise correlation, first principal component share and each Diversifier's E.2(d) figures, and records why when none is held.",
+   "severity": "guideline",
+   "test": null
   }
  ],
  "dashboard": {
   "headline": [
-   "nav",
-   "cash-weight",
-   "unrealised-pnl",
-   "last-session-pnl",
-   "positions"
+   "net-worth",
+   "return-1y",
+   "transitional-aggregate",
+   "largest-holding",
+   "max-drawdown-1y",
+   "vix"
   ],
   "sections": [
    {
+    "kind": "panel",
+    "id": "holdings",
+    "view": "table",
+    "from": "Section 2 summary"
+   },
+   {
     "kind": "figures",
-    "label": "Weights",
+    "label": "Archetype caps",
     "figures": [
-     "weight-by-holding",
-     "weight-by-archetype"
+     "weight-by-class",
+     "transitional-weight-each",
+     "cm-weight",
+     "disruptive-weight",
+     "transitional-aggregate",
+     "unclassified-weight"
     ],
     "from": "3.1"
    },
    {
     "kind": "figures",
-    "label": "Caps",
+    "label": "Diversification",
     "figures": [
-     "weight-cm",
-     "weight-tr",
-     "weight-dg"
+     "stock-count",
+     "weight-by-sector",
+     "largest-holding"
     ],
-    "from": "3.1"
+    "from": "3.2"
+   },
+   {
+    "kind": "figures",
+    "label": "Concentration Principle",
+    "figures": [
+     "return-inception",
+     "spy-return-inception",
+     "volatility-1y",
+     "spy-volatility-1y",
+     "beta-spy",
+     "growth-of-100",
+     "drawdown-series"
+    ],
+    "from": "D.6"
    },
    {
     "kind": "figures",
     "label": "Macroeconomic Analysis & Time-Horizon Framework",
     "figures": [
      "vix",
-     "us10y",
-     "us2y",
-     "yield-curve",
+     "us10y-1m",
+     "spy-1m",
      "gold-silver",
-     "dollar",
-     "oil",
-     "spx-earnings-yield"
+     "gold-silver-1m",
+     "curve-10y2y",
+     "recession-prob",
+     "dxy"
     ],
     "from": "0"
    },
    {
     "kind": "figures",
-    "label": "Performance",
+    "label": "Macro-economic health across sectors",
     "figures": [
-     "returns-by-period",
-     "return-spy",
-     "growth-of-100",
-     "drawdown",
-     "max-drawdown",
-     "rolling-beta"
+     "xhb",
+     "sentiment",
+     "unemployment",
+     "tax-receipts",
+     "oil"
     ],
-    "from": "Reporting"
-   },
-   {
-    "kind": "figures",
-    "label": "Valuation and concentration",
-    "figures": [
-     "dcf-premium",
-     "top5"
-    ],
-    "from": "3.3"
-   },
-   {
-    "kind": "figures",
-    "label": "Classification Test",
-    "figures": [
-     "roic",
-     "revenue-growth",
-     "fcf-margin",
-     "gross-margin",
-     "fcf-conversion",
-     "interest-cover",
-     "fcf-share-growth",
-     "avg-revenue-growth"
-    ],
-    "from": "Classification Test"
-   },
-   {
-    "kind": "panel",
-    "id": "allocation",
-    "view": "chart"
+    "from": "0"
    },
    {
     "kind": "panel",
     "id": "freshness",
     "view": "table"
+   },
+   {
+    "kind": "figures",
+    "label": "Cash buffer",
+    "figures": [
+     "cash-share"
+    ],
+    "from": "Cash buffer"
    }
   ],
   "themes": []
  },
  "gaps": [
   {
+   "section": "E",
+   "asks": "Every holding is an Engine or a Diversifier, and a Diversifier is a Business, Fund or Macro Diversifier, recorded by IC vote.",
+   "missing": "A holding field for the IC-recorded role and kind of Diversifier (and Probation Hold), so E.5's caps read Diversifiers rather than every fund, and a Macro Diversifier held as a single security is capped."
+  },
+  {
+   "section": "E.2(d), E.4",
+   "asks": "Each Diversifier's beta and correlation to the book on 100+ weekly returns, and the change in the book's yearly volatility from a 5% position; for a Macro Diversifier, rolling beta to its macro variable.",
+   "missing": "Per-holding beta and correlation against the book's own return series, and a what-if volatility measure."
+  },
+  {
+   "section": "C.2 (W14)",
+   "asks": "Peers for the sector average are every US-listed company with at least $100 million of TTM revenue in the candidate's SIC code, read on the same day.",
+   "missing": "A peer set fixed by SIC code with a revenue floor; the app's peers use the GICS sub-industry first, then SIC at four, three and two digits."
+  },
+  {
+   "section": "A.2 (W1)",
+   "asks": "Where TTM operating income is negative, operating leverage, FCF conversion and interest coverage count as Fail, not as not measurable.",
+   "missing": "A way for a criterion to fail, rather than go unmeasured, when a condition does not hold, or a fields-level flag for negative TTM operating income."
+  },
+  {
+   "section": "A.2 (W3, C8)",
+   "asks": "FCF conversion must also pass on the last fiscal year when working capital swings by more than 20% of net income.",
+   "missing": "Last-fiscal-year FCF conversion and a working-capital swing field."
+  },
+  {
+   "section": "C.1, C.2, B.2",
+   "asks": "Minimum market cap of $1B (Disruptive Growth), above $100B (Dividend Growth); TAM above $10B; price to sales under 3x the peer median.",
+   "missing": "Market capitalisation, TAM and peer-median price-to-sales fields."
+  },
+  {
+   "section": "D.6",
+   "asks": "Share of buy dollars whose return beat SPY over the same holding window, and the information ratio against SPY total return.",
+   "missing": "A per-purchase return against a benchmark over its holding window, and a tracking-error or information-ratio series statistic."
+  },
+  {
+   "section": "3.2",
+   "asks": "Average pairwise correlation between holdings and the share of variance explained by the first principal component.",
+   "missing": "Holding-level correlation and PCA measures over price series."
+  },
+  {
    "section": "0",
-   "asks": "NAAIM exposure, the DXY against the ISM PMI, and bank stress as regime indicators.",
-   "missing": "NAAIM, ISM PMI and bank-stress series in the market feed; it carries daily prices and yields from Yahoo Finance, FRED and stooq, and S&P 500 earnings from multpl, so far."
+   "asks": "NAAIM, NFIB, ISM PMI and GDP; global liquidity and government interest cost against GDP growth; S&P 500 sector weights against the index's forward P/E.",
+   "missing": "These indicators in the market feed."
   },
   {
-   "section": "C9",
-   "asks": "A quarter's margin effect given in basis points (currency, an ended tariff) times that quarter's revenue, summed over the test period, is removed before the operating margin is compared with the prior year.",
-   "missing": "basis-point effects are written in the filing's text, not in its facts; the adjustment is yours to make."
-  },
-  {
-   "section": "C3(b)",
-   "asks": "A line whose growth comes more than half from price increases is not an engine.",
-   "missing": "price and volume figures are in the filing's text, not its facts; the engine note names the line and leaves this to you."
+   "section": "D.2",
+   "asks": "Quarterly trends in gross margin, FCF conversion and ROIC trajectory for Transitional Holdings.",
+   "missing": "Quarterly history of fundamentals per holding, so a trend can be measured."
   }
- ]
+ ],
+ "practices": [
+  "decision_log",
+  "todo_list",
+  "trade_check",
+  "trade_log"
+ ],
+ "evaluation": {
+  "tests": [
+   {
+    "kind": "beats_benchmark",
+    "class": null,
+    "years": null,
+    "section": "D.6",
+    "claim": "Concentration grows wealth only when paid for by skill: HCMP's information ratio against SPY total return, since inception, tested every quarter."
+   },
+   {
+    "kind": "class_ahead_of_rest",
+    "class": "transitional",
+    "years": null,
+    "section": "D.6",
+    "claim": "The transition phase is where earnings growth and re-rating occur together, warranting the largest position size; each quarterly review tests the judgement against results."
+   }
+  ]
+ }
 }

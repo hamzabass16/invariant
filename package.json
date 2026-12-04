@@ -29,6 +29,7 @@
     "check:performance": "tsx scripts/check-performance.ts",
     "check:decisions": "tsx scripts/check-decisions.ts",
     "check:library": "tsx scripts/check-library.ts",
+    "library:hcmp": "tsx scripts/library-hcmp.ts",
     "check:todo": "tsx scripts/check-todo.ts",
     "check:data": "tsx scripts/check-data.ts",
     "check:markets": "tsx scripts/check-markets.ts",
