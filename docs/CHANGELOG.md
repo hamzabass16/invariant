@@ -1,5 +1,9 @@
 # Changelog
 
+## 4 Dec 2026 (research your Claude writes)
+
+- Your Claude can now keep a research report it wrote on a thesis, through the connector's add_research: the report is kept whole under Research, laid out in the app's own sections, every figure checked against its text, with the original one press away. Before, only a PDF added by hand could be kept.
+
 ## 3 Dec 2026 (balanced thesis columns)
 
 - A thesis whose pillars, watch items, signals or Thesis Hunter finds run long now lets the list carry on into the other column between items, so neither column ends long before the other (AMZN and MA left half the page empty at 1440 and 1920).

@@ -102,7 +102,7 @@ const KEY_LEAK = /console\.\w+\([^)]*(anthropicKey|apiKey|ibkrFlex|consumerKey|u
 const INBOX_WRITE = /\.(messageFlagsAdd|messageFlagsSet|messageFlagsRemove|messageMove|messageCopy|messageDelete|append|mailboxCreate|mailboxDelete|mailboxRename|expunge|setFlagColor)\(/;
 const DEPLOYMENT_KEY = /process\.env\.(ANTHROPIC_API_KEY|MODEL_API_KEY|OPENAI_API_KEY)/;
 // The MCP server only reads: no vault write, no Decision Log or alert change, no mail, no model.
-const MCP_WRITERS = ["write_thesis", "propose_newsletter_senders", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "write_research", "report_price_checks"];
+const MCP_WRITERS = ["write_thesis", "propose_newsletter_senders", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "add_research", "write_research", "report_price_checks"];
 const MCP_FILE = /^(lib\/mcp[\w-]*\.ts|app\/api\/mcp\/|app\/mcp\/|app\/\.well-known\/)/;
 const MCP_WRITE = /\.(writeJson|saveDocument|removeFile)\(|\bsave[A-Z]\w*\(|\b(sendReport|sendAlerts|callModel|askAnalyst|runAnalyst|withDecision|withoutDecision|markEmailed|dismiss)\(|from\s+["']@\/lib\/(report-mail|methodology-draft|analyst-agent|user-drive|user-onedrive|user-bucket)["']/;
 
@@ -166,7 +166,7 @@ for (const file of ROOTS.flatMap(walk)) {
     const fromThesesRun = text.match(/import \{([^}]*)\} from ["']@\/lib\/theses-run["']/);
     if (fromThesesRun && (rel !== "lib/mcp-run.ts" || fromThesesRun[1].trim() !== "proposeThesisWriteInto")) hits.push(`${file}: imports ${fromThesesRun[1].trim()} from lib/theses-run (write_thesis proposes, through proposeThesisWriteInto in lib/mcp-run.ts)`);
     const fromResearchRun = text.match(/import \{([^}]*)\} from ["']@\/lib\/thesis-research-run["']/);
-    if (fromResearchRun && (rel !== "lib/mcp-run.ts" || fromResearchRun[1].trim() !== "researchToLayOut, writeResearchLayoutInto")) hits.push(`${file}: imports ${fromResearchRun[1].trim()} from lib/thesis-research-run (a research document's layout only, in lib/mcp-run.ts)`);
+    if (fromResearchRun && (rel !== "lib/mcp-run.ts" || fromResearchRun[1].trim() !== "keepWrittenResearchInto, researchToLayOut, writeResearchLayoutInto")) hits.push(`${file}: imports ${fromResearchRun[1].trim()} from lib/thesis-research-run (a written report kept and a research document's layout only, in lib/mcp-run.ts)`);
     const fromStudyRun = text.match(/import \{([^}]*)\} from ["']@\/lib\/study-run["']/);
     if (fromStudyRun && (rel !== "lib/mcp-run.ts" || fromStudyRun[1].trim() !== "studiesToWrite, writeStudySectionsInto, type StudyContext")) hits.push(`${file}: imports ${fromStudyRun[1].trim()} from lib/study-run (a study's sections only, in lib/mcp-run.ts)`);
     // A connector call carries no sign-in: the person's files are read from the grant's vault (vaultForMcp), never the session's (openVault, or a workspace reader that opens it, such as thesesFor outside the demo branch) (Hamza, 19 Oct 2026: get_theses read nothing of what write_thesis had kept).

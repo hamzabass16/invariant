@@ -18,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { bullBear } from "../lib/bull-bear";
 import { returnSince, scorecardSymbols, scorecardWords, thesisScorecard } from "../lib/thesis-scorecard";
 import { INVESTIGATIVE } from "../lib/investigate";
-import { checkLayout, EMPTY_THESIS_RESEARCH, isFigurePicture, layoutRequestBody, MAX_RESEARCH, pagedText, parseLayoutResponse, picturesShown, researchKey, researchTitle, subjectOfKey, withoutResearch, withResearch, type ResearchDoc, type ResearchLayout } from "../lib/thesis-research";
+import { checkLayout, EMPTY_THESIS_RESEARCH, isFigurePicture, layoutBrief, layoutRequestBody, linksIn, MAX_RESEARCH, pagedText, parseLayoutResponse, picturesShown, researchDocSchema, researchKey, researchLine, researchTitle, subjectOfKey, withoutResearch, withResearch, wordCount, writtenName, type ResearchDoc, type ResearchLayout } from "../lib/thesis-research";
 import { RESEARCH_FILE_NAME, researchFileName } from "../lib/vault-keys";
 
 import { valuationLowNotices, VALUATION_LOW_PREFIX } from "../lib/alerts";
@@ -593,7 +593,7 @@ check("the calculator runs the same functions the decks use, in the browser: the
   const glow = new Uint8Array(400 * 200 * 4).map((_, i) => (i % 4 === 3 ? 80 : 200));
   check("research: a chart is kept as a picture; an icon and a soft glow are not", isFigurePicture(400, 200, 4, solid) && !isFigurePicture(400, 200, 4, glow) && !isFigurePicture(64, 64, 3, new Uint8Array(64 * 64 * 3)) && isFigurePicture(800, 400, 3, new Uint8Array(1)));
   const doc: ResearchDoc = {
-    id: "0a1b2c3d4e", title: "AI Silicon Economics", name: "ai.pdf", bytes: 100, pages: 2, file: "f-pdf", addedAt: "2026-12-02T10:00:00Z",
+    id: "0a1b2c3d4e", title: "AI Silicon Economics", name: "ai.pdf", bytes: 100, pages: 2, file: "f-pdf", format: "pdf", addedAt: "2026-12-02T10:00:00Z",
     text: "[Page 1]\nSECTION 01\nThe Market\nData-center revenue reached $51.2B in the quarter, up 66% on a year.\n[Page 2]\nCost per million tokens: 20% Util $4.00, 50% Util $1.60, 95% Util $0.84.",
     cut: false, links: ["https://example.com/q3"], pictures: [{ n: 1, page: 2, width: 1500, height: 760, file: "f-1" }, { n: 2, page: 2, width: 1000, height: 500, file: "f-2" }], layout: null, laidOut: null, problem: null,
   };
@@ -630,6 +630,14 @@ check("the calculator runs the same functions the decks use, in the browser: the
   let file = EMPTY_THESIS_RESEARCH;
   let dropped: ResearchDoc[] = [];
   for (let i = 0; i <= MAX_RESEARCH; i++) ({ file, dropped } = withResearch(file, "stock:NVDA", { ...doc, id: `0a1b2c3d${String(i).padStart(2, "0")}` }, "now"));
+  // A report the person's Claude wrote, kept through add_research (Hamza, 4 Dec 2026: "If it cannot take research, make it so that it can").
+  const md = "# Beyond the labs\n\nEach 10 points costs **$48-64bn** ([CFO commentary](https://www.sec.gov/q3.htm)), see https://example.com/a.\n\n| Segment | FY28 |\n|---|---|\n| Sovereign | +$23-37bn |";
+  const written: ResearchDoc = { ...doc, id: "0a1b2c3d4f", title: "Beyond the labs", name: writtenName("Beyond the labs: NVIDIA?"), pages: 0, format: "markdown", text: md, links: linksIn(md), pictures: [] };
+  check("research: a written report keeps its own links once each, without Markdown or punctuation around them, and is named as Markdown", written.links.join() === "https://www.sec.gov/q3.htm,https://example.com/a" && written.name === "Beyond the labs NVIDIA.md", `${written.links.join()} ${written.name}`);
+  check("research: a written report reads as words written by the person's Claude, its brief as written", researchLine(written).startsWith(`${wordCount(md)} words · written by your Claude`) && /a report written in Markdown/.test(layoutBrief(written)) && /The text, as written/.test(layoutBrief(written)) && !/page by page/.test(layoutBrief(written)));
+  const wl = checkLayout({ title: "Beyond the labs", sections: [{ title: "Offset", blocks: [{ kind: "table", columns: ["Segment", "FY28"], rows: [["Sovereign", "+$23-37bn"]] }, { kind: "text", text: "Sovereign adds $90bn." }] }], sources: [{ title: "CFO commentary", url: "https://www.sec.gov/q3.htm" }] }, written);
+  check("research: a written report's layout is checked against its own text like a PDF's", wl.layout?.sections[0].blocks.length === 1 && wl.dropped.some((d) => /90/.test(d)) && wl.layout?.sources[0].url === "https://www.sec.gov/q3.htm", JSON.stringify(wl.dropped));
+  check("research: a PDF read before the format was kept reads as a PDF", researchDocSchema.parse({ ...doc, format: undefined }).format === "pdf");
   check("research: past the limit the oldest document goes, handed back so its files go to the bin", file.byKey["stock:NVDA"].length === MAX_RESEARCH && dropped.length === 1 && dropped[0].id === "0a1b2c3d00" && !("stock:NVDA" in withoutResearch({ ...file, byKey: { "stock:NVDA": [doc] } }, "stock:NVDA", doc.id, "now").byKey));
 }
 

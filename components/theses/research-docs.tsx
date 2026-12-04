@@ -46,7 +46,7 @@ export function ResearchDocs({ subject, docs, editable, ask, error }: { subject:
         <p className="px-4 text-footnote text-text-tertiary">
           {editable ? (
             <>
-              None yet. A PDF added under <a href="#add" className="text-accent-text underline">Add to the thesis</a> is kept here whole, with its charts and its text, and laid out in the app&apos;s own style; every figure is checked against the document, and the original is one press away.
+              None yet. A PDF added under <a href="#add" className="text-accent-text underline">Add to the thesis</a>, or a report your Claude writes for it through the connector, is kept here whole, with its charts and its text, and laid out in the app&apos;s own style; every figure is checked against the document, and the original is one press away.
             </>
           ) : (
             "The demo's theses are fictional and read-only. In your own copy the research you add is kept here."

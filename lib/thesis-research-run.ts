@@ -16,9 +16,11 @@ import {
   findResearch,
   isFigurePicture,
   LAYOUT_MODEL,
+  linksIn,
   layoutRequestBody,
   MAX_PICTURES,
   MAX_RESEARCH_BYTES,
+  MAX_RESEARCH_TEXT,
   pagedText,
   parseLayoutResponse,
   thesisResearchFileSchema,
@@ -28,6 +30,7 @@ import {
   withDoc,
   withoutResearch,
   withResearch,
+  writtenName,
   type ResearchDoc,
   type ThesisResearchFile,
   type ResearchLayout,
@@ -167,6 +170,7 @@ export async function keepResearchInto(vault: Vault, subject: ResearchSubject, u
       bytes: upload.bytes.length,
       pages: read.total,
       file,
+      format: "pdf",
       addedAt: now.toISOString(),
       text,
       cut,
@@ -182,6 +186,49 @@ export async function keepResearchInto(vault: Vault, subject: ResearchSubject, u
     return doc;
   } catch (e) {
     await binQuietly(vault, sent);
+    throw e;
+  }
+}
+
+/**
+ * Keeps a report the person's own Claude wrote on a thesis through the
+ * connector's add_research (Hamza, 4 Dec 2026: "If it cannot take research,
+ * make it so that it can"): the Markdown as written is the original, its text
+ * is what a layout is checked against, and its links are the ones a source may
+ * name. Past the limit the oldest document goes to the bin, as for a PDF.
+ */
+export async function keepWrittenResearchInto(vault: Vault, subject: ResearchSubject, written: { title: string; text: string }, now: Date): Promise<ResearchDoc> {
+  const text = written.text.trim();
+  if (text.length > MAX_RESEARCH_TEXT) throw new SyncError(`Not kept: the report is over ${MAX_RESEARCH_TEXT.toLocaleString("en-US")} characters. Keep the sections that bear on the thesis.`, "research text size");
+  if (!textLooksReadable(text)) throw new SyncError("Not kept: the report has too little text to read.", "research text unreadable");
+  const bytes = new TextEncoder().encode(text);
+  const id = randomBytes(5).toString("hex");
+  const file = await vault.saveResearchFile(researchFileName(id, "md"), "text/markdown", bytes);
+  try {
+    const title = written.title.replace(/\s+/g, " ").trim().slice(0, 240) || "Research";
+    const doc: ResearchDoc = {
+      id,
+      title,
+      name: writtenName(title),
+      bytes: bytes.length,
+      pages: 0,
+      file,
+      format: "markdown",
+      addedAt: now.toISOString(),
+      text,
+      cut: false,
+      links: linksIn(text),
+      pictures: [],
+      layout: null,
+      laidOut: null,
+      problem: null,
+    };
+    const kept = withResearch(await readFile(vault), researchKey(subject), doc, now.toISOString());
+    await vault.writeJson("thesis_research", kept.file);
+    await binQuietly(vault, kept.dropped.flatMap(filesOf));
+    return doc;
+  } catch (e) {
+    await binQuietly(vault, [file]);
     throw e;
   }
 }
@@ -235,13 +282,14 @@ export async function removeResearchFrom(vault: Vault, key: string, id: string, 
   await binQuietly(vault, filesOf(doc));
 }
 
-/** One of a document's files, for the page to draw or open: the original PDF, or a picture by its number. */
+/** One of a document's files, for the page to draw or open: the original (the PDF, or the Markdown a written report was kept as), or a picture by its number. */
 export async function researchFileFor(vault: Vault, key: string, id: string, which: "pdf" | number): Promise<{ mime: string; bytes: Uint8Array; name: string }> {
   const doc = findResearch(await readFile(vault), key, id);
   const fileId = !doc ? null : which === "pdf" ? doc.file : (doc.pictures.find((p) => p.n === which)?.file ?? null);
   if (!doc || !fileId) throw new SyncError("That file is not part of this research.", "research file not kept");
   const got = await vault.readResearchFile(fileId);
-  return which === "pdf" ? { mime: "application/pdf", bytes: got.bytes, name: doc.name } : { mime: "image/png", bytes: got.bytes, name: `${doc.id}-${which}.png` };
+  if (which !== "pdf") return { mime: "image/png", bytes: got.bytes, name: `${doc.id}-${which}.png` };
+  return { mime: doc.format === "markdown" ? "text/markdown; charset=utf-8" : "application/pdf", bytes: got.bytes, name: doc.name };
 }
 
 /** What the connector's get_research_to_lay_out hands the person's Claude: each document not laid out yet, or one named, with its brief. */

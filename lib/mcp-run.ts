@@ -13,14 +13,15 @@ import { vaultForMcp, type Vault } from "@/lib/vault";
 import { proposeNewsletterSenders } from "@/lib/inbox-run";
 import { proposeThesisWriteInto } from "@/lib/theses-run";
 import { studiesToWrite, writeStudySectionsInto, type StudyContext } from "@/lib/study-run";
-import { researchToLayOut, writeResearchLayoutInto } from "@/lib/thesis-research-run";
+import { keepWrittenResearchInto, researchToLayOut, writeResearchLayoutInto } from "@/lib/thesis-research-run";
 import { decisionFromWrite, decisionsFileSchema, DecisionWriteProblem, withDecision } from "@/lib/decisions";
 import { alertsFileSchema, unknownChecks, withBrokerChecks } from "@/lib/alerts";
 import { agentFeedbackSchema, EMPTY_FEEDBACK, withRating } from "@/lib/agents";
 import { researchCacheSchema, type ResearchCache } from "@/lib/research-agent";
 import { thesisHunterFileSchema, type ThesisHunterFile } from "@/lib/thesis-hunter";
 import type { AgentFeedback } from "@/lib/agents";
-import { EMPTY_THESES, thesesFileSchema, type ThesesFile } from "@/lib/theses";
+import { EMPTY_THESES, marketThesisFor, thesesFileSchema, type ThesesFile } from "@/lib/theses";
+import { researchKey, type ResearchSubject } from "@/lib/thesis-research";
 import { methodologySchema } from "@/lib/methodology";
 import { earningsFor, newslettersAddress, showcaseWorkspace, thesesFor, vaultWorkspace, type Workspace } from "@/lib/workspace";
 import { EMPTY_EARNINGS, earningsFileSchema, earningsSubjects, entriesFor, type EarningsEntry, type EarningsFile } from "@/lib/earnings";
@@ -177,6 +178,31 @@ function sourceOf(ws: Workspace, reports: ReportsFile | null, vault: Vault | nul
     studiesToWrite: vault && study ? (id) => studiesToWrite(study, vault, id) : null,
     writeStudy: vault && study ? (id, sections) => writeStudySectionsInto(study, vault, id, sections) : null,
     researchToLayOut: vault ? (only) => researchToLayOut(vault, only) : null,
+    addResearch: vault
+      ? async (on, written, layout) => {
+          // Only on a thesis the person has: a stock held, watched or with a thesis, or a market thesis on file.
+          const subject: ResearchSubject | null =
+            on.kind === "stock"
+              ? held.has(on.symbol) || on.symbol in ws.records.bySymbol || !!theses?.bySymbol[on.symbol]
+                ? { kind: "stock", symbol: on.symbol }
+                : null
+              : (() => {
+                  const m = marketThesisFor(theses, on.thesis);
+                  return m ? { kind: "market", id: m.id } : null;
+                })();
+          if (!subject) throw new SyncError(on.kind === "stock" ? `${on.symbol} is not held, watched or on the Theses screen, so there is no thesis to add research to.` : `There is no market thesis "${on.thesis}"; get_theses lists them.`, "research no thesis");
+          const now = new Date();
+          const doc = await keepWrittenResearchInto(vault, subject, written, now);
+          const key = researchKey(subject);
+          if (!layout) return { key, doc, dropped: [] };
+          try {
+            return { key, ...(await writeResearchLayoutInto(vault, key, doc.id, layout, now)) };
+          } catch (e) {
+            if (e instanceof SyncError) return { key, doc, dropped: [`The layout: ${e.message}`] };
+            throw e;
+          }
+        }
+      : null,
     writeResearch: vault ? (key, id, layout) => writeResearchLayoutInto(vault, key, id, layout, new Date()) : null,
     reportChecks: vault
       ? async (checks) => {

@@ -1403,6 +1403,17 @@ price or payment code is added), and the public face is the demo.
   browser opens the picker from the press with no script, and a picker shut
   within `PICKER_CLOSED_MS` (a tab an automation drives) is said in words.
   `npm run check:theses`.
+- **The person's Claude can add research it wrote** (Hamza, 4 Dec 2026:
+  "If it cannot take research, make it so that it can"). The connector's
+  `add_research` keeps a report written in Markdown on a stock or market
+  thesis under Research (`keepWrittenResearchInto` in
+  `lib/thesis-research-run.ts`: `format: "markdown"` on the document, the
+  text kept as `research_<id>.md` through `saveResearchFile`, its links
+  from `linksIn`, at most `MAX_RESEARCH_TEXT`), a stock only when held,
+  recorded or with a thesis; a layout sent with it goes through the same
+  `checkLayout` as `write_research`, else the answer says to call
+  `write_research`. The original opens as text from
+  `/api/theses/research`. `npm run check:mcp`, `check:theses`.
 - **Add to thesis runs in the app, on the person's own key, and nothing moves
   until they approve** (Hamza, 19 Oct 2026). On a stock or market thesis's
   page, one button (`AddToThesis`, `components/theses/add-to-thesis.tsx`, on

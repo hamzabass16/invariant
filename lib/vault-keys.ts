@@ -109,7 +109,7 @@ export type VaultKey = (typeof VAULT_KEYS)[number];
  * files kept outside the fixed names, each under a name of this shape alone,
  * so a name or id from a request can never reach another file.
  */
-export const RESEARCH_FILE_NAME = /^research_[a-f0-9]{10}(_[0-9]{1,2})?\.(pdf|png)$/;
+export const RESEARCH_FILE_NAME = /^research_[a-f0-9]{10}((_[0-9]{1,2})?\.(pdf|png)|\.md)$/;
 
-/** The research file's name: the PDF, or its picture `n`. */
-export const researchFileName = (doc: string, n?: number): string => (n === undefined ? `research_${doc}.pdf` : `research_${doc}_${n}.png`);
+/** The research file's name: the PDF, its picture `n`, or (`md`) the Markdown of a report the person's Claude wrote. */
+export const researchFileName = (doc: string, n?: number | "md"): string => (n === "md" ? `research_${doc}.md` : n === undefined ? `research_${doc}.pdf` : `research_${doc}_${n}.png`);

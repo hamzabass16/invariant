@@ -185,12 +185,13 @@ const source = (portfolios: PortfoliosFile = defaultPortfolios(book)): McpSource
   studiesToWrite: null,
   writeStudy: null,
   researchToLayOut: null,
+  addResearch: null,
   writeResearch: null,
   reportChecks: null,
   notes: [],
   edgar: null,
 });
-const WRITING = ["propose_newsletter_senders", "write_thesis", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "write_research", "report_price_checks"];
+const WRITING = ["propose_newsletter_senders", "write_thesis", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "add_research", "write_research", "report_price_checks"];
 let opened = 0;
 const open = async () => {
   opened += 1;
@@ -256,6 +257,15 @@ const run = async () => {
   const pr = await handleRpc({ jsonrpc: "2.0", id: 12, method: "tools/call", params: { name: "propose_newsletter_senders", arguments: { senders: [{ address: "Harbour <note@harbour.example>", name: "Harbour Rates Note", cadence: "every weekday" }, { address: "kept@example.com" }] } } }, async () => proposing, problem);
   const prText = pr.status === 200 && !Array.isArray(pr.body) ? ((pr.body.result as { content: { text: string }[] }).content[0].text) : "";
   check("proposed senders are laid on the vault once, counted, and the person is sent to Newsletters to decide", proposedCalls.length === 1 && proposedCalls[0].length === 2 && prText.includes("1 new sender proposed, 1 already kept") && prText.includes("1 proposal now wait") && prText.includes("Newsletters") && prText.includes("statements+demo-news@example.com") && prText.includes("Do not create, change or send anything in Gmail"), prText);
+  // A report the person's Claude wrote, kept on a thesis (Hamza, 4 Dec 2026: "If it cannot take research, make it so that it can").
+  check("the demo keeps no written research, and says so", (await call("add_research", { kind: "stock", symbol: "MA", title: "R", text: "Some words to keep." })).isError);
+  let kept: { on: unknown; title: string; layout: unknown } | null = null;
+  const adding = { ...source(), addResearch: async (on: unknown, w: { title: string; text: string }, layout: unknown) => { kept = { on, title: w.title, layout }; return { key: "stock:NVDA", doc: { id: "0a1b2c3d4e", title: w.title, layout: null } as never, dropped: ["A figure not printed"] }; } };
+  const ar = result(await handleRpc({ jsonrpc: "2.0", id: 40, method: "tools/call", params: { name: "add_research", arguments: { kind: "stock", symbol: "nvda", title: "Beyond the labs", text: "# Beyond the labs\n\nWords." } } }, async () => adding, problem))!;
+  const arText = (ar.content as { text: string }[])[0].text;
+  check("add_research keeps the report on the thesis by its symbol in capitals, says where, and asks for the layout when none came", !ar.isError && JSON.stringify((kept as { on: unknown } | null)?.on) === JSON.stringify({ kind: "stock", symbol: "NVDA" }) && /stock:NVDA, id 0a1b2c3d4e/.test(arText) && /write_research/.test(arText) && /A figure not printed/.test(arText), arText);
+  const arNo = result(await handleRpc({ jsonrpc: "2.0", id: 41, method: "tools/call", params: { name: "add_research", arguments: { kind: "market", title: "R", text: "Words." } } }, async () => adding, problem))!;
+  check("add_research on a market thesis needs its id or title", !!arNo.isError);
   check("a proposal with no sender does not fit", (await call("propose_newsletter_senders", { senders: [] })).isError);
   const th = await call("get_theses");
   check("the theses list the market theses, the holdings and the watchlist, one line each", !th.isError && th.text.includes("# Market theses (1)") && th.text.includes('"Rates stay higher for longer" (id rates-stay-higher)') && /# Stock theses: holdings \(\d+\)/.test(th.text) && th.text.includes("TEMX, on the watchlist: no thesis yet"), th.text.slice(0, 600));

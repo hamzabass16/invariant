@@ -46,7 +46,7 @@ import { MAX_FILTER_SENDERS, proposedSenderSchema, type NewsletterSendersFile, t
 import type { EarningsEntry, EarningsFile } from "@/lib/earnings";
 import { marketReadings, marketThesisFor, pillarReadings, RESULTS_READ_DAYS, resultsToRead, routineSchedule, thesesSubjects, thesisFor, thesisWriteInputSchema, thesisWriteSchema, ThesisWriteProblem, type MarketThesis, type Thesis, type ThesesFile, type ThesisWrite } from "@/lib/theses";
 import { TODO_GROUP_LABEL, TODO_GROUPS } from "@/lib/todo";
-import { LAYOUT_RULES, layoutBrief, researchLayoutSchema, type ResearchDoc, type ResearchLayout } from "@/lib/thesis-research";
+import { LAYOUT_RULES, layoutBrief, MAX_RESEARCH_TEXT, researchLayoutSchema, type ResearchDoc, type ResearchLayout } from "@/lib/thesis-research";
 
 /** Everything the tools read: one person's workspace, as kept (all portfolios), and today on their clock. */
 export type McpSource = {
@@ -109,6 +109,8 @@ export type McpSource = {
   writeStudy: ((id: string, sections: { id: string; markdown: string }[]) => Promise<{ study: Study; check: SectionCheck }>) | null;
   /** The research documents kept on the theses still to lay out, or one named, each with its brief; null in the demo. */
   researchToLayOut: ((only: { key: string; id: string } | null) => Promise<{ key: string; doc: ResearchDoc }[]>) | null;
+  /** Keeps a report the person's Claude wrote as research on a thesis that is on file, and its layout when given, checked against the report's own text; null in the demo. */
+  addResearch: ((on: ResearchTarget, written: { title: string; text: string }, layout: ResearchLayout | null) => Promise<{ key: string; doc: ResearchDoc; dropped: string[] }>) | null;
   /** Keeps a layout of one research document, checked against its text; null in the demo. */
   writeResearch: ((key: string, id: string, layout: ResearchLayout) => Promise<{ doc: ResearchDoc; dropped: string[] }>) | null;
   /** Lays a price check's verdicts on the alerts, no price kept; returns what the records do not hold; null in the demo. */
@@ -118,6 +120,9 @@ export type McpSource = {
   /** Reads a company's SEC filings as a table; null where filings are not read. */
   edgar: ((ticker: string) => Promise<string>) | null;
 };
+
+/** The thesis a written report goes on: a stock by symbol, or a market thesis by id or title. */
+export type ResearchTarget = { kind: "stock"; symbol: string } | { kind: "market"; thesis: string };
 
 export type McpTool<S = McpSource> = {
   name: string;
@@ -654,7 +659,7 @@ const writeStudyTool: McpTool = {
 const researchToLayOutTool: McpTool = {
   name: "get_research_to_lay_out",
   title: "Research to lay out",
-  description: "The research PDFs the person added to their theses in Invariant that are not laid out yet (or one, by its key and id), each with its brief: the rules, its pictures by number and page, its own links and its text page by page. Lay each out with write_research, so it reads in the app as part of the thesis.",
+  description: "The research the person added to their theses in Invariant (a PDF, or a report kept through add_research) that is not laid out yet (or one, by its key and id), each with its brief: the rules, its pictures by number and page, its own links and its text page by page. Lay each out with write_research, so it reads in the app as part of the thesis.",
   input: z.object({ key: z.string().max(60).optional().describe("The thesis's key, such as stock:NVDA or market:<id>; with id, one document."), id: z.string().regex(/^[a-f0-9]{10}$/).optional() }),
   run: async (src, a: { key?: string; id?: string }) => {
     if (!src.researchToLayOut) throw new ToolProblem("The demo keeps no research.");
@@ -662,6 +667,34 @@ const researchToLayOutTool: McpTool = {
     const due = await src.researchToLayOut(only);
     if (!due.length) return only ? `There is no research ${only.id} on ${only.key}.` : "No research is waiting to be laid out. The person adds a PDF under Research on a thesis in Invariant.";
     return due.map(({ key, doc }) => [`# Research to lay out: key ${key}, id ${doc.id}`, "", LAYOUT_RULES, "", layoutBrief(doc)].join("\n")).join("\n\n---\n\n");
+  },
+};
+
+const addResearchTool: McpTool = {
+  name: "add_research",
+  title: "Add research to a thesis",
+  description:
+    `Keeps a research report you wrote (in Markdown: headings, paragraphs, tables, lists, every source with its https address) on one of the person's theses in Invariant, under Research, whole and as written, the Markdown one press away. The thesis must be on file: a stock by symbol (held, watched or with a thesis) or a market thesis by id or title (get_theses lists them). Give the layout in the same call, in the app's own sections, laid out by these rules with the report as the document:\n${LAYOUT_RULES}\nWithout a layout it waits for write_research. Nothing in the thesis itself changes; to fold its conclusion in, write_thesis an evidence entry.`,
+  input: z.object({
+    kind: z.enum(["stock", "market"]),
+    symbol: z.string().regex(/^[A-Za-z][A-Za-z0-9.-]{0,9}$/).optional().describe("kind stock: the symbol."),
+    thesis: z.string().min(1).max(120).optional().describe("kind market: the market thesis's id or title."),
+    title: z.string().min(1).max(240).describe("The report's title."),
+    text: z.string().min(1).max(MAX_RESEARCH_TEXT).describe("The whole report in Markdown, as written; the layout is checked against it."),
+    layout: researchLayoutSchema.optional().describe("The report laid out in the app's own sections; left out, it waits for write_research."),
+  }),
+  writes: true,
+  run: async (src, a: { kind: "stock" | "market"; symbol?: string; thesis?: string; title: string; text: string; layout?: ResearchLayout }) => {
+    if (!src.addResearch) throw new ToolProblem("The demo keeps no research.");
+    const on: ResearchTarget | null = a.kind === "stock" ? (a.symbol ? { kind: "stock", symbol: a.symbol.toUpperCase() } : null) : a.thesis ? { kind: "market", thesis: a.thesis } : null;
+    if (!on) throw new ToolProblem(a.kind === "stock" ? "Name the stock by its symbol." : "Name the market thesis by its id or title.");
+    const { key, doc, dropped } = await src.addResearch(on, { title: a.title, text: a.text }, a.layout ?? null);
+    const blocks = doc.layout?.sections.reduce((n, s) => n + s.blocks.length, 0) ?? 0;
+    return [
+      `Kept: "${doc.title}" under Research on ${key}, id ${doc.id}.`,
+      doc.layout ? `Laid out in ${doc.layout.sections.length} sections and ${blocks} blocks; it is on the thesis in Invariant.` : `Not laid out yet: call write_research with key ${key} and id ${doc.id}, as get_research_to_lay_out's rules ask.`,
+      ...(dropped.length ? ["Left out by the check:", ...dropped.map((d) => `- ${d}`)] : []),
+    ].join("\n");
   },
 };
 
@@ -701,7 +734,7 @@ const edgar: McpTool = {
   run: (src, a: { ticker: string }) => (src.edgar ? src.edgar(a.ticker.toUpperCase()) : "Filings are not read here (the demo reads none)."),
 };
 
-export const MCP_TOOLS: readonly McpTool[] = [overview, holdings, methodology, checks, compute, recipes, alerts, todo, decisions, review, search, theses, resultsTool, writeThesisTool, edgar, proposeNewsletters, proposeMethodologyTool, recordDecisionTool, findingsTool, rateFindingTool, studiesToWriteTool, writeStudyTool, researchToLayOutTool, writeResearchTool, priceChecksTool];
+export const MCP_TOOLS: readonly McpTool[] = [overview, holdings, methodology, checks, compute, recipes, alerts, todo, decisions, review, search, theses, resultsTool, writeThesisTool, edgar, proposeNewsletters, proposeMethodologyTool, recordDecisionTool, findingsTool, rateFindingTool, studiesToWriteTool, writeStudyTool, researchToLayOutTool, addResearchTool, writeResearchTool, priceChecksTool];
 
 /** What the server says about itself on initialize: how to use the tools, in the app's own rules. */
 export const MCP_INSTRUCTIONS = [
@@ -709,5 +742,5 @@ export const MCP_INSTRUCTIONS = [
   "Start with get_overview. Every number in an answer must come from a tool; never estimate, recall or do arithmetic the tools did not return (compute_figures computes any figure the ontology can express).",
   "Verdicts come from run_checks and cite the rule's section (3.1, D.1(c)) in the methodology's own words. A rule the app cannot measure is the person's to check, never passing. A figure that needs data says which input would supply it; never fill the gap.",
   "With several portfolios, name one with the portfolio argument to read it alone; under one methodology per portfolio, all together carry no verdict.",
-  "Nothing here places, changes or cancels an order, or touches a broker. A few tools write to the person's own vault, each shown to them: propose_newsletter_senders (proposals on the Newsletters card; the filter is made by them in Gmail), write_thesis (a proposal they approve on the Theses screen, after get_theses has read the thesis; an evidence entry alone is added at once), propose_methodology (a new version of their methodology, after get_methodology, as a draft they confirm on the Methodology screen), record_decision (an entry in their Decision Log, in their words, only for what they decided), rate_finding (their rating of an agent's finding, only as they gave it), write_study (a study's sections, every figure from its brief), write_research (a research PDF on a thesis laid out in the app's own sections, every figure from the document) and report_price_checks (which of their own levels and triggers are met, from their broker's prices, never the prices). Write plainly; no advice to buy or sell; the person decides.",
+  "Nothing here places, changes or cancels an order, or touches a broker. A few tools write to the person's own vault, each shown to them: propose_newsletter_senders (proposals on the Newsletters card; the filter is made by them in Gmail), write_thesis (a proposal they approve on the Theses screen, after get_theses has read the thesis; an evidence entry alone is added at once), propose_methodology (a new version of their methodology, after get_methodology, as a draft they confirm on the Methodology screen), record_decision (an entry in their Decision Log, in their words, only for what they decided), rate_finding (their rating of an agent's finding, only as they gave it), write_study (a study's sections, every figure from its brief), add_research (a research report you wrote, kept whole on a thesis under Research and laid out in the app's own sections, every figure from the report), write_research (a research document on a thesis laid out in the app's own sections, every figure from the document) and report_price_checks (which of their own levels and triggers are met, from their broker's prices, never the prices). Write plainly; no advice to buy or sell; the person decides.",
 ].join("\n");

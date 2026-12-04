@@ -108,10 +108,12 @@ export const researchDocSchema = z.object({
   name: z.string().min(1).max(160),
   bytes: z.number().int().min(0),
   pages: z.number().int().min(0),
-  /** The vault's id for the original PDF. */
+  /** The vault's id for the original: the PDF as added, or the Markdown the person's Claude wrote. */
   file: z.string().min(1).max(400),
+  /** A PDF added on the thesis, or a report the person's Claude wrote through the connector's add_research (Hamza, 4 Dec 2026). */
+  format: z.enum(["pdf", "markdown"]).default("pdf"),
   addedAt: DAY_TIME,
-  /** The document's text, page by page under `[Page n]`, for the check and the brief; never shown as it is. */
+  /** The document's text, page by page under `[Page n]` (a written report as written), for the check and the brief; never shown as it is. */
   text: z.string().max(MAX_RESEARCH_TEXT),
   cut: z.boolean().default(false),
   /** The document's own web links, which a source may name. */
@@ -186,6 +188,21 @@ export function researchTitle(metaTitle: string | null | undefined, name: string
   return (t && !/^(untitled|microsoft word|document\d*)$/i.test(t) ? t : fromName || "Research").slice(0, 240);
 }
 
+/** Words in a text, for the line under a written report's title. */
+export const wordCount = (text: string): number => text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+
+/** The https addresses a written report links, once each in the order written, without the Markdown or punctuation around them. */
+export function linksIn(text: string): string[] {
+  const found = [...text.matchAll(/https:\/\/[^\s<>()\[\]"'`]+/g)].map((m) => m[0].replace(/[.,;:!?*_]+$/, ""));
+  return [...new Set(found)].filter((u) => u.length <= 1000).slice(0, 200);
+}
+
+/** A written report's file name, from its title. */
+export function writtenName(title: string): string {
+  const base = title.replace(/[^\w .,()-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 150) || "Research";
+  return `${base}.md`;
+}
+
 /** The pages' text joined under their numbers, cut at the limit. */
 export function pagedText(pages: readonly string[]): { text: string; cut: boolean } {
   const joined = pages.map((p, i) => `[Page ${i + 1}]\n${p.trim()}`).join("\n\n");
@@ -225,22 +242,23 @@ export const LAYOUT_RULES = `Lay the document out as it is, for the person's own
 - Every figure must be printed in the document's text as you give it; a block stating one that is not is left out.`;
 
 /** The document as the model is given it: its pages, its pictures by number and page, its links. */
-export function layoutBrief(d: Pick<ResearchDoc, "title" | "name" | "pages" | "text" | "cut" | "pictures" | "links">): string {
+export function layoutBrief(d: Pick<ResearchDoc, "title" | "name" | "pages" | "text" | "cut" | "pictures" | "links"> & { format?: ResearchDoc["format"] }): string {
   const pictures = d.pictures.length ? d.pictures.map((p) => `${p.n}: page ${p.page}, ${p.width} by ${p.height}`).join("\n") : "None.";
+  const written = d.format === "markdown";
   return [
-    `Document: ${d.title} (${d.name}, ${d.pages} page${d.pages === 1 ? "" : "s"})${d.cut ? ". Its text was cut for length; lay out what is here." : ""}`,
+    `Document: ${d.title} (${d.name}, ${written ? "a report written in Markdown" : `${d.pages} page${d.pages === 1 ? "" : "s"}`})${d.cut ? ". Its text was cut for length; lay out what is here." : ""}`,
     "",
     `Pictures, numbered in page order (several on a page in the order the page draws them):\n${pictures}`,
     "",
     `The document's own links:\n${d.links.length ? d.links.join("\n") : "None."}`,
     "",
-    "The text, page by page:",
+    written ? "The text, as written (its headings, tables and lists in Markdown):" : "The text, page by page:",
     d.text,
   ].join("\n");
 }
 
 /** The request for the app's own layout: one call to record_layout. */
-export function layoutRequestBody(d: Pick<ResearchDoc, "title" | "name" | "pages" | "text" | "cut" | "pictures" | "links">, model = LAYOUT_MODEL): Record<string, unknown> {
+export function layoutRequestBody(d: Pick<ResearchDoc, "title" | "name" | "pages" | "text" | "cut" | "pictures" | "links"> & { format?: ResearchDoc["format"] }, model = LAYOUT_MODEL): Record<string, unknown> {
   const schema = z.toJSONSchema(researchLayoutSchema, { target: "draft-7", unrepresentable: "any", io: "input" }) as Record<string, unknown>;
   delete schema.$schema;
   return {
@@ -362,7 +380,7 @@ export function picturesShown(d: ResearchDoc): ResearchPicture[] {
 
 /** A line on a document for a list: its pages and pictures and whether it is laid out. */
 export function researchLine(d: ResearchDoc): string {
-  const parts = [`${d.pages} page${d.pages === 1 ? "" : "s"}`, `${d.pictures.length} chart${d.pictures.length === 1 ? "" : "s"}`];
+  const parts = d.format === "markdown" ? [`${wordCount(d.text).toLocaleString("en-US")} words`, "written by your Claude"] : [`${d.pages} page${d.pages === 1 ? "" : "s"}`, `${d.pictures.length} chart${d.pictures.length === 1 ? "" : "s"}`];
   parts.push(d.layout ? `laid out by ${d.laidOut?.by === "claude" ? "your Claude" : "the app"}` : "not laid out yet");
   return parts.join(" · ");
 }
