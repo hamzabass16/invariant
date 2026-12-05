@@ -14,7 +14,7 @@ import { StatusPill } from "@/components/ui/status";
 import { triggerFieldLabel, triggerReading } from "@/lib/alerts";
 import { fieldText } from "@/lib/company";
 import { decisionsFor, DECISION_LABEL } from "@/lib/decisions";
-import { money } from "@/lib/holdings";
+import { costInBase, money } from "@/lib/holdings";
 import { FIELDS, FUNDAMENTAL_FIELDS, type FieldId } from "@/lib/ontology";
 import { classTest, criterionLabel, passWords, type CriterionRead } from "@/lib/recipes";
 import { SECTOR_BASIS } from "@/lib/sectors";
@@ -59,7 +59,10 @@ export default async function HoldingPage({ params }: { params: Promise<{ symbol
   const on = (id: (typeof slots)[number]) => slots.includes(id);
   const h = w.holdings[0];
   const quantity = w.holdings.reduce((s, x) => s + x.quantity, 0);
-  const cost = w.holdings.every((x) => x.costBasis !== null) ? w.holdings.reduce((s, x) => s + (x.costBasis ?? 0), 0) : null;
+  // The average price is in the holding's own currency; the cost and the gain are in the base, each lot at the rate of the day it was bought when the source gives it.
+  const nativeCost = w.holdings.every((x) => x.costBasis !== null) ? w.holdings.reduce((s, x) => s + (x.costBasis ?? 0), 0) : null;
+  const baseCosts = w.holdings.map((x) => costInBase(x, book.fx));
+  const cost = nativeCost !== null && baseCosts.every((c) => c !== null) ? baseCosts.reduce<number>((s, c) => s + (c ?? 0), 0) : null;
   const gain = cost && cost > 0 ? (w.value / cost - 1) * 100 : null;
   const room = w.cap ? ((w.cap.cap - w.weight) / 100) * data.netWorth : null;
   const cls = w.classId ? m?.classes.find((c) => c.id === w.classId) : null;
@@ -112,7 +115,7 @@ export default async function HoldingPage({ params }: { params: Promise<{ symbol
             ) : (
               <StatTile label="Value" value={money(w.value, ccy)} detail={`${w.holdings.length} account${w.holdings.length === 1 ? "" : "s"}`} />
             )}
-            <StatTile label="Price" value={h.price !== null ? `${h.price.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${h.currency}` : "n/a"} detail={`${quantity.toLocaleString("en-US", { maximumFractionDigits: 4 })} units${cost && quantity ? ` · avg ${(cost / quantity).toLocaleString("en-US", { maximumFractionDigits: 2 })}` : ""}`} />
+            <StatTile label="Price" value={h.price !== null ? `${h.price.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${h.currency}` : "n/a"} detail={`${quantity.toLocaleString("en-US", { maximumFractionDigits: 4 })} units${nativeCost && quantity ? ` · avg ${(nativeCost / quantity).toLocaleString("en-US", { maximumFractionDigits: 2 })}` : ""}`} />
             <StatTile label="Gain on cost" value={gain !== null ? `${gain > 0 ? "+" : ""}${gain.toFixed(1)}%` : "n/a"} detail={cost !== null ? `cost ${money(cost, ccy)}` : "no cost on the statement"} tone={gain === null ? "neutral" : gain >= 0 ? "ok" : "danger"} />
           </div>
         ) : null}

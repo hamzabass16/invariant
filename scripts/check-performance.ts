@@ -11,12 +11,16 @@
 import { readFileSync } from "node:fs";
 
 import { parseFlexBook } from "../lib/adapters/ibkr-flex";
-import { bookSchema, keepHistory, type Book } from "../lib/holdings";
+import { bookSchema, costInBase, holdingRate, keepHistory, type Book } from "../lib/holdings";
+import { positionsOf } from "../lib/positions";
+import { ownerValueOf } from "../lib/ontology";
+import { dividendsOf } from "../lib/dividends";
+import { whatEachMade } from "../lib/holding-made";
 import { alphaStats, annualise, benchmarkIndex, tCritical, twoSidedP, cashShare, dayStats, drawdownSeries, flowsLeftOut, growthOf100, moneyWeighted, monthlyGrid, navIndex, periodReturns, riskStats, timingWords, windowOf, WINDOW_KEYS } from "../lib/performance";
 import { figureRangeOf, movedTo, returnRange, riskRange, yearRange } from "../lib/figure-range";
 import type { Figure } from "../lib/recipes";
 import { chartSeries, chartWindow, returnChartData } from "../lib/return-chart";
-import { liveSeriesBook } from "../lib/live";
+import { liveSeriesBook, liveSubjects, repriceHoldings } from "../lib/live";
 import { tileSpans } from "../components/dashboard/sections";
 import { applyFilings, filingsFileSchema, type FilingsFile } from "../lib/filings";
 import { contextFor, evaluate, methodologySchema } from "../lib/methodology";
@@ -585,6 +589,36 @@ check("the sample book runs through every screen input", ok === null, ok ?? `ser
   check("the fund is the methodology's own benchmark when the look-through reads it, else SPY", comparisonFund(both, ["QQQ"]) === "QQQ" && comparisonFund(both, ["IWM"]) === "SPY" && comparisonFund(both, []) === "SPY" && /Against QQQ, Return on invested capital/.test(lookFacts(both, vsClasses, ["QQQ"])[0].lines.join(" ")));
   check("the comparison asks the model to flag a figure the classes prize where SPY has more", (insightsRequestBody(facts, lens) as { system: string }).system.includes("the market as a whole has more of it"));
   check("a reading is drawn under its card only when made on the figures and windows shown", insightsCurrent(sample, sbook.asOf, w, sm.name) && !insightsCurrent(sample, sbook.asOf, { ...w, window: "3M" }, sm.name) && !insightsCurrent(sample, "2026-10-11", w, sm.name) && !insightsCurrent(null, sbook.asOf, w, sm.name));
+}
+
+
+// ── Each holding at its own day's rate (Hamza, 5 Dec 2026) ──────────────────
+{
+  const eur = (over: Record<string, unknown> = {}) => ({ id: "eu:sap", account: "Bank", source: "statements", assetClass: "equity", symbol: "SAP", name: "SAP SE", quantity: 10, price: 200, value: 2000, costBasis: 1500, currency: "EUR", asOf: "2026-12-04", valuation: "bank_statement", country: "DE", sector: null, themes: [], fundamentals: { dividend_yield_pct: 1.5 }, ...over });
+  const fxBook = (holdings: unknown[]) => bookSchema.parse({ asOf: "2026-12-04", holdings, lookThrough: [], transactions: [], fx: { base: "USD", asOf: "2026-12-04", rates: { EUR: 1.05 }, source: "test" } });
+  // Bought at 1.20, valued at 1.10; the book's table says 1.05.
+  const own = fxBook([eur({ fxToBase: 1.1, costBasisBase: 1500 * 1.2 })]);
+  const h = own.holdings[0];
+  check("its cost is costBasis x 1.20", near(costInBase(h, own.fx), 1800, 1e-6));
+  check("its value is value x fxToBase", near(ownerValueOf(h, own), 2200, 1e-6));
+  const row = positionsOf(own).rows[0];
+  check("the positions read the same cost and value", near(row.cost, 1800, 1e-6) && near(row.value, 2200, 1e-6) && near(row.unrealizedPnl, 400, 1e-6));
+  const div = dividendsOf(own, "2026-12-04");
+  check("the yield on cost is over what was paid in the base", near(div.yieldOnCostPct, (2200 * 0.015 / 1800) * 100, 0.01), String(div.yieldOnCostPct));
+  const made = whatEachMade(own, "start", "2026-12-04").rows.find((r) => r.symbol === "SAP");
+  check("what it made since the start is the value less what was paid, both in the base", made !== undefined && near(made.made, 400, 1e-6), JSON.stringify(made));
+  // Without the two fields everything is as before: the book's table for both.
+  const plain = fxBook([eur()]);
+  check("without the two fields the table converts both, as before", near(costInBase(plain.holdings[0], plain.fx), 1575, 1e-6) && near(ownerValueOf(plain.holdings[0], plain), 2100, 1e-6) && near(positionsOf(plain).rows[0].cost, 1575, 1e-6));
+  // Two statements of different dates: each holding at the rate of its own date.
+  const mixed = fxBook([eur({ fxToBase: 1.1 }), eur({ id: "ch:sap", account: "Other bank", asOf: "2026-11-28", fxToBase: 1.08, value: 1900, price: 190 })]);
+  check("two holdings valued on different dates each convert at their own rate", near(ownerValueOf(mixed.holdings[0], mixed), 2200, 1e-6) && near(ownerValueOf(mixed.holdings[1], mixed), 1900 * 1.08, 1e-6) && holdingRate(mixed.holdings[1], mixed.fx) === 1.08);
+  const subject = liveSubjects([{ symbol: "SAP", name: "SAP SE", value: 2200, cap: null, holdings: [own.holdings[0]] }], own.fx)[0];
+  check("a live price converts at the book's table, not at the statement's own rate", subject.value === 2200 && near(subject.atTable, 2000 * 1.05, 1e-6) && liveSubjects([{ symbol: "SAP", name: "SAP SE", value: 2100, cap: null, holdings: [plain.holdings[0]] }], plain.fx)[0].atTable === undefined);
+  const midday = new Date("2026-12-04T17:00:00Z");
+  const repriced = repriceHoldings(own.holdings, [{ symbol: "SAP", price: 210, prevClose: 200, currency: "EUR", time: midday.getTime() / 1000 }], midday).holdings[0] as typeof h;
+  check("a repriced holding drops the statement's rate, so today's price converts at the table", repriced.price === 210 && repriced.fxToBase === undefined && near(ownerValueOf(repriced, own), 2100 * 1.05, 1e-6), JSON.stringify({ p: repriced.price, fx: repriced.fxToBase }));
+  check("and the position adds them up lot by lot", near(positionsOf(mixed).rows[0].value, 2200 + 1900 * 1.08, 1e-6) && near(positionsOf(mixed).rows[0].cost, 1500 * 1.1 + 1500 * 1.08, 1e-6));
 }
 
 console.log(failed ? `\n${failed} check(s) failed, ${passed} passed.` : `\nAll ${passed} checks passed.`);

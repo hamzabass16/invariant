@@ -10,7 +10,7 @@
  * own. A holding nothing can price is left out and named, never counted as
  * zero. Money is in base currency.
  */
-import { baseAmountOf, rateOf, type Book, type Transaction } from "@/lib/holdings";
+import { baseAmountOf, costInBase, rateOf, type Book, type Transaction } from "@/lib/holdings";
 import { LISTED_FOR_DAY, ownerValueOf } from "@/lib/ontology";
 import { fillsOf, matchLots } from "@/lib/trades";
 
@@ -76,7 +76,7 @@ export function whatEachMade(book: Book, window: MadeWindow, today: string, clos
     let made: number | null = null;
     let atWork = 0;
     if (window === "start") {
-      const basis = held.map((h) => (h.costBasis === null ? null : (() => { const r = rateOf(h.currency, book.fx); return r === null ? null : h.costBasis * r; })()));
+      const basis = held.map((h) => costInBase(h, book.fx));
       if (basis.some((b) => b === null)) {
         left.push({ symbol, why: "no cost basis from the broker" });
         continue;

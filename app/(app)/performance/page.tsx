@@ -84,7 +84,7 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
         <PerformanceLive
           book={sent}
           netWorth={data.netWorth}
-          subjects={liveSubjects(data.weights)}
+          subjects={liveSubjects(data.weights, book.fx)}
           live={ws.mode === "drive"}
           fresh={ws.fresh}
           ccy={ws.setup.baseCurrency}

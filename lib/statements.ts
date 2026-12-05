@@ -65,6 +65,11 @@ const positionSchema = z.object({
   price: num.nullable().describe("Latest price per unit as printed"),
   value: num.describe("Market value in the position's own currency, as printed"),
   valueRef: num.nullable().describe("Market value in the statement's reference currency, as printed; null when not printed"),
+  fxRate: num
+    .positive()
+    .nullable()
+    .optional()
+    .describe("The exchange rate printed beside the position, as units of the statement's reference currency per one unit of the position's currency; null when not printed or printed the other way round"),
   costBasis: num.nullable().describe("Total cost in the position's currency when printed; when only a unit cost is printed, null"),
   country: z.string().regex(/^[A-Z]{2}$/).nullable().describe("ISO country of the issuer when evident"),
   sector: z.string().max(40).nullable(),
@@ -222,6 +227,7 @@ export function uncheckedFigures(x: Extraction, text: string): string[] {
     const label = p.name.slice(0, 60);
     need(`${label}: value`, p.value);
     need(`${label}: value in ${x.currency}`, p.valueRef);
+    need(`${label}: rate to ${x.currency}`, p.fxRate ?? null);
     need(`${label}: quantity`, p.quantity);
     if (p.isin && !flat.includes(p.isin)) out.push(`${label}: ISIN`);
   }
@@ -281,7 +287,7 @@ export function statementRequestBody(input: StatementInput, model = STATEMENT_MO
 
 Rules:
 - Copy every figure exactly as the document prints it, as a plain number (1'234.56 is 1234.56). Never compute, estimate, convert or round a figure that is not printed; when a figure is not printed, record null.
-- A bank statement or portfolio report: one position per line holding (cash per currency, deposits, bonds, shares, funds, certificates). Skip subtotal and category rows. value is in the position's own currency; valueRef is the same holding in the statement's reference currency when a column prints it.
+- A bank statement or portfolio report: one position per line holding (cash per currency, deposits, bonds, shares, funds, certificates). Skip subtotal and category rows. value is in the position's own currency; valueRef is the same holding in the statement's reference currency when a column prints it; fxRate is the exchange rate printed beside it, as reference currency per one unit of the position's currency.
 - A fund report: the fund's name, manager and vintage; the investor's own figures (capital account value, commitment, paid-in, distributions) only when the report prints the investor's own; the fund's companies with their fair value when printed. The whole fund's NAV is not the investor's NAV.
 - A forwarded email or a notice that only says a statement is ready: kind notice, no positions. Commentary or a newsletter: kind other.
 - themes and sector are your reading of what each holding is; everything else is the document's.
@@ -374,6 +380,21 @@ export function inUse(file: StatementsFile | null): { banks: StatementDoc[]; fun
 }
 
 /**
+ * The rate a statement states for one position to the base, as of its own
+ * date: its value in the reference currency over its value, else the rate it
+ * prints beside it, and only when the statement's reference currency is the
+ * base. Null for a position already in the base, or when neither is printed.
+ */
+export function statedRate(p: Pick<StatementPosition, "currency" | "value" | "valueRef" | "fxRate">, reference: string, base: string): number | null {
+  if (p.currency === base || reference !== base) return null;
+  if (p.valueRef !== null && p.value) {
+    const r = p.valueRef / p.value;
+    if (Number.isFinite(r) && r > 0) return r;
+  }
+  return p.fxRate ?? null;
+}
+
+/**
  * The book with the statements laid on: each account's latest statement and
  * each fund's latest report, as holdings with their own as-of dates. A
  * position in a currency nothing can convert to the base is left out and
@@ -410,7 +431,8 @@ export function withStatements(book: Book | null, file: StatementsFile | null, b
     const account = `${x.institution}${x.account ? ` ${x.account}` : ""}`.slice(0, 60);
     const left: string[] = [];
     for (const p of x.positions) {
-      if (rate(p.currency) === null) {
+      const own = statedRate(p, x.currency, fx.base);
+      if (own === null && rate(p.currency) === null) {
         left.push(p.currency);
         continue;
       }
@@ -428,6 +450,7 @@ export function withStatements(book: Book | null, file: StatementsFile | null, b
         costBasis: p.costBasis,
         currency: p.currency,
         asOf: x.asOf,
+        ...(own !== null ? { fxToBase: own } : {}),
         valuation: "bank_statement",
         country: p.country,
         sector: p.sector,

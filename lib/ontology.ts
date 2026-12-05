@@ -15,7 +15,7 @@
  * `suppliedBy: "none"`, so a methodology that needs it is told so rather than
  * handed a zero. Pure: the screens, the drafter and the checks share it.
  */
-import { ASSET_CLASSES, baseAmountOf, DEFAULT_RATE, spotsFor, toBase, TRANSACTION_KINDS, VALUATION_SOURCES, type Book, type Holding, type LookThroughRow, type Transaction } from "@/lib/holdings";
+import { ASSET_CLASSES, baseAmountOf, costInBase, DEFAULT_RATE, holdingToBase, spotsFor, toBase, TRANSACTION_KINDS, VALUATION_SOURCES, type Book, type Holding, type LookThroughRow, type Transaction } from "@/lib/holdings";
 import type { MarketRow } from "@/lib/markets";
 import { contractView, daysToExpiry } from "@/lib/options";
 import type { InputId, Module } from "@/lib/setup";
@@ -70,10 +70,10 @@ const days = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) 
 /** The holdings a session's closes price: shares and funds listed on an exchange. */
 export const LISTED_FOR_DAY: ReadonlySet<string> = new Set(["equity", "etf"]);
 
-/** A holding's value to its owner, in base currency: real estate net of its mortgage and at the owner's share. */
+/** A holding's value to its owner, in base currency at its own rate: real estate net of its mortgage and at the owner's share. */
 export function ownerValueOf(h: Holding, book: Book): number {
-  if (h.assetClass === "real_estate" && h.property) return toBase((h.value - h.property.mortgage) * (h.property.ownershipPct / 100), h.currency, book.fx);
-  return toBase(h.value, h.currency, book.fx);
+  if (h.assetClass === "real_estate" && h.property) return holdingToBase((h.value - h.property.mortgage) * (h.property.ownershipPct / 100), h, book.fx);
+  return holdingToBase(h.value, h, book.fx);
 }
 
 const f = (object: ObjectId, label: string, type: FieldType, suppliedBy: FieldDef["suppliedBy"], about: string, values?: readonly string[]): FieldDef => ({ object, label, type, suppliedBy, about, values });
@@ -81,9 +81,9 @@ const f = (object: ObjectId, label: string, type: FieldType, suppliedBy: FieldDe
 /** Every field a recipe can name. Money fields are read in the base currency. */
 export const FIELDS = {
   // Holdings
-  value: f("holdings", "Market value", "money", ANY, "Market value in the base currency; negative for short options."),
+  value: f("holdings", "Market value", "money", ANY, "Market value in the base currency, at the rate its source stated on its own date, else the book's rate; negative for short options."),
   owner_value: f("holdings", "Value to the owner", "money", ANY, "Market value at the owner's share, real estate net of its mortgage. Net worth is the sum of this."),
-  cost: f("holdings", "Cost basis", "money", [...BROKERS, "other_assets", "property"], "What was paid, in the base currency; null when not known."),
+  cost: f("holdings", "Cost basis", "money", [...BROKERS, "other_assets", "property"], "What was paid, in the base currency at the rate of the day it was bought when the source gives it, else at the holding's rate; null when not known."),
   gain_pct: f("holdings", "Gain on cost", "pct", [...BROKERS, "other_assets", "property"], "Value against cost, as a percentage; null without a cost."),
   day_change: f("holdings", "Change since previous close", "money", BROKERS, "Value now less value at the previous close, in base currency; null when the broker's report gives no previous close."),
   day_change_pct: f("holdings", "Change since previous close, %", "pct", BROKERS, "The same change as a percentage of the previous close."),
@@ -306,17 +306,18 @@ export function fieldValue(id: FieldId, r: Row, ctx: EvalCtx): FieldValue {
   if (r.object === "holdings") {
     const h = r.row;
     const base = (v: number | null | undefined) => (v === null || v === undefined ? null : toBase(v, h.currency, book.fx));
+    const own = (v: number | null | undefined) => (v === null || v === undefined ? null : holdingToBase(v, h, book.fx));
     switch (id) {
       case "value":
-        return base(h.value);
+        return own(h.value);
       case "owner_value":
         return ownerValueOf(h, book);
       case "cost":
-        return base(h.costBasis);
+        return costInBase(h, book.fx);
       case "gain_pct":
         return h.costBasis ? ((h.value - h.costBasis) / Math.abs(h.costBasis)) * 100 : null;
       case "day_change":
-        return base(h.dayChange);
+        return own(h.dayChange);
       case "day_change_pct": {
         if (h.dayChange === null || h.dayChange === undefined) return null;
         const prev = h.value - h.dayChange;

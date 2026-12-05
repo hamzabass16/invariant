@@ -7,16 +7,16 @@
  * report lists companies without values, each company gets an equal share and
  * the result is marked as an estimate; it is never presented as reported.
  */
-import { type Book, type Holding, type LookThroughRow, toBase } from "@/lib/holdings";
+import { type Book, type Holding, type LookThroughRow, holdingToBase } from "@/lib/holdings";
 
 const ILLIQUID = new Set(["private_fund", "real_estate"]);
 
-/** A holding's value to its owner in base currency: real estate net of the mortgage and at the ownership share. */
+/** A holding's value to its owner in base currency at its own rate: real estate net of the mortgage and at the ownership share. */
 export function ownerValue(h: Holding, book: Book): number {
   if (h.assetClass === "real_estate" && h.property) {
-    return toBase((h.value - h.property.mortgage) * (h.property.ownershipPct / 100), h.currency, book.fx);
+    return holdingToBase((h.value - h.property.mortgage) * (h.property.ownershipPct / 100), h, book.fx);
   }
-  return toBase(h.value, h.currency, book.fx);
+  return holdingToBase(h.value, h, book.fx);
 }
 
 type Slice = { key: string; value: number; share: number };
@@ -329,7 +329,7 @@ export function fixedIncome(book: Book, today: string) {
 /** Unfunded commitments against cash and deposits: can the owner meet the capital calls still to come? */
 export function commitments(book: Book) {
   const funds = book.holdings.filter((h) => h.assetClass === "private_fund" && h.fund);
-  const unfunded = funds.map((h) => ({ name: h.name, unfunded: toBase(Math.max(h.fund!.commitment - h.fund!.called, 0), h.currency, book.fx) }));
+  const unfunded = funds.map((h) => ({ name: h.name, unfunded: holdingToBase(Math.max(h.fund!.commitment - h.fund!.called, 0), h, book.fx) }));
   const totalUnfunded = unfunded.reduce((s, r) => s + r.unfunded, 0);
   const cash = book.holdings.filter((h) => h.assetClass === "cash").reduce((s, h) => s + ownerValue(h, book), 0);
   const deposits = book.holdings.filter((h) => h.assetClass === "deposit").reduce((s, h) => s + ownerValue(h, book), 0);

@@ -11,7 +11,10 @@ import { createHmac } from "node:crypto";
 import { brokerCopySchema, brokersFileSchema, canonicalJson, currenciesOf, describeCopy, EMPTY_BROKERS, etoroInstrumentIds, parseEtoroInstruments, parseEtoroPortfolio, parseSnapTradeAccounts, snapTradeAccountHoldings, snapTradeSigContent, withBrokers, withCopy, type BrokerCopy } from "../lib/brokers";
 import { connectionsSchema, describeSync, etoroCredentialsProblem, flexCredentialsProblem, flexEveningDue, mergeSync, snapTradeCredentialsProblem, summarizeFlex, summarizeKeys, syncDue, type SyncStep } from "../lib/connections";
 import { describeFlexError, parseFlexResponse } from "../lib/flex";
-import { bookSchema, type Book } from "../lib/holdings";
+import { bookSchema, costInBase, holdingRate, type Book } from "../lib/holdings";
+import { positionsOf } from "../lib/positions";
+import { fieldValue, ownerValueOf } from "../lib/ontology";
+import { statedRate } from "../lib/statements";
 import { EMPTY_FILINGS, filingsStale, type FilingsFile } from "../lib/filings";
 import { bookFromJson, describeBook, importBook, sniff } from "../lib/import-book";
 import { SyncError } from "../lib/sync-error";
@@ -266,6 +269,41 @@ check("the summary for the screens carries no key", !keySummary.includes(CK) && 
   check("a holding bought since the last read makes them due", filingsStale({ ...fresh, bySymbol: { AAPL: entry } }, book, now));
   check("a read kept before the filings' years were kept is read again once", filingsStale({ ...fresh, bySymbol: { AAPL: entry, MSFT: { ...entry, years: undefined } } }, book, now) && !filingsStale({ ...fresh, bySymbol: { AAPL: entry, MSFT: { ...entry, error: "No such company", years: undefined } } }, book, now));
   check("a book with no listed equity has nothing due", !filingsStale(null, { ...book, holdings: [] }, now));
+}
+
+// Each holding at its own day's rate (Hamza, 5 Dec 2026): a EUR share bought at 1.20 and valued at 1.10.
+{
+  const fx = (lots: string, summaryRate = 'fxRateToBase="1.1"') =>
+    `<FlexQueryResponse><FlexStatements><FlexStatement toDate="2026-12-04"><AccountInformation currency="USD"/><OpenPositions>` +
+    `<OpenPosition levelOfDetail="SUMMARY" assetCategory="STK" symbol="SAP" conid="14204" description="SAP SE" currency="EUR" position="10" markPrice="200" positionValue="2000" costBasisMoney="1500" ${summaryRate}/>` +
+    lots +
+    `</OpenPositions><Trades>` +
+    `<Trade levelOfDetail="EXECUTION" assetCategory="STK" symbol="SAP" conid="14204" currency="EUR" tradeDate="2025-03-03" quantity="6" tradePrice="150" netCash="-900" buySell="BUY" fxRateToBase="1.2"/>` +
+    `<Trade levelOfDetail="EXECUTION" assetCategory="STK" symbol="SAP" conid="14204" currency="EUR" tradeDate="2025-09-01" quantity="4" tradePrice="150" netCash="-600" buySell="BUY" fxRateToBase="1.2"/>` +
+    `</Trades></FlexStatement></FlexStatements></FlexQueryResponse>`;
+  const lots =
+    `<OpenPosition levelOfDetail="LOT" assetCategory="STK" symbol="SAP" conid="14204" currency="EUR" position="6" markPrice="200" positionValue="1200" costBasisMoney="900" openDateTime="2025-03-03;10:00:00" fxRateToBase="1.1"/>` +
+    `<OpenPosition levelOfDetail="LOT" assetCategory="STK" symbol="SAP" conid="14204" currency="EUR" position="4" markPrice="200" positionValue="800" costBasisMoney="600" openDateTime="2025-09-01;10:00:00" fxRateToBase="1.1"/>`;
+  const withLots = importBook(fx(lots)).book;
+  const sap = withLots.holdings.find((h) => h.symbol === "SAP")!;
+  check("the position's FX Rate to Base is its own rate", sap.fxToBase === 1.1 && holdingRate(sap, withLots.fx) === 1.1, String(sap.fxToBase));
+  check("each lot's cost is put in the base at the rate of the trade that opened it", sap.costBasisBase !== undefined && Math.abs((sap.costBasisBase ?? 0) - 1500 * 1.2) < 1e-6, String(sap.costBasisBase));
+  check("the cost reads costBasis x 1.20 and the value value x fxToBase", Math.abs((costInBase(sap, withLots.fx) ?? 0) - 1800) < 1e-6 && Math.abs(ownerValueOf(sap, withLots) - 2200) < 1e-6);
+  const row = positionsOf(withLots).rows.find((r) => r.symbol === "SAP")!;
+  check("the positions' cost is what was paid in dollars, and since bought includes what the euro did", Math.abs((row.cost ?? 0) - 1800) < 1e-6 && Math.abs(row.value - 2200) < 1e-6 && Math.abs((row.sinceBoughtPct ?? 0) - (2200 / 1800 - 1) * 100) < 1e-6, JSON.stringify(row));
+  const ctx = { book: withLots } as Parameters<typeof fieldValue>[2];
+  check("the ontology's cost and value read the same; gain_pct stays the share's own move", fieldValue("cost", { object: "holdings", row: sap }, ctx) === 1800 && fieldValue("value", { object: "holdings", row: sap }, ctx) === 2200 && Math.abs((fieldValue("gain_pct", { object: "holdings", row: sap }, ctx) as number) - (2000 / 1500 - 1) * 100) < 1e-6);
+
+  const noLots = importBook(fx("")).book.holdings.find((h) => h.symbol === "SAP")!;
+  check("without lots no cost in base is kept, and the cost is at the holding's rate as before", noLots.costBasisBase === undefined && Math.abs((costInBase(noLots, withLots.fx) ?? 0) - 1500 * 1.1) < 1e-6);
+  const unopened = lots.replace('openDateTime="2025-09-01;10:00:00"', 'openDateTime="2024-06-03;10:00:00"');
+  check("a lot whose opening trade the statement lacks leaves the cost in base out", importBook(fx(unopened)).book.holdings.find((h) => h.symbol === "SAP")!.costBasisBase === undefined);
+  const lotOnly = importBook(fx(lots).replace(/<OpenPosition levelOfDetail="SUMMARY"[^>]*\/>/, "")).book.holdings.find((h) => h.symbol === "SAP");
+  check("a query at Lot level alone still reads the position, its lots added up", lotOnly !== undefined && lotOnly.quantity === 10 && lotOnly.value === 2000 && lotOnly.costBasis === 1500 && Math.abs((lotOnly.costBasisBase ?? 0) - 1800) < 1e-6, JSON.stringify(lotOnly));
+  const plain = { ...sap, fxToBase: undefined, costBasisBase: undefined };
+  check("without the two fields everything is as before: the book's table", holdingRate(plain, withLots.fx) === withLots.fx.rates.EUR && costInBase(plain, withLots.fx) === 1500 * withLots.fx.rates.EUR);
+  check("a holding in the base is 1 whatever it carries", holdingRate({ currency: "USD", fxToBase: 0.9 }, withLots.fx) === 1);
+  check("a statement's value in the base beside a position is its rate, else the printed rate; none when the reference is not the base", statedRate({ currency: "EUR", value: 1000, valueRef: 1170, fxRate: null }, "USD", "USD") === 1.17 && statedRate({ currency: "EUR", value: 1000, valueRef: null, fxRate: 1.16 }, "USD", "USD") === 1.16 && statedRate({ currency: "EUR", value: 1000, valueRef: 940, fxRate: null }, "CHF", "USD") === null);
 }
 
 // Hamza, 20 Oct 2026: the earlier-year guide gives the dates to type, worked out from the first day held.

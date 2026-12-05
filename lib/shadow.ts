@@ -8,12 +8,12 @@
  * their cost. Today's reading of the book as it stands, never a backtest or
  * a forecast. Pure.
  */
-import { toBase, type Book, type Holding } from "@/lib/holdings";
+import { holdingToBase, type Book, type Holding } from "@/lib/holdings";
 import { contextFor, evaluate, type Finding, type Methodology } from "@/lib/methodology";
 import type { InputId } from "@/lib/setup";
 import { resonanceOf } from "@/lib/resonance";
 
-const toBaseValue = (h: Holding, book: Book) => toBase(h.value, h.currency, book.fx);
+const toBaseValue = (h: Holding, book: Book) => holdingToBase(h.value, h, book.fx);
 const gainPctOf = (h: Holding): number | null => (h.costBasis && h.costBasis > 0 ? (h.value / h.costBasis - 1) * 100 : null);
 function holdingWeights(listed: readonly Holding[], book: Book): { total: number; of: Map<string, number> } {
   const total = listed.reduce((n, h) => n + toBaseValue(h, book), 0);

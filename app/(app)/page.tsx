@@ -224,7 +224,7 @@ export default async function DashboardPage() {
           <>
             <div data-tour="headline">
               <BookNow
-                subjects={liveSubjects(data.weights)}
+                subjects={liveSubjects(data.weights, book.fx)}
                 netWorth={data.netWorth}
                 worthRange={book.series?.nav.length ? yearRange(data.netWorth, book.series.nav, book.asOf) : null}
                 ccy={ccy}

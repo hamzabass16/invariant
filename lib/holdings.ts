@@ -143,6 +143,18 @@ export const holdingSchema = z.object({
   dayChange: z.number().nullable().optional(),
   currency,
   asOf: isoDate,
+  /**
+   * Units of the base per one unit of the holding's currency on its `asOf`
+   * date, as its source states it (a statement's own rate). Absent: the
+   * book's table (`holdingRate`).
+   */
+  fxToBase: z.number().positive().optional(),
+  /**
+   * What was paid, in the base currency, at the rate of the day it was
+   * bought (per lot when the source has lots). Absent: `costBasis` at the
+   * holding's rate (`costInBase`).
+   */
+  costBasisBase: z.number().nullable().optional(),
   valuation: z.enum(VALUATION_SOURCES),
   country: z.string().nullable(),
   sector: z.string().nullable(),
@@ -331,6 +343,37 @@ export function toBase(amount: number, ccy: string, fx: Fx): number {
   const rate = rateOf(ccy, fx);
   if (rate === null) throw new Error(`No ${ccy} to ${fx.base} rate in the FX table dated ${fx.asOf}.`);
   return amount * rate;
+}
+
+/**
+ * Units of base per one unit of a holding's currency: 1 for the base, else
+ * the rate its own source stated on its `asOf` date, else the book's table,
+ * else null. A book mixing statements of different dates converts each
+ * holding as of its own date.
+ */
+export function holdingRate(h: Pick<Holding, "currency" | "fxToBase">, fx: Fx): number | null {
+  if (h.currency === fx.base) return 1;
+  if (h.fxToBase !== undefined && h.fxToBase > 0) return h.fxToBase;
+  return rateOf(h.currency, fx);
+}
+
+/** An amount in a holding's currency, in the base at the holding's own rate. Throws rather than guessing a rate. */
+export function holdingToBase(amount: number, h: Pick<Holding, "currency" | "fxToBase">, fx: Fx): number {
+  const rate = holdingRate(h, fx);
+  if (rate === null) throw new Error(`No ${h.currency} to ${fx.base} rate in the FX table dated ${fx.asOf}.`);
+  return amount * rate;
+}
+
+/**
+ * What a holding cost in the base: what was paid at the rate of the day it
+ * was bought when the source gives it, else the cost at the holding's rate,
+ * else null.
+ */
+export function costInBase(h: Pick<Holding, "currency" | "fxToBase" | "costBasis" | "costBasisBase">, fx: Fx): number | null {
+  if (typeof h.costBasisBase === "number" && Number.isFinite(h.costBasisBase)) return h.costBasisBase;
+  if (h.costBasis === null) return null;
+  const rate = holdingRate(h, fx);
+  return rate === null ? null : h.costBasis * rate;
 }
 
 /**

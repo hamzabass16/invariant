@@ -12,7 +12,7 @@ import { longDate } from "@/lib/time";
 /** The sections to tick, in IBKR's names, and what each gives the app. */
 export const FLEX_SECTIONS: readonly { name: string; gives: string; needed: boolean }[] = [
   { name: "Account Information", gives: "the account's base currency", needed: true },
-  { name: "Open Positions", gives: "every holding with its price and value; tick FX Rate to Base among its fields", needed: true },
+  { name: "Open Positions", gives: "every holding with its price and value; tick FX Rate to Base among its fields. Under its Options tick both Summary and Lot: each lot's Open Date Time and Cost Basis puts what you paid for a share in another currency at the rate of the day you bought it", needed: true },
   { name: "Trades", gives: "every buy and sell for the Trades screen and the Decision Log check; Select All includes FX Rate to Base and Net Cash in Base, which price a trade in another currency, and Realized P&L, which prices a sale of shares bought before the statement's year", needed: true },
   { name: "Cash Report", gives: "cash by currency", needed: true },
   { name: "Net Asset Value (NAV) in Base", gives: "the account's value by day, for returns, drawdown and beta on Performance", needed: true },
@@ -26,7 +26,7 @@ export const FLEX_QUERY_STEPS: readonly { title: string; detail: string }[] = [
   { title: "Open Flex Queries", detail: "Sign in to IBKR Client Portal. In the menu choose Performance & Reports, then Flex Queries. (In the older Account Management it is Reports, then Flex Queries.)" },
   { title: "Create an Activity Flex Query", detail: "Under Activity Flex Query press the plus sign (Create). Not Trade Confirmation: that one has no positions." },
   { title: "Name it", detail: "Query Name: Invariant. Leave everything else in the top block as it is." },
-  { title: "Tick the sections", detail: "In the Sections list tick the ones below. Each opens a list of fields: press Select All, then Save. Open Positions must include FX Rate to Base, which Select All covers." },
+  { title: "Tick the sections", detail: "In the Sections list tick the ones below. Each opens a list of fields: press Select All, then Save. Open Positions must include FX Rate to Base, which Select All covers, and under its Options both Summary and Lot." },
   { title: "Delivery configuration", detail: "Format: XML. Period: Last 365 Calendar Days, so the daily value covers a year. Date Format: yyyy-MM-dd. Time Format: HH:mm:ss. Date/Time Separator: ; (semicolon). Leave Include Canceled Trades, Include Audit Trail Fields and Display Account Alias off. Profit and Loss: Default." },
   { title: "Save and run", detail: "Press Continue, then Create. Back on the Flex Queries list press the run arrow beside Invariant, choose Period: Last 365 Calendar Days and Format: XML, and press Run. IBKR downloads a file ending in .xml." },
   { title: "Upload it here", detail: "On this card press Upload a statement and pick that file; it is read at once. A check says when it is in, and the card shows what the statement carried, as of when. A new upload replaces the last. To have it fetched every morning instead, do part 2." },

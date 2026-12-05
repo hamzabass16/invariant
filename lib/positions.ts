@@ -1,4 +1,4 @@
-import { toBase, type Book, type Holding } from "@/lib/holdings";
+import { costInBase, holdingToBase, type Book, type Holding } from "@/lib/holdings";
 import { monthsBefore, type MarketPoint } from "@/lib/markets";
 import { ownerValueOf } from "@/lib/ontology";
 
@@ -95,7 +95,9 @@ export function positionsOf(book: Book, closes: Record<string, MarketPoint[]> = 
     // Cost and profit only where every lot has a cost; a property's owner value is net of its mortgage, so its cost is not set against it.
     const costed = lots.every((l) => l.costBasis !== null) && h.assetClass !== "real_estate";
     const nativeCost = costed ? lots.reduce((s, l) => s + (l.costBasis ?? 0), 0) : null;
-    const cost = nativeCost === null ? null : toBase(nativeCost, h.currency, book.fx);
+    // Each lot at the rate of the day it was bought when its source gives it, so the cost in base is what was paid.
+    const lotCosts = costed ? lots.map((l) => costInBase(l, book.fx)) : [];
+    const cost = costed && lotCosts.every((c) => c !== null) ? lotCosts.reduce<number>((s, c) => s + (c ?? 0), 0) : null;
     // Value is price times units times the multiplier, so the cost scaled the same way is the price paid per unit.
     const avgPrice = nativeCost !== null && h.price !== null && native !== 0 ? (nativeCost / native) * h.price : null;
     const unrealizedPnl = cost === null ? null : value - cost;
@@ -105,7 +107,7 @@ export function positionsOf(book: Book, closes: Record<string, MarketPoint[]> = 
     // The broker's own change since the previous close wins over the feed's when every lot carries it.
     const brokerDay = lots.every((l) => typeof l.dayChange === "number") ? lots.reduce((s, l) => s + (l.dayChange ?? 0), 0) : null;
     const dayPct = brokerDay !== null && native - brokerDay !== 0 ? (brokerDay / Math.abs(native - brokerDay)) * 100 : fromCloses.day;
-    const dayPnl = brokerDay !== null ? toBase(brokerDay, h.currency, book.fx) : fromCloses.day !== null ? value - value / (1 + fromCloses.day / 100) : null;
+    const dayPnl = brokerDay !== null ? lots.reduce((s, l) => s + holdingToBase(l.dayChange ?? 0, l, book.fx), 0) : fromCloses.day !== null ? value - value / (1 + fromCloses.day / 100) : null;
     return { symbol: h.symbol, name: h.name, assetClass: h.assetClass, quantity, last: h.price, currency: h.currency, dayPct, ytdPct: fromCloses.ytd, sixMonthPct: fromCloses.sixMonth, sinceBoughtPct, cost, value, avgPrice, dayPnl, unrealizedPnl, accounts: new Set(lots.map((l) => l.account)).size };
   });
   rows.sort((a, b) => Math.abs(b.value) - Math.abs(a.value));

@@ -1,5 +1,11 @@
 # Changelog
 
+## 5 Dec 2026 (each holding at its own day's exchange rate)
+
+- A holding in another currency now costs what you paid in your base currency at the rate of the day you bought it, and is valued at the rate its own statement gives for its own date. Before, both were converted at one rate table, so a euro share's cost in dollars moved with the euro since, and a book holding statements from different banks and dates could not match each statement. Holdings, Performance, Dividends' yield on cost, What each holding made and each holding's page read it. Since bought on the positions is in your base currency, so it now includes what the currency did, as a bank reports it; the gain on a holding's record stays the share's own move in its own currency. A live price is today's, so it still converts at the book's table.
+- From IBKR, each position's FX Rate to Base is its rate, and with Open Positions ticked at Lot level as well as Summary, each lot's cost is put in your base at the rate of the trade that opened it. The Flex guide on Setup now says to tick both. A position with a lot bought before the statement's first day keeps its cost at the position's rate, as before.
+- From a bank statement, a position's value printed in your base currency, or the rate printed beside it, is its rate.
+
 ## 4 Dec 2026 (what the company does, at the top of its page)
 
 - A company page's brief now opens with the core business, in the order of the stock template's first section: the business summary, who its customer is, the market it serves and its segments, what makes it different, and your investment thesis. The answers come from the company's latest annual report (10-K, 20-F or 40-F), each with the report's own sentence behind it, which opens under the answer; an answer is kept only when the report prints that sentence and every figure in it. The thesis is yours, from Theses.

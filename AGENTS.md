@@ -1010,7 +1010,23 @@ price or payment code is added), and the public face is the demo.
   statements, and a holding in a currency nothing converts is left out and
   said so. The Flex statement stays the book itself.
 - **One holdings model:** `lib/holdings.ts`. Adapters in `lib/adapters/` turn
-  each source into it; screens never read a source's own shape.
+  each source into it; screens never read a source's own shape. Each holding
+  is put into the base at its own rate (Hamza, 5 Dec 2026, for the family
+  office copy, which sends both fields): `fxToBase`, the base per unit of its
+  currency on its `asOf` date as its source states it (IBKR's position
+  `fxRateToBase`; a statement's value in the base beside a position, else
+  the rate it prints, `statedRate` in `lib/statements.ts`), else the book's
+  table (`holdingRate`, `holdingToBase`); and `costBasisBase`, what was paid
+  in the base at the rate of the day it was bought (IBKR's lots at Lot
+  level, each at the `fxRateToBase` of the trade that opened it,
+  `lotCostInBase`; left out when any lot has none), else the cost at the
+  holding's rate (`costInBase`). Every value, day change and cost put into
+  the base reads them (`ownerValueOf`, `ownerValue` in `lib/exposure.ts`,
+  `fieldValue`, `positionsOf`, the yield on cost, `whatEachMade`, the
+  holding's page); `gain_pct` stays in the holding's own currency. A live
+  price is today's, so `repriceHoldings` drops `fxToBase` and `liveBook`
+  converts at the table (`atTable` on `LiveSubject`). SnapTrade and eToro
+  set neither.
 - **A card that states a market figure places it on a range** (Hamza, 19 Oct
   2026, after Pebble's risk cards): `MarketDef.scale` in `lib/markets.ts`
   gives an indicator a theoretical scale (the VIX 10 to 50, lower better;

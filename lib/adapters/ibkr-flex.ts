@@ -10,6 +10,9 @@
  * series (returns, drawdowns). With "Cash Transactions" included, the
  * dividends, the tax withheld on them, interest and fees come through
  * (cashTransactionsOf), for the Dividends screen and What each holding made.
+ * Each open position's FX Rate to Base is its own rate (`fxToBase`); with the
+ * Open Positions section at Lot level too, each lot's cost is put in the base
+ * at the rate of the trade that opened it (`costBasisBase`, `lotCostInBase`).
  * A Flex token can return reports and nothing else.
  */
 import { elements, flexDate } from "@/lib/flex";
@@ -144,6 +147,54 @@ export type FlexCash = { base: number; currencies: { currency: string; amount: n
 
 export type FlexBook = { asOf: string; account: string; currency: string; cash: FlexCash | null; holdings: Holding[]; transactions: Transaction[]; nav: { date: string; value: number }[]; unlisted: UnlistedFlow | null };
 
+const positive = (v: string | undefined): number | undefined => {
+  const n = Number(v ?? "");
+  return v !== undefined && v !== "" && Number.isFinite(n) && n > 0 ? n : undefined;
+};
+
+const positionKey = (a: Record<string, string>) => a.conid || (a.symbol ?? "").trim().replace(/\s+/g, " ").toUpperCase();
+
+/**
+ * What a position's open lots cost in the base, each lot's cost (costBasisMoney,
+ * in the position's currency) at the FX Rate to Base of the trade that opened
+ * it: the same symbol, bought on the lot's open date. Undefined when the query
+ * has no lots for it, the lots do not add up to the position, or any lot's
+ * opening trade is not in the statement (a lot bought before its first day):
+ * the cost then falls back to the holding's rate, never a guess.
+ */
+export function lotCostInBase(summary: Record<string, string>, lots: readonly Record<string, string>[], trades: readonly Record<string, string>[]): number | undefined {
+  if (!lots.length) return undefined;
+  const held = num(summary.position);
+  const inLots = lots.reduce((s, l) => s + num(l.position), 0);
+  if (Math.abs(inLots - held) > 1e-6 * Math.max(1, Math.abs(held))) return undefined;
+  const symbol = (summary.symbol ?? "").trim().replace(/\s+/g, " ").toUpperCase();
+  let total = 0;
+  for (const lot of lots) {
+    if (lot.costBasisMoney === undefined || lot.costBasisMoney === "") return undefined;
+    const opened = flexDate(lot.openDateTime);
+    if (!opened) return undefined;
+    const trade = trades.find((t) => {
+      const sameSecurity = summary.conid && t.conid ? t.conid === summary.conid : (t.symbol ?? "").trim().replace(/\s+/g, " ").toUpperCase() === symbol;
+      return sameSecurity && flexDate(t.tradeDate ?? t.dateTime) === opened && positive(t.fxRateToBase) !== undefined;
+    });
+    if (!trade) return undefined;
+    total += num(lot.costBasisMoney) * positive(trade.fxRateToBase)!;
+  }
+  return total;
+}
+
+/** One position from its lots: the first lot's fields with the quantity, value and cost added up. */
+function summedLots(lots: Record<string, string>[]): Record<string, string> {
+  const sum = (k: string) => (lots.every((l) => l[k] !== undefined && l[k] !== "") ? String(lots.reduce((s, l) => s + num(l[k]), 0)) : undefined);
+  const out: Record<string, string> = { ...lots[0], levelOfDetail: "SUMMARY", position: sum("position") ?? "0" };
+  for (const k of ["positionValue", "costBasisMoney"]) {
+    const v = sum(k);
+    if (v === undefined) delete out[k];
+    else out[k] = v;
+  }
+  return out;
+}
+
 /** Throws when the XML has no Open Positions section: an unreadable statement never looks like an empty account. */
 export function parseFlexBook(xml: string, accountLabel: string): FlexBook {
   const statement = elements(xml, "FlexStatement")[0];
@@ -151,13 +202,24 @@ export function parseFlexBook(xml: string, accountLabel: string): FlexBook {
   if (!/<OpenPositions\b/.test(xml)) throw new Error("The Flex query has no Open Positions section. Add it in Client Portal → Reports → Flex Queries.");
   const asOf = flexDate(statement.toDate) || flexDate(statement.whenGenerated);
 
+  const rows = elements(xml, "OpenPosition");
+  const lotsOf = new Map<string, Record<string, string>[]>();
+  for (const r of rows) if ((r.levelOfDetail ?? "").toUpperCase() === "LOT") lotsOf.set(positionKey(r), [...(lotsOf.get(positionKey(r)) ?? []), r]);
+  const buys = elements(xml, "Trade").filter((t) => (t.levelOfDetail ?? "EXECUTION") === "EXECUTION" && num(t.quantity) !== 0);
+
+  // A query ticked at Lot level alone has no summary rows: each position is then its lots added up.
+  let summaries = rows.filter((r) => (r.levelOfDetail ?? "SUMMARY") === "SUMMARY");
+  if (!summaries.length && lotsOf.size) summaries = [...lotsOf.values()].map(summedLots);
+
   const holdings: Holding[] = [];
-  for (const p of elements(xml, "OpenPosition")) {
-    if ((p.levelOfDetail ?? "SUMMARY") !== "SUMMARY") continue;
+  for (const p of summaries) {
     const quantity = num(p.position);
     if (quantity === 0) continue;
     const symbol = (p.symbol ?? "").trim().replace(/\s+/g, " ").toUpperCase();
     const price = num(p.markPrice);
+    // The statement's own rate for the position on its date, and what its lots cost at the rates of the days they were bought.
+    const fxToBase = positive(p.fxRateToBase);
+    const costBasisBase = p.costBasisMoney !== undefined ? lotCostInBase(p, lotsOf.get(positionKey(p)) ?? [], buys) : undefined;
     const base = {
       account: accountLabel,
       source: "ibkr" as const,
@@ -168,6 +230,8 @@ export function parseFlexBook(xml: string, accountLabel: string): FlexBook {
       costBasis: p.costBasisMoney !== undefined ? num(p.costBasisMoney) : null,
       currency: (p.currency ?? "USD").toUpperCase(),
       asOf,
+      ...(fxToBase !== undefined ? { fxToBase } : {}),
+      ...(costBasisBase !== undefined ? { costBasisBase } : {}),
       valuation: "broker" as const,
       country: countryOfIso(p.issuerCountryCode),
       sector: null,

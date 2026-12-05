@@ -287,15 +287,27 @@ export function indexNow(def: { symbol: string; name: string; about: string }, q
 }
 
 /** A listed holding as the page hands it to the live layer: its value to the owner in the base currency at the book's price, that price and its currency, and its cap. */
-export type LiveSubject = { symbol: string; name: string; value: number; price: number; currency: string; cap: number | null; capSection: string | null };
+/** `atTable`: the same holdings at the book's own rate table, which a live price is converted at; absent, `value`. */
+export type LiveSubject = { symbol: string; name: string; value: number; atTable?: number; price: number; currency: string; cap: number | null; capSection: string | null };
 
-/** The listed holdings of a book's weights that carry a price: shares and funds, one per symbol. */
-export function liveSubjects(weights: readonly { symbol: string; name: string; value: number; cap: { cap: number; rule: { section: string } } | null; holdings: readonly { assetClass: string; price: number | null; currency: string }[] }[]): LiveSubject[] {
+/**
+ * The listed holdings of a book's weights that carry a price: shares and
+ * funds, one per symbol. With the book's rate table, each also carries its
+ * value at that table (`atTable`): a live price is today's, so it converts at
+ * the table rather than at the rate a statement stated for its own date.
+ */
+export function liveSubjects(
+  weights: readonly { symbol: string; name: string; value: number; cap: { cap: number; rule: { section: string } } | null; holdings: readonly { assetClass: string; price: number | null; currency: string; value?: number; fxToBase?: number }[] }[],
+  fx?: { base: string; rates: Record<string, number> },
+): LiveSubject[] {
   const out: LiveSubject[] = [];
   for (const w of weights) {
     const lead = w.holdings[0];
     if (!lead || (lead.assetClass !== "equity" && lead.assetClass !== "etf") || !lead.price || !(lead.price > 0) || !(w.value > 0)) continue;
-    out.push({ symbol: w.symbol, name: w.name, value: w.value, price: lead.price, currency: lead.currency, cap: w.cap?.cap ?? null, capSection: w.cap?.rule.section ?? null });
+    const ownRate = w.holdings.some((h) => h.fxToBase !== undefined && h.currency !== fx?.base);
+    const rate = fx ? (lead.currency === fx.base ? 1 : fx.rates[lead.currency]) : undefined;
+    const atTable = ownRate && rate && rate > 0 && w.holdings.every((h) => typeof h.value === "number" && h.currency === lead.currency) ? w.holdings.reduce((t, h) => t + (h.value ?? 0) * rate, 0) : undefined;
+    out.push({ symbol: w.symbol, name: w.name, value: w.value, ...(atTable !== undefined ? { atTable } : {}), price: lead.price, currency: lead.currency, cap: w.cap?.cap ?? null, capSection: w.cap?.rule.section ?? null });
   }
   return out;
 }
@@ -352,7 +364,8 @@ export function liveBook(subjects: readonly LiveSubject[], netWorth: number, quo
       left.push({ symbol: s.symbol, why: "the price is far from the book's; another listing or a split" });
       continue;
     }
-    const valueNow = s.value * ratio;
+    // Today's price at the book's table, not at the rate a statement stated for its own date.
+    const valueNow = (s.atTable ?? s.value) * ratio;
     used.push({ s, q, valueNow, valueBefore: valueNow * (q.prevClose / q.price) });
   }
   if (!used.length) return null;
@@ -603,7 +616,10 @@ export function repriceHoldings<H extends Repriceable>(holdings: readonly H[], q
     priced += 1;
     const ratio = q.price / h.price!;
     const value = h.value * ratio;
-    return { ...h, price: q.price, value, dayChange: value * (1 - q.prevClose / q.price) };
+    // Today's price converts at the book's table: the rate a statement stated was for its own date.
+    const { fxToBase: _stated, ...rest } = h as H & { fxToBase?: number };
+    void _stated;
+    return { ...rest, price: q.price, value, dayChange: value * (1 - q.prevClose / q.price) } as H;
   });
   return { holdings: out, priced, session: today };
 }

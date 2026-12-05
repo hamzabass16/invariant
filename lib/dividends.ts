@@ -8,7 +8,7 @@
  * dividend reads on four named tests from its filings. Every amount is in the
  * base currency. A holding nothing can price or read is named, never zero.
  */
-import { baseAmountOf, rateOf, type Book } from "@/lib/holdings";
+import { baseAmountOf, costInBase, holdingRate, type Book } from "@/lib/holdings";
 import { LISTED_FOR_DAY } from "@/lib/ontology";
 
 const DAY = 86_400_000;
@@ -130,7 +130,7 @@ export function dividendsOf(book: Book, today: string): Dividends {
   const bySymbol = new Map<string, { symbol: string; name: string; value: number; cost: number | null; f: Record<string, number | null> }>();
   for (const h of book.holdings) {
     if (!LISTED_FOR_DAY.has(h.assetClass)) continue;
-    const rate = rateOf(h.currency, book.fx);
+    const rate = holdingRate(h, book.fx);
     if (rate === null) {
       left.push({ symbol: h.symbol, why: `no ${h.currency} rate` });
       continue;
@@ -138,7 +138,9 @@ export function dividendsOf(book: Book, today: string): Dividends {
     const k = key(h.symbol);
     const cur = bySymbol.get(k) ?? { symbol: h.symbol, name: h.name, value: 0, cost: 0, f: h.fundamentals ?? {} };
     cur.value += h.value * rate;
-    cur.cost = cur.cost === null || h.costBasis === null ? null : cur.cost + h.costBasis * rate;
+    // The yield on cost reads what was paid at the rate of the day it was bought, when the source gives it.
+    const cost = costInBase(h, book.fx);
+    cur.cost = cur.cost === null || cost === null ? null : cur.cost + cost;
     bySymbol.set(k, cur);
   }
   const listedValue = [...bySymbol.values()].reduce((s, h) => s + h.value, 0);
