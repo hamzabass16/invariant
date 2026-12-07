@@ -1,5 +1,9 @@
 # Changelog
 
+## 7 Dec 2026 (convertible notes counted as debt)
+
+- A company whose only debt in its filings is convertible notes filed as long-term convertible notes payable now has its debt read, so its net debt, net debt to EBITDA and cash to debt are shown and tested, where before they were missing and named as a line the app does not read.
+
 ## 5 Dec 2026 (each holding at its own day's exchange rate)
 
 - A holding in another currency now costs what you paid in your base currency at the rate of the day you bought it, and is valued at the rate its own statement gives for its own date. Before, both were converted at one rate table, so a euro share's cost in dollars moved with the euro since, and a book holding statements from different banks and dates could not match each statement. Holdings, Performance, Dividends' yield on cost, What each holding made and each holding's page read it. Since bought on the positions is in your base currency, so it now includes what the currency did, as a bank reports it; the gain on a holding's record stays the share's own move in its own currency. A live price is today's, so it still converts at the book's table.

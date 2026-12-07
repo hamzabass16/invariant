@@ -1057,6 +1057,23 @@ check("a fundamentals figure needs data before research and computes after", bef
   check("shared figures: a company page's read is kept for everyone for a week and laid at the opener's price", /sharedFigures\("page", \[symbol\]\)/.test(readFileSync("lib/company-run.ts", "utf8")) && /atPrice\(kept\.entry\.values, kept\.price, price\)/.test(readFileSync("lib/company-run.ts", "utf8")));
 }
 
+// Convertible senior notes filed only as ConvertibleLongTermNotesPayable are the filer's debt, so net debt, net debt to EBITDA and cash to debt are read (self-fix, reader:8ce663b527075675, reader:0a25ff7b86c99397, reader:4feaf2395b570705).
+{
+  const q = (val: number, start: string, end: string, fp: string) => ({ start, end, val, filed: "2026-10-30", form: "10-Q", fp });
+  const quarters = (v: number) => ({ units: { USD: [q(v, "2025-10-01", "2025-12-31", "Q4"), q(v, "2026-01-01", "2026-03-31", "Q1"), q(v, "2026-04-01", "2026-06-30", "Q2"), q(v, "2026-07-01", "2026-09-30", "Q3")] } });
+  const notes = factsTable({
+    cik: 11, entityName: "Convertible Co (fictional)", facts: { "us-gaap": {
+      Revenues: quarters(500),
+      OperatingIncomeLoss: quarters(60),
+      DepreciationDepletionAndAmortization: quarters(15),
+      NetIncomeLoss: quarters(40),
+      ConvertibleLongTermNotesPayable: { units: { USD: [{ end: "2026-09-30", val: 900, filed: "2026-10-30", form: "10-Q" }] } },
+      CashAndCashEquivalentsAtCarryingValue: { units: { USD: [{ end: "2026-09-30", val: 300, filed: "2026-10-30", form: "10-Q" }] } },
+    } },
+  });
+  const nf = fundamentalsOf(notes, null);
+  check("convertible notes filed as ConvertibleLongTermNotesPayable are read as debt, so net debt and its ratios are derived", !notes.missing.includes("debt") && notes.concept.debt === "ConvertibleLongTermNotesPayable" && near(nf.values.net_debt, 600) && near(nf.values.net_debt_to_ebitda, 600 / 300, 1e-9) && nf.values.cash_to_debt_pct !== null && !(nf.notes ?? []).some((n) => /ConvertibleLongTermNotesPayable under a name the app does not read/.test(n)), JSON.stringify({ missing: notes.missing, debt: notes.concept.debt, v: { nd: nf.values.net_debt, nde: nf.values.net_debt_to_ebitda, cd: nf.values.cash_to_debt_pct }, notes: nf.notes }));
+}
 {
   // How each metric is calculated, behind its (i) (Hamza, 27 Oct 2026).
   const shown = [...FUNDAMENTAL_FIELDS, "forward_pe", "ps_ratio", "forward_ps", "pfcf_ratio", "forward_pfcf", "implied_growth_pct", "consensus_forward_pe"];
