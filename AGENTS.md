@@ -2780,7 +2780,7 @@ price or payment code is added), and the public face is the demo.
   `get_studies_to_write` and `write_study` (the app's own writer's brief,
   `studyBrief`; a section kept only when every figure is printed in it or
   worked out on its line from printed ones, `checkSections` in the pure
-  `lib/study-writes.ts`) and `report_price_checks` (which of the person's own
+  `lib/study-writes.ts`), `edit_evidence` (Hamza, 9 Dec 2026: "Make the connector be able to edit them": corrects or takes off an evidence entry `via: "claude"` by the id `get_theses` shows in brackets, at once, `evidenceChangedIn` in `lib/theses.ts`, `editEvidenceInto` in `lib/theses-run.ts`; the person's own notes refused) and `report_price_checks` (which of the person's own
   levels and price triggers are met as their Claude read their broker's
   prices, never a price; `brokerNotices` and `withBrokerChecks` in
   `lib/alerts.ts`, keyed `broker:`, kept open by every reconcile until a

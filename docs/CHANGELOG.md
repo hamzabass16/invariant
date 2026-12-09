@@ -1,5 +1,9 @@
 # Changelog
 
+## 9 Dec 2026 (your Claude can correct the notes it added)
+
+- Your own Claude can now correct or remove an evidence entry it added to a thesis, through the connector's new edit_evidence tool, when you ask it to: the entry's name, what it says or what it changed. It applies at once, as Edit and Remove on the thesis page do, and changes nothing else on the thesis. Your own notes stay yours to change on the page. get_theses now shows each entry's id, so your Claude can name the one to change. Refresh the connector's tools in Claude to see it.
+
 ## 7 Dec 2026 (convertible notes counted as debt)
 
 - A company whose only debt in its filings is convertible notes filed as long-term convertible notes payable now has its debt read, so its net debt, net debt to EBITDA and cash to debt are shown and tested, where before they were missing and named as a line the app does not read.

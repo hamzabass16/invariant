@@ -55,7 +55,7 @@ import { researchFileSchema } from "../lib/research";
 import { shownWhen } from "../lib/screens";
 import { setupSchema } from "../lib/setup";
 import { EMPTY_STATEMENTS } from "../lib/statements";
-import { thesesFileSchema, writeThesis, type ThesisWrite } from "../lib/theses";
+import { evidenceChangedIn, thesesFileSchema, writeThesis, type ThesisWrite } from "../lib/theses";
 import { brokerNotices, unknownChecks, withBrokerChecks, BROKER_PREFIX } from "../lib/alerts";
 import { decisionFromWrite, DecisionWriteProblem, EMPTY_DECISIONS } from "../lib/decisions";
 import { chosenWrite, claudeWriteHref, evidenceOnly, partsOf, partViews, withoutPendingWrite, withPendingWrite } from "../lib/thesis-writes";
@@ -177,6 +177,7 @@ const source = (portfolios: PortfoliosFile = defaultPortfolios(book)): McpSource
   calendar: [],
   watchlist: ["TEMX"],
   writeThesis: null,
+  editEvidence: null,
   proposeMethodology: null,
   recordDecision: null,
   researchCache: null,
@@ -192,7 +193,7 @@ const source = (portfolios: PortfoliosFile = defaultPortfolios(book)): McpSource
   notes: [],
   edgar: null,
 });
-const WRITING = ["propose_newsletter_senders", "write_thesis", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "add_research", "write_research", "report_price_checks"];
+const WRITING = ["propose_newsletter_senders", "write_thesis", "edit_evidence", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "add_research", "write_research", "report_price_checks"];
 let opened = 0;
 const open = async () => {
   opened += 1;
@@ -338,6 +339,27 @@ const run = async () => {
   check("a write with nothing to write is refused", (await wcall({ kind: "stock", symbol: "MA" })).isError);
   const before = writes.length;
   check("a write that does not fit the shape is refused before anything runs", (await wcall({ kind: "stock" })).isError && (await wcall({ kind: "market", text: "No thesis named." })).isError && writes.length === before);
+  // edit_evidence (Hamza, 9 Dec 2026): corrects or takes off an entry Claude added, by the id get_theses shows; never the person's own note.
+  const editing: McpSource = { ...writing, editEvidence: async (on, id, change) => { const out = evidenceChangedIn(thesesFile, on, id, change, "2026-10-19T10:00:00.000Z"); thesesFile = out.file; return out; } };
+  const ecall = async (args: unknown) => {
+    const r = await handleRpc({ jsonrpc: "2.0", id: 14, method: "tools/call", params: { name: "edit_evidence", arguments: args } }, async () => editing, problem);
+    const res = r.status === 200 && !Array.isArray(r.body) ? (r.body.result as { content: { text: string }[]; isError?: boolean }) : null;
+    return { text: res?.content[0].text ?? "", isError: !!res?.isError };
+  };
+  const added = thesesFile.bySymbol.MA.evidence.at(-1)!;
+  const shown = await handleRpc({ jsonrpc: "2.0", id: 15, method: "tools/call", params: { name: "get_theses", arguments: { symbol: "MA" } } }, async () => ({ ...editing, theses: thesesFile }), problem);
+  check("get_theses shows each evidence entry's id in brackets", JSON.stringify(shown).includes(`[${added.id}]`));
+  const e1 = await ecall({ kind: "stock", symbol: "MA", id: added.id, changes: "Nothing changed; read as forward-looking." });
+  const keptEntry = thesesFile.bySymbol.MA.evidence.find((x) => x.id === added.id);
+  check("edit_evidence replaces only the parts given, keeping the day, kind, author and the thesis's words", !e1.isError && keptEntry?.changes === "Nothing changed; read as forward-looking." && keptEntry.summary === added.summary && keptEntry.at === added.at && keptEntry.via === "claude" && thesesFile.bySymbol.MA.text === source().theses!.bySymbol.MA.text, e1.text);
+  const e2 = await ecall({ kind: "stock", symbol: "MA", id: added.id, changes: null });
+  check("edit_evidence with changes null clears it", !e2.isError && thesesFile.bySymbol.MA.evidence.find((x) => x.id === added.id)?.changes === null, e2.text);
+  const own = thesesFile.bySymbol.MA.evidence.find((x) => x.via === "you");
+  if (own) check("edit_evidence refuses the person's own note", (await ecall({ kind: "stock", symbol: "MA", id: own.id, summary: "x" })).isError);
+  check("edit_evidence refuses an id not on the thesis, a thesis not on file, and a call with nothing to change", (await ecall({ kind: "stock", symbol: "MA", id: "nope", summary: "x" })).isError && (await ecall({ kind: "stock", symbol: "ZZZZ", id: added.id, summary: "x" })).isError && (await ecall({ kind: "stock", symbol: "MA", id: added.id })).isError);
+  const e3 = await ecall({ kind: "stock", symbol: "MA", id: added.id, remove: true });
+  check("edit_evidence with remove true takes the entry off alone", !e3.isError && !thesesFile.bySymbol.MA.evidence.some((x) => x.id === added.id) && e3.text.includes("Took entry"), e3.text);
+  check("the demo edits no evidence", (await call("edit_evidence", { kind: "stock", symbol: "MA", id: added.id, remove: true })).isError);
   await writeBackChecks();
   const bad = await call("get_holdings", { symbols: "MSFT" });
   check("arguments that do not fit come back as an error result, not a protocol error", bad.isError && bad.text.includes("do not fit get_holdings"));

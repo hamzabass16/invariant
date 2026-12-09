@@ -278,6 +278,42 @@ export function withoutEvidence<T extends { evidence: Evidence[]; updatedAt: str
   return { ...thesis, evidence: thesis.evidence.filter((e) => e.id !== id), updatedAt: now };
 }
 
+/** Which thesis an evidence correction is for: a stock by symbol, or a market thesis by id or title. */
+export type EvidenceTarget = { kind: "stock"; symbol: string } | { kind: "market"; thesis: string };
+
+/** A correction the person's Claude sends: the entry taken off, or the parts given replacing those kept (changes null clears what it changed). */
+export type EvidenceChange = { remove: true } | { remove?: false; source?: string; summary?: string; changes?: string | null };
+
+/**
+ * The theses file with one evidence entry corrected or taken off, for the
+ * connector's edit_evidence (Hamza, 9 Dec 2026: "Make the connector be able to
+ * edit them"). Only an entry the person's Claude added (`via: "claude"`) is
+ * changed; the person's own notes stay theirs to edit on the page. The day,
+ * kind, author and call are kept, as on the page. Throws a sentence when the
+ * thesis or the entry is not on file or the words would be empty.
+ */
+export function evidenceChangedIn(file: ThesesFile | null, on: EvidenceTarget, id: string, change: EvidenceChange, now: string): { file: ThesesFile; subject: string; entry: Evidence; removed: boolean } {
+  const base = file ?? EMPTY_THESES;
+  const stock = on.kind === "stock" ? thesisFor(base, on.symbol) : null;
+  const market = on.kind === "market" ? marketThesisFor(base, on.thesis) : null;
+  const thesis = stock ?? market;
+  if (!thesis) throw new ThesisWriteProblem(on.kind === "stock" ? `There is no thesis for ${on.symbol.toUpperCase()}; get_theses lists them.` : `There is no market thesis "${on.thesis}"; get_theses lists them.`);
+  const subject = on.kind === "stock" ? on.symbol.toUpperCase() : market!.title;
+  const entry = thesis.evidence.find((e) => e.id === id);
+  if (!entry) throw new ThesisWriteProblem(`No evidence entry ${id} is on ${on.kind === "stock" ? `the ${subject} thesis` : `"${subject}"`}. get_theses with the thesis named lists each entry's id.`);
+  if (entry.via !== "claude") throw new ThesisWriteProblem(`Entry ${id} is the person's own note; only they change it, on the thesis's page.`);
+  let next: Thesis | MarketThesis;
+  if (change.remove) next = withoutEvidence(thesis, id, now);
+  else {
+    const edit: EvidenceEdit = { source: change.source ?? entry.source, summary: change.summary ?? entry.summary, changes: change.changes === undefined ? entry.changes : change.changes };
+    const edited = withEvidenceEdited(thesis, id, edit, now);
+    if (!edited) throw new ThesisWriteProblem("The entry would be left without a source or a summary.");
+    next = edited;
+  }
+  const out = on.kind === "stock" ? withThesis(base, on.symbol, next as Thesis, now) : withMarketThesis(base, market!.id, next as MarketThesis, now);
+  return { file: out, subject, entry: next.evidence.find((e) => e.id === id) ?? entry, removed: !!change.remove };
+}
+
 /** What was folded into a thesis on or after a day, newest first: what the person's Claude or the person added since a company's results (Hamza, 26 Oct 2026). */
 export function addedSince(thesis: { evidence: Evidence[] } | null, day: string): Evidence[] {
   return (thesis?.evidence ?? []).filter((e) => e.at >= day).sort((a, b) => b.at.localeCompare(a.at));

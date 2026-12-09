@@ -102,7 +102,7 @@ const KEY_LEAK = /console\.\w+\([^)]*(anthropicKey|apiKey|ibkrFlex|consumerKey|u
 const INBOX_WRITE = /\.(messageFlagsAdd|messageFlagsSet|messageFlagsRemove|messageMove|messageCopy|messageDelete|append|mailboxCreate|mailboxDelete|mailboxRename|expunge|setFlagColor)\(/;
 const DEPLOYMENT_KEY = /process\.env\.(ANTHROPIC_API_KEY|MODEL_API_KEY|OPENAI_API_KEY)/;
 // The MCP server only reads: no vault write, no Decision Log or alert change, no mail, no model.
-const MCP_WRITERS = ["write_thesis", "propose_newsletter_senders", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "add_research", "write_research", "report_price_checks"];
+const MCP_WRITERS = ["write_thesis", "edit_evidence", "propose_newsletter_senders", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "add_research", "write_research", "report_price_checks"];
 const MCP_FILE = /^(lib\/mcp[\w-]*\.ts|app\/api\/mcp\/|app\/mcp\/|app\/\.well-known\/)/;
 const MCP_WRITE = /\.(writeJson|saveDocument|removeFile)\(|\bsave[A-Z]\w*\(|\b(sendReport|sendAlerts|callModel|askAnalyst|runAnalyst|withDecision|withoutDecision|markEmailed|dismiss)\(|from\s+["']@\/lib\/(report-mail|methodology-draft|analyst-agent|user-drive|user-onedrive|user-bucket)["']/;
 
@@ -160,11 +160,12 @@ for (const file of ROOTS.flatMap(walk)) {
     if (rel === "lib/mcp-run.ts" && !OWN_WRITES.every((re) => (text.match(new RegExp(re.source, "g")) ?? []).length === 1)) hits.push(`${file}: the connector's own writes (a decision, a rating, the broker's verdicts, a methodology draft) are each made once`);
     const w = allowedHere.match(MCP_WRITE);
     if (w) hits.push(`${file}: ${w[0]} (the MCP server only reads)`);
-    // The writes, all to the person's own vault for them to review: lib/mcp-run.ts hands the tools proposeNewsletterSenders (proposals on Newsletters), proposeThesisWriteInto (a proposal on Theses) and a study's sections (studiesToWrite, writeStudySectionsInto) alone.
+    // The writes, all to the person's own vault for them to review: lib/mcp-run.ts hands the tools proposeNewsletterSenders (proposals on Newsletters), proposeThesisWriteInto (a proposal on Theses), editEvidenceInto (Claude's own evidence entries corrected) and a study's sections (studiesToWrite, writeStudySectionsInto) alone.
     const fromInboxRun = text.match(/import \{([^}]*)\} from ["']@\/lib\/inbox-run["']/);
     if (fromInboxRun && (rel !== "lib/mcp-run.ts" || fromInboxRun[1].trim() !== "proposeNewsletterSenders")) hits.push(`${file}: imports ${fromInboxRun[1].trim()} from lib/inbox-run (the MCP server's writes are proposeNewsletterSenders and proposeThesisWriteInto, in lib/mcp-run.ts)`);
     const fromThesesRun = text.match(/import \{([^}]*)\} from ["']@\/lib\/theses-run["']/);
-    if (fromThesesRun && (rel !== "lib/mcp-run.ts" || fromThesesRun[1].trim() !== "proposeThesisWriteInto")) hits.push(`${file}: imports ${fromThesesRun[1].trim()} from lib/theses-run (write_thesis proposes, through proposeThesisWriteInto in lib/mcp-run.ts)`);
+    if (fromThesesRun && (rel !== "lib/mcp-run.ts" || fromThesesRun[1].trim() !== "editEvidenceInto, proposeThesisWriteInto")) hits.push(`${file}: imports ${fromThesesRun[1].trim()} from lib/theses-run (write_thesis proposes, through proposeThesisWriteInto, and edit_evidence corrects Claude's own entries, through editEvidenceInto, in lib/mcp-run.ts)`);
+    if (rel === "lib/mcp-run.ts" && ((text.match(/\beditEvidenceInto\(/g) ?? []).length !== 1 || (text.match(/\bproposeThesisWriteInto\(/g) ?? []).length !== 1)) hits.push(`${file}: the theses are written once each, by proposeThesisWriteInto and editEvidenceInto`);
     const fromResearchRun = text.match(/import \{([^}]*)\} from ["']@\/lib\/thesis-research-run["']/);
     if (fromResearchRun && (rel !== "lib/mcp-run.ts" || fromResearchRun[1].trim() !== "keepWrittenResearchInto, researchToLayOut, writeResearchLayoutInto")) hits.push(`${file}: imports ${fromResearchRun[1].trim()} from lib/thesis-research-run (a written report kept and a research document's layout only, in lib/mcp-run.ts)`);
     const fromStudyRun = text.match(/import \{([^}]*)\} from ["']@\/lib\/study-run["']/);

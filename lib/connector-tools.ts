@@ -23,6 +23,7 @@ export const CONNECTOR_TOOLS: readonly ConnectorTool[] = [
   { name: "get_theses", what: "Your stock and market theses, with their pillars, triggers and readings today." },
   { name: "get_results_to_read", what: "The results your companies released lately, and what each thesis already holds since." },
   { name: "write_thesis", what: "Proposes a change to a thesis, which you approve on Theses; a note alone is added at once.", writes: true },
+  { name: "edit_evidence", what: "Corrects or removes a note it added to a thesis, when you ask.", writes: true },
   { name: "get_edgar_facts", what: "A company's SEC figures over five years and the last twelve months." },
   { name: "propose_newsletter_senders", what: "Proposes the newsletters it found in your mail, which you keep or remove on Setup.", writes: true },
   { name: "propose_methodology", what: "Proposes a new version of your methodology, a draft you confirm on Methodology.", writes: true },

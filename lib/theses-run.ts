@@ -4,7 +4,7 @@ import type { Vault } from "@/lib/vault";
 import { earningsFileSchema } from "@/lib/earnings";
 import { EMPTY_RECORDS, recordsSchema } from "@/lib/preferences";
 import type { Holding } from "@/lib/holdings";
-import { EMPTY_THESES, latestReportFor, ownValuationOf, recordFromWrite, stageToday, thesesFileSchema, thesisFor, ThesisWriteProblem, valuationFromWrite, valuationSeedOf, withValuationInputs, writeThesis, writesRecord, type ThesisWrite, type ThesisWriteOutcome } from "@/lib/theses";
+import { EMPTY_THESES, evidenceChangedIn, latestReportFor, ownValuationOf, recordFromWrite, stageToday, thesesFileSchema, thesisFor, ThesisWriteProblem, valuationFromWrite, valuationSeedOf, withValuationInputs, writeThesis, writesRecord, type EvidenceChange, type EvidenceTarget, type ThesisWrite, type ThesisWriteOutcome } from "@/lib/theses";
 import { valuationDefaults } from "@/lib/valuation";
 import { listingRate } from "@/lib/markets-feed";
 import { localDay } from "@/lib/time";
@@ -67,6 +67,20 @@ export async function writeThesisInto(vault: Vault, write: ThesisWrite, now: Dat
   // The Community card, when the person shares one, carries the new words at once (Hamza, 19 Oct 2026).
   if (email) await (await import("@/lib/community-run")).republishQuietly(vault, email, now);
   return { ...outcome, file: theses, changed };
+}
+
+/**
+ * Corrects or takes off one evidence entry the person's Claude added, for the
+ * connector's edit_evidence (Hamza, 9 Dec 2026), applied at once like the
+ * page's own Edit and Remove; the thesis itself is not changed. With `email`,
+ * the Community card is rebuilt, as after any theses write.
+ */
+export async function editEvidenceInto(vault: Vault, on: EvidenceTarget, id: string, change: EvidenceChange, now: Date, email: string | null = null) {
+  const file = await vault.readJson("theses", thesesFileSchema);
+  const out = evidenceChangedIn(file, on, id, change, now.toISOString());
+  await vault.writeJson("theses", out.file);
+  if (email) await (await import("@/lib/community-run")).republishQuietly(vault, email, now);
+  return { subject: out.subject, entry: out.entry, removed: out.removed };
 }
 
 export type ThesisProposalOutcome = { applied: true; outcome: ThesisWriteOutcome } | { applied: false; subject: string; parts: string[]; isNew: boolean; replaced: boolean };

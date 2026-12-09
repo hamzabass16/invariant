@@ -11,7 +11,7 @@ import { SyncError } from "@/lib/sync-error";
 import { localDay } from "@/lib/time";
 import { vaultForMcp, type Vault } from "@/lib/vault";
 import { proposeNewsletterSenders } from "@/lib/inbox-run";
-import { proposeThesisWriteInto } from "@/lib/theses-run";
+import { editEvidenceInto, proposeThesisWriteInto } from "@/lib/theses-run";
 import { studiesToWrite, writeStudySectionsInto, type StudyContext } from "@/lib/study-run";
 import { keepWrittenResearchInto, researchToLayOut, writeResearchLayoutInto } from "@/lib/thesis-research-run";
 import { decisionFromWrite, decisionsFileSchema, DecisionWriteProblem, withDecision } from "@/lib/decisions";
@@ -141,6 +141,7 @@ function sourceOf(ws: Workspace, reports: ReportsFile | null, vault: Vault | nul
           return r.applied ? { pending: false, subject: r.outcome.subject, changed: r.outcome.changed, created: r.outcome.created } : { pending: true, subject: r.subject, parts: r.parts, isNew: r.isNew, replaced: r.replaced };
         }
       : null,
+    editEvidence: vault ? (on, id, change) => editEvidenceInto(vault, on, id, change, new Date(), ws.operator.email) : null,
     proposeMethodology: vault
       ? async (draft) => {
           // The draft the Methodology screen shows, exactly as an upload or a suggestion keeps it; confirming it there is what applies it.

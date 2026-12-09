@@ -44,7 +44,7 @@ import type { StatementsFile } from "@/lib/statements";
 import type { AlertsFile } from "@/lib/alerts";
 import { MAX_FILTER_SENDERS, proposedSenderSchema, type NewsletterSendersFile, type ProposedSender, type proposeSenders } from "@/lib/newsletters";
 import type { EarningsEntry, EarningsFile } from "@/lib/earnings";
-import { marketReadings, marketThesisFor, pillarReadings, RESULTS_READ_DAYS, resultsToRead, routineSchedule, thesesSubjects, thesisFor, thesisWriteInputSchema, thesisWriteSchema, ThesisWriteProblem, type MarketThesis, type Thesis, type ThesesFile, type ThesisWrite } from "@/lib/theses";
+import { marketReadings, marketThesisFor, pillarReadings, RESULTS_READ_DAYS, resultsToRead, routineSchedule, thesesSubjects, thesisFor, thesisWriteInputSchema, thesisWriteSchema, ThesisWriteProblem, type Evidence, type EvidenceChange, type EvidenceTarget, type MarketThesis, type Thesis, type ThesesFile, type ThesisWrite } from "@/lib/theses";
 import { TODO_GROUP_LABEL, TODO_GROUPS } from "@/lib/todo";
 import { LAYOUT_RULES, layoutBrief, MAX_RESEARCH_TEXT, researchLayoutSchema, type ResearchDoc, type ResearchLayout } from "@/lib/thesis-research";
 
@@ -89,6 +89,8 @@ export type McpSource = {
    * since 9 Nov 2026).
    */
   writeThesis: ((w: ThesisWrite) => Promise<ThesisWriteResult>) | null;
+  /** Corrects or takes off an evidence entry the person's Claude added, at once; null in the demo (Hamza, 9 Dec 2026). */
+  editEvidence: ((on: EvidenceTarget, id: string, change: EvidenceChange) => Promise<{ subject: string; entry: Evidence; removed: boolean }>) | null;
   /**
    * Keeps a new version of the methodology as the draft the person confirms
    * on the Methodology screen, replacing any draft that waited; returns where
@@ -393,7 +395,7 @@ const proposeNewsletters: McpTool = {
 // --- Theses -----------------------------------------------------------------
 
 const pillarLines = (pillars: ReturnType<typeof pillarReadings>) => pillars.map((p) => `  - ${p.pillar.name}${p.pillar.text ? `: ${p.pillar.text}` : ""}${p.pillar.test ? ` [${p.pillar.test.field} ${p.pillar.test.is === "gte" ? ">=" : "<="} ${p.pillar.test.value}; ${p.tag}${p.words ? `, ${p.words}` : ""}]` : " [no test; the person's to judge]"}`);
-const evidenceLines = (e: Thesis["evidence"]) => (e.length ? [`  Added to the thesis (${e.length}, newest last):`, ...e.slice(-8).map((x) => `  - ${x.at} ${x.source} (${x.kind}, ${x.via === "claude" ? "added by Claude" : "the person's note"}): ${x.summary}${x.changes ? ` Changed: ${x.changes}` : ""}`)] : []);
+const evidenceLines = (e: Thesis["evidence"]) => (e.length ? [`  Added to the thesis (${e.length}, newest last):`, ...e.slice(0, -8).map((x) => `  - [${x.id}] ${x.at} ${x.source} (${x.kind}, ${x.via === "claude" ? "added by Claude" : "the person's note"}; older, summary left out)`), ...e.slice(-8).map((x) => `  - [${x.id}] ${x.at} ${x.source} (${x.kind}, ${x.via === "claude" ? "added by Claude" : "the person's note"}): ${x.summary}${x.changes ? ` Changed: ${x.changes}` : ""}`)] : []);
 
 const figureLines = (f: Thesis["figures"]) => (f.length ? [`  Charts and pictures (${f.length}):`, ...f.map((x) => `  - "${x.title}" (id ${x.id}, ${x.chart ? `${x.chart.type} chart of ${x.chart.series.map((s) => s.name).join(", ")} over ${x.chart.labels.length} labels${x.chart.unit ? `, in ${x.chart.unit}` : ""}` : "picture"}, ${x.via === "claude" ? "added by Claude" : x.via === "hunter" ? "found by the Thesis Hunter" : "the person's"}, ${x.at}): ${x.source}${x.caption ? `. ${x.caption}` : ""}`)] : []);
 
@@ -509,6 +511,40 @@ const writeThesisTool: McpTool = {
       const where = a.kind === "stock" ? `the ${r.subject} thesis` : `the market thesis "${r.subject}"`;
       if (r.pending) return [`Proposed to ${r.isNew ? `start ${where}` : where}: ${r.parts.join(", ")}.${r.replaced ? " It replaces the proposal you made to it before." : ""}`, "Nothing has changed yet. It waits on the Theses screen in Invariant, where the person keeps the parts they want, amends the words if they like, or turns it down. Tell them what you proposed and where to approve it."].join("\n");
       return [`${r.created ? "Started" : "Changed"} ${where}: ${r.changed.join(", ")}.`, "It is on the Theses screen in Invariant, marked as added by Claude. Tell them what you added. Nothing else was changed."].join("\n");
+    } catch (e) {
+      if (e instanceof ThesisWriteProblem) throw new ToolProblem(e.message);
+      throw e;
+    }
+  },
+};
+
+const editEvidenceTool: McpTool = {
+  name: "edit_evidence",
+  title: "Correct an evidence entry",
+  description:
+    "Corrects or takes off one evidence entry you (the person's Claude) added to a thesis, applied at once, as the thesis page's own Edit and Remove do: its source, its summary or what it changed; each part given replaces the one kept, a part left out stays, and changes null clears it. Its day, kind and call are kept, and the thesis itself (text, pillars, watch items, triggers, valuation) is not touched. Use it when the person asks to reword, correct or remove an entry. Read the thesis with get_theses first, naming it, to see each entry's id in brackets. The person's own notes are theirs to change on the page and are refused here.",
+  input: z.object({
+    kind: z.enum(["stock", "market"]),
+    symbol: z.string().regex(/^[A-Za-z][A-Za-z0-9.-]{0,9}$/).optional().describe("kind stock: the symbol."),
+    thesis: z.string().min(1).max(120).optional().describe("kind market: the market thesis's id or title."),
+    id: z.string().min(1).max(24).describe("The entry's id, as get_theses shows it in brackets."),
+    remove: z.boolean().optional().describe("true takes the entry off; the other parts are then ignored."),
+    source: z.string().min(1).max(200).optional().describe("The entry's new name: the document's title, the data's name, or a few words naming the note."),
+    summary: z.string().min(1).max(1500).optional().describe("What it says that bears on the thesis, in a paragraph; figures with their dates."),
+    changes: z.string().max(800).nullable().optional().describe("What it changes in the thesis; null clears it."),
+  }),
+  writes: true,
+  run: async (src, a: { kind: "stock" | "market"; symbol?: string; thesis?: string; id: string; remove?: boolean; source?: string; summary?: string; changes?: string | null }) => {
+    if (!src.editEvidence) throw new ToolProblem("The demo's theses are fictional and read-only, so nothing can be changed here.");
+    const on: EvidenceTarget | null = a.kind === "stock" ? (a.symbol ? { kind: "stock", symbol: a.symbol.toUpperCase() } : null) : a.thesis ? { kind: "market", thesis: a.thesis } : null;
+    if (!on) throw new ToolProblem(a.kind === "stock" ? "Name the stock by its symbol." : "Name the market thesis by its id or title.");
+    if (!a.remove && a.source === undefined && a.summary === undefined && a.changes === undefined) throw new ToolProblem("Nothing to change: give source, summary or changes, or remove true.");
+    const change: EvidenceChange = a.remove ? { remove: true } : { source: a.source, summary: a.summary, changes: a.changes };
+    try {
+      const r = await src.editEvidence(on, a.id, change);
+      const where = on.kind === "stock" ? `the ${r.subject} thesis` : `the market thesis "${r.subject}"`;
+      if (r.removed) return `Took entry ${a.id} ("${r.entry.source}") off ${where}. Nothing else was changed. Tell the person what you removed.`;
+      return [`Corrected entry ${a.id} on ${where}, now:`, `- ${r.entry.at} ${r.entry.source}: ${r.entry.summary}${r.entry.changes ? ` Changed: ${r.entry.changes}` : ""}`, "Nothing else was changed. Tell the person what you corrected."].join("\n");
     } catch (e) {
       if (e instanceof ThesisWriteProblem) throw new ToolProblem(e.message);
       throw e;
@@ -734,7 +770,7 @@ const edgar: McpTool = {
   run: (src, a: { ticker: string }) => (src.edgar ? src.edgar(a.ticker.toUpperCase()) : "Filings are not read here (the demo reads none)."),
 };
 
-export const MCP_TOOLS: readonly McpTool[] = [overview, holdings, methodology, checks, compute, recipes, alerts, todo, decisions, review, search, theses, resultsTool, writeThesisTool, edgar, proposeNewsletters, proposeMethodologyTool, recordDecisionTool, findingsTool, rateFindingTool, studiesToWriteTool, writeStudyTool, researchToLayOutTool, addResearchTool, writeResearchTool, priceChecksTool];
+export const MCP_TOOLS: readonly McpTool[] = [overview, holdings, methodology, checks, compute, recipes, alerts, todo, decisions, review, search, theses, resultsTool, writeThesisTool, editEvidenceTool, edgar, proposeNewsletters, proposeMethodologyTool, recordDecisionTool, findingsTool, rateFindingTool, studiesToWriteTool, writeStudyTool, researchToLayOutTool, addResearchTool, writeResearchTool, priceChecksTool];
 
 /** What the server says about itself on initialize: how to use the tools, in the app's own rules. */
 export const MCP_INSTRUCTIONS = [
@@ -742,5 +778,5 @@ export const MCP_INSTRUCTIONS = [
   "Start with get_overview. Every number in an answer must come from a tool; never estimate, recall or do arithmetic the tools did not return (compute_figures computes any figure the ontology can express).",
   "Verdicts come from run_checks and cite the rule's section (3.1, D.1(c)) in the methodology's own words. A rule the app cannot measure is the person's to check, never passing. A figure that needs data says which input would supply it; never fill the gap.",
   "With several portfolios, name one with the portfolio argument to read it alone; under one methodology per portfolio, all together carry no verdict.",
-  "Nothing here places, changes or cancels an order, or touches a broker. A few tools write to the person's own vault, each shown to them: propose_newsletter_senders (proposals on the Newsletters card; the filter is made by them in Gmail), write_thesis (a proposal they approve on the Theses screen, after get_theses has read the thesis; an evidence entry alone is added at once), propose_methodology (a new version of their methodology, after get_methodology, as a draft they confirm on the Methodology screen), record_decision (an entry in their Decision Log, in their words, only for what they decided), rate_finding (their rating of an agent's finding, only as they gave it), write_study (a study's sections, every figure from its brief), add_research (a research report you wrote, kept whole on a thesis under Research and laid out in the app's own sections, every figure from the report), write_research (a research document on a thesis laid out in the app's own sections, every figure from the document) and report_price_checks (which of their own levels and triggers are met, from their broker's prices, never the prices). Write plainly; no advice to buy or sell; the person decides.",
+  "Nothing here places, changes or cancels an order, or touches a broker. A few tools write to the person's own vault, each shown to them: propose_newsletter_senders (proposals on the Newsletters card; the filter is made by them in Gmail), write_thesis (a proposal they approve on the Theses screen, after get_theses has read the thesis; an evidence entry alone is added at once), edit_evidence (corrects or takes off an evidence entry you added, at once, when they ask), propose_methodology (a new version of their methodology, after get_methodology, as a draft they confirm on the Methodology screen), record_decision (an entry in their Decision Log, in their words, only for what they decided), rate_finding (their rating of an agent's finding, only as they gave it), write_study (a study's sections, every figure from its brief), add_research (a research report you wrote, kept whole on a thesis under Research and laid out in the app's own sections, every figure from the report), write_research (a research document on a thesis laid out in the app's own sections, every figure from the document) and report_price_checks (which of their own levels and triggers are met, from their broker's prices, never the prices). Write plainly; no advice to buy or sell; the person decides.",
 ].join("\n");
