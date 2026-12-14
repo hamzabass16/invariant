@@ -48,8 +48,13 @@ export const decisionSchema = z.object({
   filedAt: z.string(),
   /** Set when the entry was filed from an action on a task, a signal or a clock. */
   action: actionSchema.nullable().optional(),
-  /** Who wrote it: the person, or their own Claude through the connector (record_decision, Hamza, 9 Nov 2026); an edit makes it theirs. */
-  via: z.enum(["you", "claude"]).optional(),
+  /**
+   * Who wrote it: the person, their own Claude through the connector
+   * (record_decision, Hamza, 9 Nov 2026), or the app itself, for a trade
+   * made on one of the person's triggers (Hamza, 11 Dec 2026); an edit of
+   * the app's entry makes it theirs.
+   */
+  via: z.enum(["you", "claude", "app"]).optional(),
 });
 export type Decision = z.infer<typeof decisionSchema>;
 

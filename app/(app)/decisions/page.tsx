@@ -39,6 +39,7 @@ function Entry({ d }: { d: Decision }) {
             {d.symbol ? <span className="data text-footnote text-text-secondary">{d.symbol}</span> : null}
             {d.action ? <StatusPill tone="ok">{outcomeWords(d.action)}</StatusPill> : null}
             {d.via === "claude" ? <span className="text-caption text-text-tertiary">Written by your Claude</span> : null}
+            {d.via === "app" ? <span className="text-caption text-text-tertiary">Filed by the app from your trigger</span> : null}
           </div>
           <p className="mt-1 text-body font-medium">{d.title}</p>
         </summary>

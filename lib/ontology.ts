@@ -175,6 +175,7 @@ export const FIELDS = {
   fcf_conversion_operating: f("holdings", "FCF conversion on operating income", "ratio", "none", "Free cash flow over operating income after a 21% tax, for when non-operating gains or losses distort net income; see nonoperating_share_of_net_income_pct."),
   nonoperating_share_of_net_income_pct: f("holdings", "Non-operating share of net income", "pct", "none", "Non-operating income or expense, in absolute terms, over net income, trailing twelve months; zero when the filings report no non-operating line."),
   loans_to_equity: f("holdings", "Loans receivable to equity", "ratio", "none", "Loans and financing receivables over equity at the latest balance sheet date; zero when the filings report no loan book. Above one, cash flow is a lender's, not a converter's."),
+  market_cap: f("holdings", "Market value of the company, US dollars", "number", "none", "Today's price times the shares outstanding on the latest filing's cover page (else the trailing diluted shares), in US dollars whatever the base currency. Read only when both the price and the filings are in US dollars, since a share listed abroad or an ADR can stand for a different number of filed shares; none otherwise, and none without a price."),
   altman_z: f("holdings", "Altman Z-score", "ratio", "none", "Altman's 1968 score of financial distress from the latest balance sheet and the trailing twelve months: 1.2 times working capital (current assets less current liabilities) over total assets, plus 1.4 times retained earnings over total assets, plus 3.3 times operating income over total assets, plus 0.6 times market value (the price times the shares outstanding, in the filings' currency) over total liabilities (total assets less equity with minority interests), plus revenue over total assets. Below 1.81 Altman called distress, 1.81 to 2.99 grey, above 2.99 safe; made for manufacturers, so not read for a bank or an insurer, which report no current assets."),
   interest_cover: f("holdings", "Interest cover", "ratio", "none", "Operating income over gross interest expense, trailing twelve months."),
   interest_cover_net: f("holdings", "Interest cover, net", "ratio", "none", "Operating income over net interest expense (interest expense less interest income), trailing twelve months; no reading when net interest is income, see net_interest_expense."),
@@ -266,6 +267,7 @@ export const FUNDAMENTAL_FIELDS = [
   "fcf_conversion",
   "interest_cover",
   "altman_z",
+  "market_cap",
   "fcf_per_share_growth_pct",
   "eps_growth_pct",
   "capital_returned_pct",
@@ -592,7 +594,7 @@ export type Unit = (typeof UNITS)[number];
 // ---------------------------------------------------------------------------
 // Series statistics: read from the book's time series by the series operation
 
-export const SERIES_STATS = ["return", "max_drawdown", "high_water_gap", "volatility", "beta", "sortino", "growth_of_100", "drawdown"] as const;
+export const SERIES_STATS = ["return", "max_drawdown", "high_water_gap", "volatility", "beta", "tracking_error", "information_ratio", "sortino", "growth_of_100", "drawdown"] as const;
 export type SeriesStat = (typeof SERIES_STATS)[number];
 export const SERIES_STAT_ABOUT: Record<SeriesStat, string> = {
   return: "Change in value over the period, as a percentage (unit pct). One number.",
@@ -600,6 +602,8 @@ export const SERIES_STAT_ABOUT: Record<SeriesStat, string> = {
   high_water_gap: "How far the latest value sits below the highest value in the period, as a percentage (unit pct, zero at a new high). One number.",
   volatility: "Annualised standard deviation of returns over the period, as a percentage (unit pct). One number.",
   beta: "Sensitivity to a benchmark over the period (unit ratio); needs vs. One number.",
+  tracking_error: "Annualised standard deviation of the return less the benchmark's, session by session on the days both carry, as a percentage (unit pct); needs vs. How far the series strays from the benchmark, either way. One number.",
+  information_ratio: "The yearly return over the benchmark's, on the days both carry, over the tracking error (unit ratio); needs vs. The excess return per unit of straying from the benchmark: above zero when it beat the benchmark. One number.",
   sortino: "The yearly return over the downside deviation, the spread of the falls alone (unit ratio, the risk-free rate taken as 0): return per unit of loss, so swings up cost nothing. One number.",
   growth_of_100: "What 100 at the start of the period grew to, by day (unit number); a series, so by: date and a line view.",
   drawdown: "Fall from the running peak, by day, as a percentage (unit pct); a series, so by: date and a line view.",

@@ -9,7 +9,7 @@ import { execSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 import { groupNav, initialsOf, NAV, NAV_GROUPS, navFor, SETTINGS, settingsHrefsFor, tabsFor } from "../components/app/nav-items";
-import { alertsEmail, alertsFileSchema, alertsView, dismiss, EMAIL_AGAIN_DAYS, emailWorthy, levelNotices, newsWorthy, markEmailed, newTrades, NEW_TRADE_DAYS, readIds, reconcile, reconcilePrefix, statementNotices, toEmail, TRADE_PREFIX, tradeNotices, tradeWords, triggerNotices, unreadAlerts, WATCH_PREFIX } from "../lib/alerts";
+import { alertsEmail, alertsFileSchema, alertsView, dismiss, EMAIL_AGAIN_DAYS, emailWorthy, levelNotices, newsWorthy, markEmailed, newTrades, NEW_TRADE_DAYS, readIds, reconcile, reconcilePrefix, statementNotices, toEmail, TRADE_PREFIX, tradeNotices, tradeWords, triggerNotices, triggerReasonNotices, triggerReasons, triggerReasonText, triggersBefore, TRIGGER_REASON_PREFIX, TRIGGER_TRADE_DAYS, EMPTY_ALERTS, unreadAlerts, WATCH_PREFIX } from "../lib/alerts";
 import { COMMUNITY_PREFIX } from "../lib/community";
 import { parseScreenWordsResponse, screenClass, screenFilterWords } from "../lib/screen-words";
 import { screenWith } from "../lib/screener";
@@ -21,7 +21,7 @@ import { ABANDONED_SENTENCE, BACKOFF_MINUTES, dedupeKey, DISPATCH_CAP, expired, 
 import { FREE_CU_HOURS, onFreePlan, paceOf, parseNeonProject, usageWords } from "../lib/db-usage";
 import { logLine, MAX_TEXT, who } from "../lib/log";
 import { donutLayout, labelsFit, wrapLabel } from "../lib/donut-layout";
-import { bookSchema, type HoldingRecord } from "../lib/holdings";
+import { bookSchema, recordFields, type HoldingRecord } from "../lib/holdings";
 import { contextFor, evaluate, methodologySchema } from "../lib/methodology";
 import { DEFAULT_PRACTICES, FIELD_IDS, FIELDS, PANEL_IDS, SCREEN_IDS, SCREENS, SHOWN_WHEN, SLOT_IDS, SLOTS, describeOntology } from "../lib/ontology";
 import { ontologyDetails, ontologyGraph } from "../lib/ontology-graph";
@@ -496,6 +496,28 @@ for (const width of [240, 311, 343, 480, 560, 900]) {
   check("a trade entry naming the company within a week answers it; a vote does not", newTrades(traded, voted).some((t) => t.symbol === "SPGI") && !newTrades(traded, logged).some((t) => t.symbol === "SPGI"));
   check("a Thesis Hunter find is neither emailed nor pushed; the weekly review carries it (Hamza, 4 and 5 Nov 2026)", !emailWorthy({ key: "hunter:stock:MA:abc", tone: "warn" }) && !newsWorthy({ key: "hunter:stock:MA:abc", tone: "warn" }) && emailWorthy({ key: "watch:MA", tone: "warn" }));
   check("new trades are news for the email", tn.every((n) => emailWorthy({ key: n.key, tone: n.tone })));
+
+  // A trade made on a trigger keeps the trigger as its reason (Hamza, 11 Dec 2026).
+  const fired = (key: string, firedAt: string, title: string) => ({ id: `${key}@${firedAt}`, key, firedAt, clearedAt: null, tone: "warn" as const, title, detail: "", href: "/", figures: [], emailedAt: null, dismissedAt: null });
+  const uberRecord = recordFields.parse({ ownValuation: null, since: null, note: "Buy the dip below 70.", triggers: [{ id: "t1", kind: "trigger", field: "price", is: "lte", value: 70, note: "Add on weakness" }, { id: "k1", kind: "kill", field: "price", is: "lte", value: 40, note: null }] });
+  const triggerAlerts = { ...EMPTY_ALERTS, items: [fired("trigger:UBER:t1", "2026-10-09T18:00:00.000Z", "UBER: trigger met, price 69.50 at or below 70.00"), fired("broker:UBER:trigger:t1", "2026-10-10T14:00:00.000Z", "UBER: trigger met, price at or below 70.00, as your broker showed it")] };
+  const uberTrade = fresh[0];
+  const behind = triggersBefore(uberTrade, triggerAlerts, { UBER: uberRecord });
+  check("a buy after its trigger fired finds that trigger, once, though the app and the broker both checked it", behind.length === 1 && behind[0].id === "trigger:t1" && behind[0].day === "2026-10-10" && behind[0].note === "Add on weakness" && TRIGGER_TRADE_DAYS === 7, JSON.stringify(behind));
+  const killed = { ...EMPTY_ALERTS, items: [fired("trigger:UBER:k1", "2026-10-09T18:00:00.000Z", "UBER: kill signal met, price 39.00 at or below 40.00")] };
+  check("a kill signal is never the reason for a buy", triggersBefore(uberTrade, killed, { UBER: uberRecord }).length === 0);
+  const stale = { ...EMPTY_ALERTS, items: [fired("trigger:UBER:t1", "2026-09-20T18:00:00.000Z", "UBER: trigger met, price 69.50 at or below 70.00")] };
+  check("a trigger that fired more than a week before the trade, or after it, is not its reason", triggersBefore(uberTrade, stale, { UBER: uberRecord }).length === 0 && triggersBefore(uberTrade, { ...EMPTY_ALERTS, items: [fired("trigger:UBER:t1", "2026-10-11T18:00:00.000Z", "x")] }, { UBER: uberRecord }).length === 0);
+  const two = { ...triggerAlerts, items: [...triggerAlerts.items, fired("watch:UBER:below:72", "2026-10-08T18:00:00.000Z", "UBER at 71.00, at or below your 72.00")] };
+  const reasons = triggerReasons(traded, EMPTY_DECISIONS, triggerAlerts, { UBER: uberRecord });
+  check("exactly one trigger behind a trade files its reason; two leave the question to the person", reasons.length === 1 && reasons[0].trade.symbol === "UBER" && triggerReasons(traded, EMPTY_DECISIONS, two, { UBER: uberRecord }).length === 0 && triggerReasons(traded, EMPTY_DECISIONS, null, { UBER: uberRecord }).length === 0);
+  const reasonText = triggerReasonText(reasons[0].trade, reasons[0].trigger);
+  check("the reason names the trigger, when it fired and the person's note, and says it can be edited", /^Trigger hit: UBER: trigger met/.test(reasonText) && /Add on weakness/.test(reasonText) && /the same day/.test(reasonText) && /Edit it/.test(reasonText), reasonText);
+  const filedByApp = withDecision(EMPTY_DECISIONS, { id: "2026-10-10-01", date: "2026-10-10", kind: "trade", symbol: "UBER", title: "Bought 2.5 UBER", text: reasonText, filedAt: "2026-10-12T08:00:00.000Z", action: { on: uberTrade.key, outcome: "add", targetPct: null, by: null, votedClass: null, reading: "UBER: trigger met" }, via: "app" }, "2026-10-12T08:00:00.000Z");
+  const kept = triggerReasonNotices(traded, filedByApp);
+  check("the filed reason answers the trade and says so on Notifications, pointing at the Decision Log", !newTrades(traded, filedByApp).some((t) => t.symbol === "UBER") && kept.length === 1 && kept[0].key.startsWith(TRIGGER_REASON_PREFIX) && kept[0].href === "/decisions" && /reason kept from your trigger/.test(kept[0].title), JSON.stringify(kept));
+  const editedEntry = { ...filedByApp, entries: filedByApp.entries.map((d) => ({ ...d, via: "you" as const })) };
+  check("once the person edits it, the reason is theirs and the notice goes", triggerReasonNotices(traded, editedEntry).length === 0);
 }
 
 // --- Portfolios: accounts in named groups, seen together or one at a time ---

@@ -137,6 +137,18 @@ export function mergeSync(prev: SyncStatus | null, steps: SyncStep[], now: Date,
   return { version: 1, day: how === "morning" ? now.toISOString().slice(0, 10) : (prev?.day ?? ""), at: now.toISOString(), how, steps: all };
 }
 
+/**
+ * The status written the moment the money is fetched, before the rest of the
+ * morning runs (Hamza, 11 Dec 2026): the research, filings and podcasts after
+ * it can take many minutes, and a run cut off before its last write left
+ * book.json new while sync.json still named the day before's fetch. The day
+ * stays the last finished morning's, so a run cut off is still due and runs
+ * again.
+ */
+export function moneySynced(prev: SyncStatus | null, steps: SyncStep[], now: Date, how: SyncStatus["how"]): SyncStatus {
+  return { ...mergeSync(prev, steps, now, how), day: prev?.day ?? "" };
+}
+
 /** One line per source for Setup: "IBKR Flex: fetched 13 Oct, 08:01 (the person's time). 12 holdings." */
 export function describeSync(status: SyncStatus | null): { source: SyncSource; label: string; line: string; outcome: SyncStep["outcome"] }[] {
   if (!status) return [];

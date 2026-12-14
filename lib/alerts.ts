@@ -451,6 +451,118 @@ export function tradeNotices(book: Book, decisions: DecisionsFile | null): Notic
 }
 
 // ---------------------------------------------------------------------------
+// A trade made on a trigger (Hamza, 11 Dec 2026: "does it automatically
+// realise reason was trigger hit ... no manual reason needed?")
+
+/** A trigger or level that fired up to this many days before a trade (or on its day) can be the trade's reason. */
+export const TRIGGER_TRADE_DAYS = 7;
+
+/** One of the person's own triggers or levels whose alert fired before a trade, read from the kept alerts file. */
+export type TradeTrigger = {
+  /** The alert's key without its symbol's side: `trigger:<id>`, `below:<level>`, `above:<level>`, `value-low:<level>`; one trigger checked by the app and by the broker is one. */
+  id: string;
+  /** The day it fired. */
+  day: string;
+  /** The alert's own title, which carries the reading and the level as they were then. */
+  title: string;
+  /** The person's own note on the trigger, when the record still has it. */
+  note: string | null;
+};
+
+/** The side a trigger or level points to: a buy for a price at or below a level, a sell for a kill signal or a price at or above one; null when it says nothing about a side. */
+function triggerSide(key: string, record: HoldingRecord | undefined, title: string): "buy" | "sell" | null {
+  const parts = key.split(":");
+  // watch:SYM:below:L, broker:SYM:below:L, and the value-low of a watchlist record.
+  if (parts.includes("below") || parts.includes("value-low")) return "buy";
+  if (parts.includes("above")) return "sell";
+  const id = parts[0] === "broker" ? parts[3] : parts[2];
+  const t = record?.triggers.find((x) => x.id === id);
+  // A trigger taken off the record after the trade is read from its alert's own words.
+  const kill = t ? t.kind === "kill" : /kill signal met/.test(title);
+  if (kill) return "sell";
+  const onPrice = t ? t.field === "price" : /trigger met, price /.test(title);
+  const below = t ? t.is === "lte" : / at or below /.test(title);
+  // A trigger on a figure other than the price (a P/E at or below a level) is read as a reason to buy only.
+  if (!onPrice) return "buy";
+  return below ? "buy" : "sell";
+}
+
+/**
+ * The person's own triggers and levels on a trade's company whose alert
+ * fired within TRIGGER_TRADE_DAYS before the trade, on the trade's side: a
+ * buy after a trigger or a level below, a sale after a kill signal or a
+ * level above. The same trigger fired twice, or checked by the app and by
+ * the broker, is one. An option trade has none.
+ */
+export function triggersBefore(trade: NewTrade, alerts: AlertsFile | null, records: Record<string, HoldingRecord>): TradeTrigger[] {
+  if (trade.kind !== "buy" && trade.kind !== "sell") return [];
+  const sym = trade.underlying;
+  const record = Object.entries(records).find(([k]) => k.toUpperCase() === sym)?.[1];
+  const out = new Map<string, TradeTrigger>();
+  for (const i of alerts?.items ?? []) {
+    const key = i.key.includes("|") ? i.key.slice(i.key.indexOf("|") + 1) : i.key;
+    const prefix = ["trigger:", WATCH_PREFIX, BROKER_PREFIX].find((p) => key.startsWith(`${p}${sym}:`));
+    if (!prefix) continue;
+    const day = i.firedAt.slice(0, 10);
+    const age = daysBetween(day, trade.date);
+    if (age < 0 || age > TRIGGER_TRADE_DAYS) continue;
+    if (triggerSide(key, record, i.title) !== trade.kind) continue;
+    const rest = key.slice(prefix.length + sym.length + 1);
+    const id = prefix === "trigger:" ? `trigger:${rest}` : rest;
+    const t = id.startsWith("trigger:") ? record?.triggers.find((x) => x.id === id.slice(8)) : undefined;
+    const got = out.get(id);
+    // The firing nearest the trade stands for the trigger.
+    if (!got || got.day < day) out.set(id, { id, day, title: i.title, note: t?.note ?? (id.startsWith("below") || id.startsWith("above") ? (record?.note ?? null) : null) });
+  }
+  return [...out.values()].sort((a, b) => b.day.localeCompare(a.day));
+}
+
+/** The words of a trade's reason when exactly one trigger stands behind it. */
+export function triggerReasonText(trade: NewTrade, t: TradeTrigger): string {
+  return [
+    `Trigger hit: ${t.title} (alert fired ${longDate(t.day)}).`,
+    t.note ? `Your note on it: ${t.note}` : null,
+    `Filed by the app from your trigger, since the ${trade.kind === "buy" ? "purchase" : "sale"} came ${t.day === trade.date ? "the same day" : `${daysBetween(t.day, trade.date)} day${daysBetween(t.day, trade.date) === 1 ? "" : "s"} after it`}. Edit it to put the reason in your own words.`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/**
+ * The reasons the app files by itself: each new trade (still asking for its
+ * reason) behind which exactly one of the person's triggers or levels fired.
+ * None when no trigger fired, or when two or more did, since then the app
+ * cannot tell which one was the reason; the question stays for the person.
+ */
+export function triggerReasons(book: Book, decisions: DecisionsFile | null, alerts: AlertsFile | null, records: Record<string, HoldingRecord>): { trade: NewTrade; trigger: TradeTrigger }[] {
+  return newTrades(book, decisions).flatMap((trade) => {
+    const found = triggersBefore(trade, alerts, records);
+    return found.length === 1 ? [{ trade, trigger: found[0] }] : [];
+  });
+}
+
+/** The marker on a Decision Log entry the app filed from a trigger, so Notifications can say so until it is edited. */
+export const TRIGGER_REASON_PREFIX = "trigger-reason:";
+
+/** Each reason the app filed from a trigger in the last fortnight, as a notice: what it said, and that it can be edited. Edited into the person's own words, it says nothing more. */
+export function triggerReasonNotices(book: Book, decisions: DecisionsFile | null): Notice[] {
+  return (decisions?.entries ?? [])
+    .filter((d) => d.via === "app" && d.action?.on.startsWith(TRADE_PREFIX) && d.kind === "trade")
+    .filter((d) => {
+      const age = daysBetween(d.date, book.asOf);
+      return age >= 0 && age <= NEW_TRADE_DAYS;
+    })
+    .map((d) => ({
+      key: `${TRIGGER_REASON_PREFIX}${d.action!.on.slice(TRADE_PREFIX.length)}`,
+      date: book.asOf > d.date ? book.asOf : d.date,
+      tone: "info" as const,
+      title: `${d.title}: reason kept from your trigger`,
+      detail: `${d.text.split("\n\n")[0]} Edit it on the Decision Log to give your own reason.`.slice(0, 500),
+      href: "/decisions",
+    }));
+}
+
+// ---------------------------------------------------------------------------
 // The email
 
 const TONE_WORD: Record<AlertItem["tone"], string> = { danger: "Breach", warn: "Watch", info: "Note", ok: "Done" };

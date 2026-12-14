@@ -9,7 +9,7 @@ export const maxDuration = 800;
 
 /**
  * The evening alert check, called by Vercel's cron at 18:00 UTC (vercel.json);
- * the morning one runs at 06:00 after the refresh and the reports, so alerts
+ * the morning one runs at 05:30 after the refresh and the reports, so alerts
  * are checked every twelve hours. This one also reads again the outcome of
  * an event not out yet (`alertsFor(e, now, true)` in each job). One job per
  * person (lib/jobs-run.ts), run by workers in their own functions, so the

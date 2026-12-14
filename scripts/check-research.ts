@@ -222,6 +222,11 @@ const zF = fundamentalsOf(withBalance, 700);
 check("Altman's Z-score is read from the balance sheet and the price (1.2, 1.4, 3.3, 0.6 and 1.0 weights)", near(zF.values.altman_z, 10.5885, 0.001), String(zF.values.altman_z));
 check("a filer reporting no current assets has no Z-score, and says why", f.values.altman_z === null && f.notes.some((n) => /^altman_z: current assets/.test(n)), f.notes.filter((n) => n.startsWith("altman")).join("; "));
 check("with no price there is no Z-score", fundamentalsOf(withBalance, null).values.altman_z === null);
+// The company's market value, in US dollars only (self-fix gap:17388dd0a9b41933): 50 times the cover page's 100m shares.
+check("market value: the price times the shares on the cover page, in US dollars", f.values.market_cap === 5e9, String(f.values.market_cap));
+check("a filer in another currency has no market value, and says why", zF.values.market_cap === null && zF.notes.some((n) => /^market_cap: the price is in EUR and the filings in EUR/.test(n)), zF.notes.filter((n) => n.startsWith("market_cap")).join("; "));
+check("a price in dollars on filings in another currency (an ADR) has no market value", fundamentalsOf(withBalance, 30, "USD", 1.1).values.market_cap === null);
+check("with no price there is no market value", noPrice.values.market_cap === null && noPrice.notes.some((n) => /^market_cap: no price/.test(n)));
 // A company that moved from "Revenues" to the newer concept keeps every year, and a Jan-ending fiscal year lands in the year it mostly covers.
 const moved = factsTable({
   cik: 3,

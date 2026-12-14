@@ -11,7 +11,10 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 800;
 
 /**
- * The morning run, called by Vercel's cron at 06:00 UTC (vercel.json). First
+ * The morning run, called by Vercel's cron at 05:30 UTC (vercel.json): 00:30
+ * New York in winter, 01:30 in summer, after IBKR has made the last session's
+ * statement (around midnight New York) and before 08:00 Athens (Hamza, 11 Dec
+ * 2026: one fetch, after the close and the statement, as early as it is there). First
  * what is the same for everyone: the last session and the economies map.
  * Then one job per enrolled person (lib/jobs-run.ts), each the morning
  * refresh (lib/daily-sync.ts: the IBKR Flex statement, the brokers, the

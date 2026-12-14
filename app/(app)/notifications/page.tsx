@@ -23,7 +23,7 @@ export const maxDuration = 300;
  * and dates within a week, new trades asking for their reason, studies,
  * filings reads, the watchlist's levels, the cards the person follows on
  * Community that changed),
- * then what fired and cleared in the last thirty days. Checked at 06:00 and
+ * then what fired and cleared in the last thirty days. Checked at 05:30 and
  * 18:00 UTC for everyone enrolled, each new alert emailed once; a visit lays
  * today's notices on the kept file, and Dismiss hides one until it clears and
  * fires again. The list is kept in the browser as it is worked

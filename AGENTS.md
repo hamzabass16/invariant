@@ -3012,7 +3012,7 @@ price or payment code is added), and the public face is the demo.
   is an alert in the vault's `alerts` file (`lib/alerts.ts`, pure): it
   fires when its condition starts to hold, clears when it stops, and fires
   again only after clearing. `lib/alerts-run.ts` checks every enrolment at
-  06:00 UTC (after the refresh and the reports) and 18:00 UTC
+  05:30 UTC (after the refresh and the reports) and 18:00 UTC
   (`/api/cron/alerts`), and "Check now" on Notifications runs the same
   check. What fired today or yesterday and was not emailed goes out in one
   email through `lib/report-mail.ts`; a routine filings read does not.

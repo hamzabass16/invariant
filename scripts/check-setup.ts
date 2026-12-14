@@ -10,11 +10,12 @@ import { packHeld, RULE_PACKS, rulePack, withPack } from "../lib/rule-packs";
 
 import { z } from "zod";
 
-import { bookSchema } from "../lib/holdings";
+import { bookSchema, type Book } from "../lib/holdings";
+import { navIndex } from "../lib/performance";
 import { classWaiting, computeFigure, contextFor, dashboardFor, draftSchema, evaluate, fieldsRead, findingCounts, graph, methodologySchema, starter, without, type Methodology } from "../lib/methodology";
 import { FIELD_IDS, FIELDS, describeOntology, evalCtx, fieldAvailable } from "../lib/ontology";
 import { applyRecords, dashboardWith, DEFAULT_PREFERENCES, moveNav, orderNav } from "../lib/preferences";
-import { classifier, computeExpr, exprWords, figureSchema, formatUnit, runTest, testWords } from "../lib/recipes";
+import { classifier, classSchema, classTest, computeExpr, exprWords, figureSchema, formatUnit, runTest, testWords } from "../lib/recipes";
 import { bookForInputs, inputsWithoutData, modulesFor, setupSchema, type Setup } from "../lib/setup";
 
 let failed = 0;
@@ -219,6 +220,21 @@ check("beta computes when the book carries the benchmark series", beta.kind === 
 const sortino = computeExpr({ op: "series", stat: "sortino", of: "nav", period: "1y" }, "ratio", ctxInd, BOTH);
 check("the Sortino ratio computes from the value series alone", sortino.kind === "scalar" && sortino.value !== null && Number.isFinite(sortino.value) && !sortino.needs.length, sortino.kind === "scalar" ? String(sortino.value) : "");
 check("the Sortino ratio needs no benchmark", figureSchema.safeParse({ id: "x", label: "x", unit: "ratio", view: "tile", expr: { op: "series", stat: "sortino", of: "nav", period: "1y" } }).success);
+// Tracking error and the information ratio against SPY, on the sessions both carry (self-fix gap:390ca32ed5a9a6c9).
+const te = computeExpr({ op: "series", stat: "tracking_error", of: "nav", vs: "SPY", period: "1y" }, "pct", ctxInd, BOTH);
+const ir = computeExpr({ op: "series", stat: "information_ratio", of: "nav", vs: "SPY", period: "1y" }, "ratio", ctxInd, BOTH);
+check("tracking error against SPY computes from the two series", te.kind === "scalar" && te.value !== null && Number.isFinite(te.value) && te.value > 0 && !te.needs.length, te.kind === "scalar" ? String(te.value) : "");
+check("the information ratio against SPY computes from the two series", ir.kind === "scalar" && ir.value !== null && Number.isFinite(ir.value) && !ir.needs.length, ir.kind === "scalar" ? String(ir.value) : "");
+// A series against itself strays nowhere: no tracking error and no ratio.
+const navIndexPoints = (b: Book) => { const idx = navIndex(b); return idx ? idx.dates.map((date, i) => ({ date, value: idx.index[i] })) : []; };
+const selfSeries = { ...ctxInd, book: { ...ctxInd.book, series: { ...ctxInd.book.series!, benchmarks: { ...ctxInd.book.series!.benchmarks, SELF: navIndexPoints(ctxInd.book) } } } };
+const teSelf = computeExpr({ op: "series", stat: "tracking_error", of: "nav", vs: "SELF", period: "1y" }, "pct", selfSeries, BOTH);
+const irSelf = computeExpr({ op: "series", stat: "information_ratio", of: "nav", vs: "SELF", period: "1y" }, "ratio", selfSeries, BOTH);
+check("a series against itself has no tracking error and no information ratio", teSelf.kind === "scalar" && near(teSelf.value, 0) && irSelf.kind === "scalar" && irSelf.value === null, `${teSelf.kind === "scalar" ? teSelf.value : ""} ${irSelf.kind === "scalar" ? irSelf.value : ""}`);
+check("tracking error and the information ratio need a benchmark", !figureSchema.safeParse({ id: "x", label: "x", unit: "pct", view: "tile", expr: { op: "series", stat: "tracking_error", of: "nav", period: "1y" } }).success && !figureSchema.safeParse({ id: "x", label: "x", unit: "ratio", view: "tile", expr: { op: "series", stat: "information_ratio", of: "nav", period: "1y" } }).success);
+check("the information ratio waits for a benchmark the book lacks, naming it", (() => { const r = computeExpr({ op: "series", stat: "information_ratio", of: "nav", vs: "QQQ", period: "1y" }, "ratio", ctxInd, BOTH); return r.kind === "scalar" && r.value === null && r.needs.some((n) => n.label.includes("QQQ")); })());
+check("the information ratio reads in words", exprWords({ op: "series", stat: "information_ratio", of: "nav", vs: "SPY", period: "1y" }) === "information ratio of the account's value against SPY over the last year");
+check("the ontology describes tracking error and the information ratio", describeOntology().includes("tracking_error") && describeOntology().includes("information_ratio"));
 const betaQqq = computeExpr({ op: "series", stat: "beta", of: "nav", vs: "QQQ", period: "1y" }, "ratio", ctxInd, BOTH);
 check("beta against a benchmark the book lacks waits, naming it", betaQqq.kind === "scalar" && betaQqq.value === null && betaQqq.needs.some((n) => n.field === "benchmark_series" && n.inputs === null && n.label.includes("QQQ")));
 check("a series figure reads the series fields", same(fieldsRead(fig(mInd, "beta-spy")), ["nav_series", "benchmark_series"]));
@@ -241,6 +257,17 @@ check("a by-day series needs by: date", !figureSchema.safeParse({ id: "x", label
 check("beta needs a benchmark", !figureSchema.safeParse({ id: "x", label: "x", unit: "ratio", view: "tile", expr: { op: "series", stat: "beta", of: "nav", period: "1y" } }).success);
 check("top needs a field", !figureSchema.safeParse({ id: "x", label: "x", unit: "count", view: "tile", expr: { op: "measure", of: { measure: "count", over: "holdings", where: [], top: 5 } } }).success);
 check("the ontology describes series statistics and top", describeOntology().includes("growth_of_100") && describeOntology().includes("top: N"));
+// A class can test the company's market value, in US dollars (self-fix gap:17388dd0a9b41933).
+check("the ontology names the company's market value in US dollars", describeOntology().includes("market_cap") && FIELDS.market_cap.object === "holdings" && FIELDS.market_cap.label.includes("US dollars"));
+{
+  const large = classSchema.parse({ id: "large", label: "Large", criteria: [{ field: "market_cap", is: "gte", value: 2e9 }] });
+  const ctxCap = contextFor(dani, today, null);
+  const at = (cap: number | null) => ({ ...dani.holdings[0], fundamentals: { ...(dani.holdings[0].fundamentals ?? {}), market_cap: cap } });
+  const big = classTest(large, at(5e9), ctxCap);
+  const small = classTest(large, at(1e9), ctxCap);
+  const none = classTest(large, at(null), ctxCap);
+  check("a class tests the company's market value, and an unread one does not hold", big.holds && !small.holds && !none.holds && none.unread === 1, `${big.holds} ${small.holds} ${none.holds} ${none.unread}`);
+}
 check("series words", exprWords(fig(mInd, "beta-spy").expr) === "beta of the account's value against SPY over the last year", exprWords(fig(mInd, "beta-spy").expr));
 
 

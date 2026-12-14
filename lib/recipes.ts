@@ -106,11 +106,13 @@ export const seriesExprSchema = z.object({
   op: z.literal("series"),
   stat: z.enum(SERIES_STATS),
   of: z.string().min(1).max(20).default("nav").describe("nav for the account's own value, or a benchmark symbol such as SPY."),
-  vs: z.string().min(1).max(20).optional().describe("The benchmark for beta."),
+  vs: z.string().min(1).max(20).optional().describe("The benchmark for beta, tracking error and the information ratio."),
   period: z.enum(PERIODS).default("1y"),
 });
 export type SeriesExpr = z.infer<typeof seriesExprSchema>;
 export const SERIES_BY_DATE: readonly SeriesStat[] = ["growth_of_100", "drawdown"];
+/** The statistics read against a benchmark, named by vs. */
+export const SERIES_AGAINST: readonly SeriesStat[] = ["beta", "tracking_error", "information_ratio"];
 
 /** A figure's arithmetic: one measure, two combined, or a statistic of a time series. */
 export const exprSchema = z.discriminatedUnion("op", [
@@ -119,7 +121,7 @@ export const exprSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("growth"), now: measureSchema, before: measureSchema }).describe("(now - before) / before; with unit pct, as a percentage."),
   z.object({ op: z.literal("difference"), a: measureSchema, b: measureSchema }),
   z.object({ op: z.literal("scaled"), of: measureSchema, by: z.number() }).describe("The measure times a constant."),
-  seriesExprSchema.describe("A statistic of the account's value series or a benchmark's: return, drawdown, beta, growth of 100."),
+  seriesExprSchema.describe("A statistic of the account's value series or a benchmark's: return, drawdown, beta, tracking error, information ratio, growth of 100."),
 ]);
 export type Expr = z.infer<typeof exprSchema>;
 
@@ -138,7 +140,7 @@ export const figureSchema = z
   })
   .superRefine((f, ctx) => {
     const byDate = f.expr.op === "series" && SERIES_BY_DATE.includes(f.expr.stat);
-    if (f.expr.op === "series" && f.expr.stat === "beta" && !f.expr.vs) ctx.addIssue({ code: "custom", message: "beta needs vs: a benchmark symbol." });
+    if (f.expr.op === "series" && SERIES_AGAINST.includes(f.expr.stat) && !f.expr.vs) ctx.addIssue({ code: "custom", message: `${f.expr.stat} needs vs: a benchmark symbol.` });
     if (byDate && f.by !== "date") ctx.addIssue({ code: "custom", message: `${f.expr.op === "series" ? f.expr.stat : ""} is a series by day: set by to date.` });
     if (!byDate && f.by === "date") ctx.addIssue({ code: "custom", message: "by: date only goes with growth_of_100 or drawdown." });
   });
@@ -395,7 +397,7 @@ function seriesStat(expr: SeriesExpr, ctx: EvalCtx, inputs: readonly InputId[]):
     if (!carried(name) && !fieldAvailable(id, inputs)) needs.push({ field: id, label: name === "nav" ? FIELDS[id].label : `${FIELDS[id].label} (${name})`, inputs: inputsFor(id) });
   };
   need(expr.of);
-  if (expr.stat === "beta" && expr.vs) need(expr.vs);
+  if (SERIES_AGAINST.includes(expr.stat) && expr.vs) need(expr.vs);
   const byDate = SERIES_BY_DATE.includes(expr.stat);
   if (needs.length) return byDate ? { kind: "series", points: [], needs } : { kind: "scalar", value: null, needs };
   // The account's series is read as its time-weighted index, deposits and withdrawals taken out, so money added is never a return, a swing or a drawdown (Hamza, 19 Oct 2026).
@@ -447,6 +449,22 @@ function seriesStat(expr: SeriesExpr, ctx: EvalCtx, inputs: readonly InputId[]):
         vb += (b[i] - mb) ** 2;
       }
       return { kind: "scalar", value: vb === 0 ? null : cov / vb, needs };
+    }
+    case "tracking_error":
+    case "information_ratio": {
+      // The session's return less the benchmark's, on the days both carry; annualised as the volatility is.
+      const bench = slice(source(expr.vs!), expr.period, ctx.today);
+      const byDay = new Map(bench.map((p) => [p.date, p.value]));
+      const paired = pts.filter((p) => byDay.has(p.date));
+      const a = returns(paired);
+      const b = returns(paired.map((p) => ({ date: p.date, value: byDay.get(p.date)! })));
+      if (a.length < 5) return { kind: "scalar", value: null, needs };
+      const excess = a.map((v, i) => v - b[i]);
+      const mean = excess.reduce((s, v) => s + v, 0) / excess.length;
+      const sd = Math.sqrt(excess.reduce((s, v) => s + (v - mean) ** 2, 0) / (excess.length - 1));
+      const per = perYear(paired);
+      if (expr.stat === "tracking_error") return { kind: "scalar", value: sd * Math.sqrt(per) * 100, needs };
+      return { kind: "scalar", value: sd === 0 ? null : (mean / sd) * Math.sqrt(per), needs };
     }
     case "sortino": {
       // Mean return over the root mean square of the falls, both a year (Sortino and Price, 1994; the target 0).
@@ -688,6 +706,8 @@ export function exprWords(e: Expr): string {
         high_water_gap: `${what} below its high`,
         volatility: `volatility of ${what}`,
         beta: `beta of ${what} against ${e.vs}`,
+        tracking_error: `tracking error of ${what} against ${e.vs}`,
+        information_ratio: `information ratio of ${what} against ${e.vs}`,
         sortino: `Sortino ratio of ${what}`,
         growth_of_100: `growth of 100 in ${what}`,
         drawdown: `drawdown of ${what}`,

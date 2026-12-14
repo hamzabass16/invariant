@@ -71,7 +71,8 @@ export async function editDecisionAction(_prev: DecisionState, form: FormData): 
   if (!title) return { error: "Give the entry a title." };
   const symbolRaw = str(form, "symbol").toUpperCase();
   if (symbolRaw && !/^[A-Z0-9.\-]{1,40}$/.test(symbolRaw)) return { error: "A symbol is letters, digits, dots and dashes." };
-  const entry = decisionSchema.safeParse({ ...prev, date: str(form, "date") || prev.date, kind, symbol: symbolRaw || null, title, text: str(form, "text") });
+  // A reason the app filed from a trigger becomes the person's own once they edit it.
+  const entry = decisionSchema.safeParse({ ...prev, date: str(form, "date") || prev.date, kind, symbol: symbolRaw || null, title, text: str(form, "text"), via: prev.via === "app" ? "you" : prev.via });
   if (!entry.success) return { error: "The date is YYYY-MM-DD, the title 120 characters at most, the text 4,000." };
   return guarded(() => saveDecisions(withDecision(ws.decisions, entry.data, new Date().toISOString())));
 }

@@ -5,11 +5,11 @@ import { calendarFoundSchema, foundEvents, FOUND_PREFIX } from "@/lib/calendar-a
 import { econNotices } from "@/lib/econ-calendar";
 import { licensedOnly } from "@/lib/licences";
 import { econReachWords } from "@/lib/econ-exposure";
-import { alertsEmail, alertsFileSchema, BROKER_PREFIX, CUSTOM_AGENT_PREFIX, levelNotices, markEmailed, reconcile, toEmail, VALUATION_LOW_PREFIX, valuationLowNotices, type AlertItem, type AlertsEmail, type AlertsFile } from "@/lib/alerts";
+import { alertsEmail, alertsFileSchema, BROKER_PREFIX, CUSTOM_AGENT_PREFIX, levelNotices, markEmailed, reconcile, toEmail, tradeWords, triggerReasons, triggerReasonText, VALUATION_LOW_PREFIX, valuationLowNotices, type AlertItem, type AlertsEmail, type AlertsFile } from "@/lib/alerts";
 import { composeBook } from "@/lib/compose-book";
-import { decisionsFileSchema } from "@/lib/decisions";
+import { decisionId, decisionSchema, decisionsFileSchema, withDecision, type DecisionsFile } from "@/lib/decisions";
 import { filingsFileSchema, type FilingsFile } from "@/lib/filings";
-import { bookSchema } from "@/lib/holdings";
+import { bookSchema, type Book, type HoldingRecord } from "@/lib/holdings";
 import { moveNotices, recapsFileSchema } from "@/lib/market-recap";
 import { perPortfolio, portfoliosFileSchema } from "@/lib/portfolios";
 import { EMPTY_CLOSES, EMPTY_MARKETS, type Closes, type Markets } from "@/lib/markets";
@@ -72,11 +72,12 @@ export async function checkAlerts(vault: Vault, email: string | null, now: Date 
   const today = localDay(now);
   const nowIso = now.toISOString();
   const feed = loadMarkets(today).catch((): Markets => ({ ...EMPTY_MARKETS, problems: ["The market feed could not be read."] }));
-  const [fileBook, preferences, records, decisions, filings, statements, research, recaps, prev, portfolios, brokers] = await Promise.all([
+  const [fileBook, preferences, records, keptDecisions, filings, statements, research, recaps, prev, portfolios, brokers] = await Promise.all([
     vault.readJson("book", bookSchema),
     vault.readJson("preferences", preferencesSchema).catch(() => null),
     vault.readJson("records", recordsSchema).catch(() => null),
-    vault.readJson("decisions", decisionsFileSchema).catch(() => null),
+    // Undefined when the log is on file but cannot be read, so nothing is written over it.
+    vault.readJson("decisions", decisionsFileSchema).catch(() => undefined),
     vault.readJson("filings", filingsFileSchema).catch(() => null),
     vault.readJson("statements", statementsFileSchema).catch(() => null),
     vault.readJson("research", researchFileSchema).catch(() => null),
@@ -90,6 +91,8 @@ export async function checkAlerts(vault: Vault, email: string | null, now: Date 
   const rawBook = withBrokers(withStatements(fileBook, statements, setup.baseCurrency, today).book, brokers, setup.baseCurrency, today).book;
   if (!rawBook) throw new SyncError("No figures have arrived yet, so there is nothing to check.", "no book in vault");
   const book = composeBook(rawBook, { records: records ?? EMPTY_RECORDS, filings, research, markets: await feed, methodology: setup.methodology })!;
+  // A new trade behind which exactly one of the person's own triggers fired has that trigger as its reason, filed before the notices are read so the trade asks nothing (Hamza, 11 Dec 2026).
+  const decisions = keptDecisions === undefined ? null : await fileTriggerReasons(vault, book, keptDecisions, prev, records?.bySymbol ?? {}, nowIso);
   // One methodology per portfolio: the whole book is read with none, and each portfolio's own rules add their notices under its name.
   const each = portfolios?.mode === "each" ? portfolios : null;
   const m = each ? null : setup.methodology;
@@ -200,6 +203,36 @@ export async function checkAlerts(vault: Vault, email: string | null, now: Date 
   return { fired: fired.length, emailed, open: file.items.filter((i) => i.clearedAt === null && i.dismissedAt === null).length, problem };
 }
 
+/**
+ * Files the reason of each new trade made on one of the person's triggers: a
+ * Decision Log entry marked as the app's, answering the trade's question,
+ * which the person edits or removes on the Decision Log. A trade with no
+ * trigger, or with two or more behind it, is left asking. (A log that
+ * could not be read never reaches here: writing it would lose its entries.)
+ */
+async function fileTriggerReasons(vault: Vault, book: Book, decisions: DecisionsFile | null, alerts: AlertsFile | null, records: Record<string, HoldingRecord>, nowIso: string): Promise<DecisionsFile | null> {
+  const found = triggerReasons(book, decisions, alerts, records);
+  if (!found.length) return decisions;
+  let file = decisions;
+  for (const { trade, trigger } of found) {
+    const entry = decisionSchema.parse({
+      id: decisionId(file, trade.date),
+      date: trade.date,
+      kind: "trade",
+      symbol: /^[A-Z0-9.\-]{1,40}$/.test(trade.underlying) ? trade.underlying : null,
+      title: tradeWords(trade).slice(0, 120),
+      text: triggerReasonText(trade, trigger).slice(0, 4000),
+      filedAt: nowIso,
+      action: { on: trade.key, outcome: trade.kind === "buy" ? "add" : "sell", targetPct: null, by: null, votedClass: null, reading: trigger.title.slice(0, 80) },
+      via: "app",
+    });
+    file = withDecision(file, entry, nowIso);
+  }
+  await vault.writeJson("decisions", decisionsFileSchema.parse(file));
+  console.log(`[alerts] trade reasons filed from triggers: ${found.length}`);
+  return file;
+}
+
 /** The kept report an alert keyed `earnings-report:<report key>:<stage>` stands for; null for any other alert. */
 function reportOfAlert(kept: EarningsFile | null, key: string): EarningsReport | null {
   if (!key.startsWith(REPORT_PREFIX)) return null;
@@ -268,7 +301,7 @@ async function valuationLows(vault: Vault, filings: FilingsFile | null, symbols:
 export type AlertRunSummary = { checked: number; fired: number; emailed: number; failed: string[] };
 
 /**
- * The cron's pass at 06:00 and 18:00 UTC: every enrolment (anyone with a
+ * The cron's pass at 05:30 and 18:00 UTC: every enrolment (anyone with a
  * report schedule, or none, for the morning refresh) is checked and emailed.
  * One that fails is a sentence and never stops the others.
  */

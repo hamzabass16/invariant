@@ -380,7 +380,7 @@ export function FigureBuilder() {
               <input name="of" maxLength={20} placeholder="nav, or a benchmark such as SPY" className={field} />
             </label>
             <label className="block">
-              <span className={label}>Against (for beta)</span>
+              <span className={label}>Against (for beta, tracking error and the information ratio)</span>
               <input name="vs" maxLength={20} placeholder="SPY" className={field} />
             </label>
           </>

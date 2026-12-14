@@ -1,7 +1,7 @@
 import "server-only";
 
 import { brokerCopySchema, brokersFileSchema, currenciesOf, describeCopy, withBrokers, withCopy, type BrokerSource, type BrokersFile } from "@/lib/brokers";
-import { connectionsSchema, flexEveningDue, mergeSync, syncDue, syncStatusSchema, type SyncStatus, type SyncStep } from "@/lib/connections";
+import { connectionsSchema, flexEveningDue, mergeSync, moneySynced, syncDue, syncStatusSchema, type SyncStatus, type SyncStep } from "@/lib/connections";
 import { readableSymbols } from "@/lib/filings";
 import { benchmarksFileSchema, LOOK_THROUGH_FUNDS, lookThroughFields, REFRESH_HOURS } from "@/lib/look-through";
 import { bookSchema, keepHistory, type Book } from "@/lib/holdings";
@@ -105,6 +105,9 @@ export async function syncVault(vault: Vault, now: Date, how: SyncStatus["how"],
     await vault.writeJson("sync", status);
     return status;
   }
+
+  // The money's fetch is on file at once, so a run cut off later never leaves the book newer than the sync file says (Hamza, 11 Dec 2026).
+  if (steps.length) await vault.writeJson("sync", moneySynced(prev, steps, now, how));
 
   // The filings below are read for the brokers' listed holdings too.
   book = withBrokers(book, brokers, base, today).book;

@@ -1029,6 +1029,7 @@ const FIELD_READS: Partial<Record<FundamentalField, (Flow | Balance)[]>> = {
   net_debt_to_ebitda: ["debt", "cash", "operatingIncome", "da"],
   interest_cover: ["interestExpense", "operatingIncome"],
   altman_z: ["assets", "assetsCurrent", "liabilitiesCurrent", "retainedEarnings", "operatingIncome", "revenue"],
+  market_cap: ["sharesOutstanding"],
 };
 
 export function fundamentalsOf(t: FactsTable, price: number | null = null, priceCurrency: string | null = null, fx: number | null = null): Fundamentals {
@@ -1060,7 +1061,7 @@ export function fundamentalsOf(t: FactsTable, price: number | null = null, price
   }
   for (const s of t.splits) notes.push(`per-share figures filed before ${s.filed} are on today's share count (a ${s.factor >= 1 ? `${s.factor}-for-1` : `1-for-${Math.round(1 / s.factor)}`} split)`);
   if (t.basis === "none") {
-    for (const f of ["revenue_growth_pct", "gross_margin_pct", "fcf_margin_pct", "fcf_conversion", "fcf_conversion_operating", "nonoperating_share_of_net_income_pct", "interest_cover", "interest_cover_net", "net_interest_expense", "cash_to_debt_pct", "net_debt", "loans_to_equity", "roic_pct", "invested_capital", "roic_ex_goodwill_pct", "goodwill_share_of_capital_pct", "operating_margin_pct", "operating_margin_change_pts", "net_debt_to_ebitda", "operating_leverage", "fcf_per_share_growth_pct", "eps_growth_pct", "pe_ratio", "forward_pe", "ps_ratio", "forward_ps", "pfcf_ratio", "forward_pfcf", "implied_growth_pct", "dividend_yield_pct", "payout_ratio_pct", "capital_returned_pct", "altman_z"] as const) miss(f, "no revenue or net income for a quarter or a year in the filings");
+    for (const f of ["revenue_growth_pct", "gross_margin_pct", "fcf_margin_pct", "fcf_conversion", "fcf_conversion_operating", "nonoperating_share_of_net_income_pct", "interest_cover", "interest_cover_net", "net_interest_expense", "cash_to_debt_pct", "net_debt", "loans_to_equity", "roic_pct", "invested_capital", "roic_ex_goodwill_pct", "goodwill_share_of_capital_pct", "operating_margin_pct", "operating_margin_change_pts", "net_debt_to_ebitda", "operating_leverage", "fcf_per_share_growth_pct", "eps_growth_pct", "pe_ratio", "forward_pe", "ps_ratio", "forward_ps", "pfcf_ratio", "forward_pfcf", "implied_growth_pct", "dividend_yield_pct", "payout_ratio_pct", "capital_returned_pct", "altman_z", "market_cap"] as const) miss(f, "no revenue or net income for a quarter or a year in the filings");
   } else {
     if (t.basis === "annual") notes.push(`figures are for ${t.period} against the year before: the company files no quarterly reports with the SEC`);
     const rev = ttm.revenue;
@@ -1235,6 +1236,11 @@ export function fundamentalsOf(t: FactsTable, price: number | null = null, price
       const a = assets.value;
       values.altman_z = (1.2 * (currentAssets.value - currentLiabilities.value)) / a + (1.4 * retained.value) / a + (3.3 * ttm.operatingIncome) / a + (0.6 * priceInFilings! * sharesOut) / liabilities + rev / a;
     }
+    // The company's market value in US dollars: one listed share is one filed share only when the price and the filings are both in dollars.
+    if (price === null) miss("market_cap", "no price: the company is not in the book");
+    else if ((listing ?? t.currency) !== "USD" || t.currency !== "USD") miss("market_cap", `the price is in ${listing ?? t.currency} and the filings in ${t.currency}; read only when both are in US dollars`);
+    else if (!sharesOut || sharesOut <= 0) miss("market_cap", "shares outstanding are not reported");
+    else values.market_cap = price * sharesOut;
     if (price === null) miss("dividend_yield_pct", "no price: the company is not in the book");
     else if (otherCurrency) miss("dividend_yield_pct", otherCurrency);
     else if (ttm.dividendPerShare === null) miss("dividend_yield_pct", "dividend per share is not reported");

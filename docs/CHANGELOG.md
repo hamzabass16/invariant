@@ -1,5 +1,27 @@
 # Changelog
 
+## 14 Dec 2026 (a company's market value for your classes)
+
+- A methodology can now test a company's market value, so a class such as "a market value of at least $2bn" is read from the filings: today's price times the shares outstanding on the latest filing's cover page, in US dollars. It is read only when both the price and the filings are in US dollars, since a share listed abroad or an ADR can stand for a different number of filed shares; for those the figure says why it is not read rather than showing a wrong one. A company's addressable market and its price to sales against its peers' median are not read yet.
+
+## 14 Dec 2026 (tracking error and the information ratio in your methodology)
+
+- A methodology can now ask for the tracking error and the information ratio of the account's value against a benchmark, SPY or any other the book carries, over any period, as it already can for beta. Tracking error is how far the account strays from the benchmark a year, either way; the information ratio is the yearly return over the benchmark's for each point of that straying, above zero when the account beat it. Both are read on the days the two series share. A methodology that names them in its words is drafted with them; a figure of your own can pick them on Customise.
+
+## 11 Dec 2026 (the morning IBKR fetch runs at 05:30 UTC)
+
+- The morning refresh, which fetches your IBKR statement, now runs at 05:30 UTC instead of 06:00: 07:30 Athens in winter, 08:30 in summer. IBKR makes each session's statement once a day, around midnight New York, so 05:30 UTC is 30 minutes after it in winter and 90 minutes after it in summer, the earliest time the statement is reliably there. Still one fetch a morning; Setup shows the new time.
+
+## 11 Dec 2026 (a trade made on your trigger keeps the trigger as its reason)
+
+- When you buy after one of your own triggers or levels fired on that company (a price trigger at or below, a watchlist level below, or the same trigger as your broker showed it), within a week before the trade, the app now files the trade's reason in the Decision Log by itself at the next alerts check: which trigger, when it fired and your note on it. A sale is matched the same way to a kill signal or a level above. Before, every new trade waited on Notifications for you to write its reason.
+- It is filed only when exactly one trigger stands behind the trade. When none fired, or two or more did, the trade still asks you for its reason, since the app cannot tell which one it was.
+- Notifications says the reason was kept from your trigger, and the Decision Log marks the entry as filed by the app. Edit it there to put it in your own words; the entry is then yours and the notice goes.
+
+## 11 Dec 2026 (the morning's IBKR fetch shows as soon as it lands)
+
+- Setup's IBKR line now says the morning's fetch the moment the statement is fetched, before the morning's research, filings and podcasts run. Before, it was written only once the whole morning had finished, so a morning cut off part way left the new statement in your Drive while Setup, and anything reading the sync file, still named the day before's fetch. A morning cut off part way is still run again, as before.
+
 ## 9 Dec 2026 (your Claude can correct the notes it added)
 
 - Your own Claude can now correct or remove an evidence entry it added to a thesis, through the connector's new edit_evidence tool, when you ask it to: the entry's name, what it says or what it changed. It applies at once, as Edit and Remove on the thesis page do, and changes nothing else on the thesis. Your own notes stay yours to change on the page. get_theses now shows each entry's id, so your Claude can name the one to change. Refresh the connector's tools in Claude to see it.

@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { createHmac } from "node:crypto";
 
 import { brokerCopySchema, brokersFileSchema, canonicalJson, currenciesOf, describeCopy, EMPTY_BROKERS, etoroInstrumentIds, parseEtoroInstruments, parseEtoroPortfolio, parseSnapTradeAccounts, snapTradeAccountHoldings, snapTradeSigContent, withBrokers, withCopy, type BrokerCopy } from "../lib/brokers";
-import { connectionsSchema, describeSync, etoroCredentialsProblem, flexCredentialsProblem, flexEveningDue, mergeSync, snapTradeCredentialsProblem, summarizeFlex, summarizeKeys, syncDue, type SyncStep } from "../lib/connections";
+import { connectionsSchema, describeSync, etoroCredentialsProblem, flexCredentialsProblem, flexEveningDue, mergeSync, moneySynced, snapTradeCredentialsProblem, summarizeFlex, summarizeKeys, syncDue, type SyncStep } from "../lib/connections";
 import { describeFlexError, parseFlexResponse } from "../lib/flex";
 import { bookSchema, costInBase, holdingRate, type Book } from "../lib/holdings";
 import { positionsOf } from "../lib/positions";
@@ -143,6 +143,10 @@ const evening = mergeSync(first, [{ source: "ibkr_flex", outcome: "ok", sentence
 check("the evening Flex fetch replaces the Flex line, keeps the others and leaves the next morning due", evening.steps.find((s) => s.source === "ibkr_flex")?.sentence.startsWith("Fetched after the close") === true && evening.steps.find((s) => s.source === "filings")?.outcome === "failed" && evening.day === "2026-10-13" && syncDue(evening, new Date("2026-10-14T06:00:00.000Z")));
 check("the evening fetch is due only with a token and a book older than the session that closed", flexEveningDue(kept, "2026-10-15", "2026-10-16") && flexEveningDue(kept, null, "2026-10-16") && !flexEveningDue(kept, "2026-10-16", "2026-10-16") && !flexEveningDue(kept, "2026-10-15", null) && !flexEveningDue(connectionsSchema.parse({ version: 1, ibkrFlex: null }), "2026-10-15", "2026-10-16") && !flexEveningDue(null, "2026-10-15", "2026-10-16"));
 check("nothing on file is due", syncDue(null, morning));
+const nextMorning = new Date("2026-10-14T06:00:00.000Z");
+const fetchedOnly = moneySynced(first, [{ source: "ibkr_flex", outcome: "ok", sentence: "Fetched: 9 holdings.", at: "2026-10-14T06:00:40.000Z" }], nextMorning, "morning");
+check("the money's fetch is on file at once, the other lines kept, and a run cut off after it is still due", fetchedOnly.steps.find((s) => s.source === "ibkr_flex")?.at === "2026-10-14T06:00:40.000Z" && fetchedOnly.steps.find((s) => s.source === "filings")?.outcome === "failed" && fetchedOnly.day === "2026-10-13" && fetchedOnly.at === nextMorning.toISOString() && syncDue(fetchedOnly, new Date("2026-10-14T07:06:00.000Z")) && !syncDue(mergeSync(fetchedOnly, [okFlex], nextMorning, "morning"), new Date("2026-10-14T07:06:00.000Z")));
+check("nothing on file still has its money's fetch dated to no morning", moneySynced(null, [okFlex], morning, "morning").day === "" && syncDue(moneySynced(null, [okFlex], morning, "morning"), morning));
 const lines = describeSync(first);
 check("each source is one line for Setup, in order", lines.length === 2 && lines[0].label === "IBKR Flex" && lines[1].label === "SEC filings" && lines[0].line.startsWith("13 Oct, 09:00."));
 
