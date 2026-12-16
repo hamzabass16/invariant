@@ -396,9 +396,10 @@ price or payment code is added), and the public face is the demo.
   Agents), Markets (Macro, Calendar, Screener, Top funds, Community; split
   from Research, Hamza, 6 Nov 2026: "too many pages to choose from"), Rules
   (Methodology with its Evaluation view, `extras`, Triggers and kill
-  signals, Trade check, Decision Log, Methodology to-do) and Reviews; the
+  signals, Trade check, Decision Log, Methodology to-do) and Reviews
+  (Reviews, Invariant Wrapped; Hamza, 16 Dec 2026); the
   person's order holds within a place, a place with one screen on draws it
-  alone (Reviews), no More, and a screen no place names stays alone after
+  alone, no More, and a screen no place names stays alone after
   them; then the search (`SearchButton`, below), the portfolio selector
   (`PortfolioMenu` in `components/app/top-menus.tsx`: one portfolio is
   named and offers no choice, `portfolioLabel` in `lib/portfolios.ts`,
@@ -2266,7 +2267,7 @@ price or payment code is added), and the public face is the demo.
   `lib/preferences.ts`, `lib/report.ts`, `lib/review.ts`, `lib/class-register.ts`, `lib/ontology-graph.ts`, `lib/parity.ts`, `lib/synthetic.ts`,
   `lib/draft-prompt.ts`, `lib/research.ts`, `lib/edgar-facts.ts`,
   `lib/research-prompt.ts`, `lib/analyst.ts`, `lib/model-provider.ts`, `lib/connections.ts`,
-  `lib/statements.ts`, `lib/inbox.ts`, `lib/correlation.ts`, `lib/market-day.ts`, `lib/treemap.ts`, `lib/macro-sources.ts`, `lib/economies.ts`, `lib/donut-layout.ts`, `lib/compose-book.ts`, `lib/nport.ts`, `lib/look-through.ts`, `lib/alerts.ts`, `lib/review-pdf.ts`, `lib/review-html.ts`, `lib/newsletters.ts`, `lib/market-recap.ts`, `lib/custom-data.ts`, `lib/earnings.ts`, `lib/earnings-call.ts`, `lib/deck-brief.ts`, `lib/earnings-deck.ts`, `lib/portfolios.ts`, `lib/brokers.ts`, `lib/live.ts`, `lib/return-chart.ts`, `lib/freshness.ts`, `lib/mcp.ts`, `lib/mcp-tools.ts`, `lib/mcp-auth.ts`, `lib/greeting.ts`, `lib/dcf.ts`, `lib/theses.ts`, `lib/community.ts`, `lib/thesis-review.ts`, `lib/figure-range.ts`, `lib/company-news.ts`, `lib/portfolio-pe.ts`, `lib/holding-made.ts`, `lib/dividends.ts`, `lib/valuation-history.ts`, `lib/company.ts`, `lib/stealth.ts`, `lib/podcasts.ts`, `lib/thesis-hunter.ts`, `lib/thesis-pdf.ts`, `lib/push.ts`, `lib/reach.ts`, `lib/investigate.ts`, `lib/reaction-history.ts`, `lib/bull-bear.ts`, `lib/thesis-scorecard.ts`, `lib/watchers.ts`, `lib/screen-words.ts`, `lib/mcp-research.ts`, `lib/screener-table.ts`, `lib/forward.ts`, `lib/peers.ts`, `lib/watch-reference.ts`, `lib/earnings-email.ts`, `lib/agents.ts`, `lib/research-agent.ts`, `lib/methodology-evaluation.ts`, `lib/value-map.ts`, `lib/perf-insights.ts`, `lib/econ-exposure.ts`, `lib/event-history.ts`, `lib/event-sensitivity.ts`, `lib/calendar-agent.ts`, `lib/macro-report.ts`, `lib/macro-deck.ts`, `lib/metric-info.ts`, `lib/models.ts`, `lib/deployment.ts`, `lib/time.ts`, `lib/jobs.ts`, `lib/log.ts`, `lib/planner.ts`, `lib/lens-agents.ts`, `lib/custom-agents.ts`, `lib/printed-figures.ts`, `lib/extended-hours.ts`, `lib/resonance.ts`, `lib/palette.ts`, `lib/cite.ts`, `lib/licences.ts`, `lib/improvements.ts`, `lib/credit-stress.ts`, `lib/flow-notes.ts`, `lib/calendar-links.ts`, `lib/plans.ts`, `lib/clubs.ts`, `lib/open-rules.ts`, `lib/invariant-skill.ts`, `lib/zip-store.ts`, `lib/receipts.ts`, `lib/fund-creeds.ts`, `lib/methodology-versions.ts`, `lib/shadow.ts`, `lib/public-calls.ts`, `lib/badge.ts`, `lib/mentors.ts`, `lib/ask-claude.ts`, `lib/etf-flows.ts`, `lib/flows.ts`, `lib/portfolio-grid.ts`, `lib/ecosystem.ts`, `lib/company-core.ts`, `lib/db-usage.ts`, `lib/wake.ts`, `lib/fund-prices.ts`, `lib/yahoo-fundamentals.ts` import nothing server-only. `lib/analyst-graph.ts`, `lib/judgement.ts`, `lib/rule-packs.ts`, `lib/marketplace.ts`, `lib/open-data.ts`, `lib/households.ts` hold no key and make no network call of their own;
+  `lib/statements.ts`, `lib/inbox.ts`, `lib/correlation.ts`, `lib/market-day.ts`, `lib/treemap.ts`, `lib/macro-sources.ts`, `lib/economies.ts`, `lib/donut-layout.ts`, `lib/compose-book.ts`, `lib/nport.ts`, `lib/look-through.ts`, `lib/alerts.ts`, `lib/review-pdf.ts`, `lib/review-html.ts`, `lib/newsletters.ts`, `lib/market-recap.ts`, `lib/custom-data.ts`, `lib/earnings.ts`, `lib/earnings-call.ts`, `lib/deck-brief.ts`, `lib/earnings-deck.ts`, `lib/portfolios.ts`, `lib/brokers.ts`, `lib/live.ts`, `lib/return-chart.ts`, `lib/freshness.ts`, `lib/mcp.ts`, `lib/mcp-tools.ts`, `lib/mcp-auth.ts`, `lib/greeting.ts`, `lib/dcf.ts`, `lib/theses.ts`, `lib/community.ts`, `lib/thesis-review.ts`, `lib/figure-range.ts`, `lib/company-news.ts`, `lib/portfolio-pe.ts`, `lib/holding-made.ts`, `lib/dividends.ts`, `lib/valuation-history.ts`, `lib/company.ts`, `lib/stealth.ts`, `lib/podcasts.ts`, `lib/thesis-hunter.ts`, `lib/thesis-pdf.ts`, `lib/push.ts`, `lib/reach.ts`, `lib/investigate.ts`, `lib/reaction-history.ts`, `lib/bull-bear.ts`, `lib/thesis-scorecard.ts`, `lib/watchers.ts`, `lib/screen-words.ts`, `lib/mcp-research.ts`, `lib/screener-table.ts`, `lib/forward.ts`, `lib/peers.ts`, `lib/watch-reference.ts`, `lib/earnings-email.ts`, `lib/agents.ts`, `lib/research-agent.ts`, `lib/methodology-evaluation.ts`, `lib/value-map.ts`, `lib/perf-insights.ts`, `lib/econ-exposure.ts`, `lib/event-history.ts`, `lib/event-sensitivity.ts`, `lib/calendar-agent.ts`, `lib/macro-report.ts`, `lib/macro-deck.ts`, `lib/metric-info.ts`, `lib/models.ts`, `lib/deployment.ts`, `lib/time.ts`, `lib/jobs.ts`, `lib/log.ts`, `lib/planner.ts`, `lib/lens-agents.ts`, `lib/custom-agents.ts`, `lib/printed-figures.ts`, `lib/extended-hours.ts`, `lib/resonance.ts`, `lib/palette.ts`, `lib/cite.ts`, `lib/licences.ts`, `lib/improvements.ts`, `lib/credit-stress.ts`, `lib/flow-notes.ts`, `lib/calendar-links.ts`, `lib/plans.ts`, `lib/clubs.ts`, `lib/open-rules.ts`, `lib/invariant-skill.ts`, `lib/zip-store.ts`, `lib/receipts.ts`, `lib/fund-creeds.ts`, `lib/methodology-versions.ts`, `lib/shadow.ts`, `lib/public-calls.ts`, `lib/badge.ts`, `lib/mentors.ts`, `lib/ask-claude.ts`, `lib/etf-flows.ts`, `lib/flows.ts`, `lib/portfolio-grid.ts`, `lib/ecosystem.ts`, `lib/company-core.ts`, `lib/db-usage.ts`, `lib/wake.ts`, `lib/fund-prices.ts`, `lib/yahoo-fundamentals.ts`, `lib/wrapped.ts` import nothing server-only. `lib/analyst-graph.ts`, `lib/judgement.ts`, `lib/rule-packs.ts`, `lib/marketplace.ts`, `lib/open-data.ts`, `lib/households.ts` hold no key and make no network call of their own;
   `lib/analyst-graph.ts` is the analyst's tool loop over a `send` the caller
   injects, not for client components.
   `lib/workspace.ts`, `lib/vault.ts`, `lib/review-page-run.ts`, `lib/review-pdf-run.ts`, `lib/agent-ledger.ts`, `lib/agents-run.ts`, `lib/model-catalog.ts`, `lib/user-drive.ts`,
@@ -2344,6 +2345,33 @@ price or payment code is added), and the public face is the demo.
   `npm run check:pdf` hold the shape; `npm run check:review-parity` reads
   a review against a week file from another system, on files kept outside
   this repository.
+- **Invariant Wrapped: the year in review, in percent alone** (Hamza,
+  16 Dec 2026, from the spec "Invariant Wrapped", built in three parts:
+  this page and the figures first, then the story player, then the share
+  images). The Wrapped screen (`/wrapped`, under Reviews; `lib/wrapped.ts`
+  pure, `wrappedFor` and `keepWrappedAfter` in `lib/workspace.ts`; slots
+  `wrapped_archetype`, `wrapped_cards` and `wrapped_method`, shown `nav`:
+  the book carries an account value by day, whatever the methodology
+  reads) tells a year from the book with the year's closes laid on
+  (`wrappedSymbols`, `withCloses`): the return by `navIndex` against SPY
+  and QQQ over `yearWindow` (the last close before 1 January to the last
+  in the year), each holding's contribution from its daily weight
+  (`weightHistory`: today's quantities less the fills after each day, at
+  today's rates; `contributions`), the trades merged by day and side, the
+  sales against the year's last close, the months, dividends, turnover,
+  the top five's share, the sectors (`sectors` from the filings for names
+  sold) and the share of trades with a Decision Log entry; each card is
+  drawn only when its figures are read, and what was not read is said
+  (`notRead`). One of `ARCHETYPE_IDS` is chosen by fixed rules
+  (`ARCHETYPE_RULES`, `archetypeOf`, first match wins) and says the figures
+  that placed it. Every word is in percent, points, counts and months, never
+  an amount. Under `FIRST_MONTHS_DAYS` it is "Your first months"; until the
+  14th of January the screen opens on last year (`defaultYear`). The story
+  is kept in the vault's `wrapped` file by year (`keepWrapped`), after the
+  page is sent and only when every close was read and its words changed
+  (`sameWrappedWords`); a year told after its 31 December close is final
+  (`isFinal`) and read as kept. The demo tells the showcase's year and keeps
+  nothing. `npm run check:wrapped` (also run by `check:performance`).
 - **The app learns from fictional people, never from real ones.** The
   synthetic loop (`data/synthetic/`, `npm run check:synthetic`,
   `npm run synth:loop`) runs invented personas through the real pipeline and
@@ -3184,7 +3212,7 @@ price or payment code is added), and the public face is the demo.
 ## Commands
 
 `npm run dev` · `npm run build` · `npm run check:setup` · `npm run check:screens` ·
-`npm run check:performance` · `npm run check:decisions` · `npm run check:library` · `npm run check:todo` · `npm run check:data` ·
+`npm run check:performance` · `npm run check:wrapped` · `npm run check:decisions` · `npm run check:library` · `npm run check:todo` · `npm run check:data` ·
 `npm run check:options` · `npm run check:exposure` · `npm run check:synthetic` ·
 `npm run check:report` · `npm run check:vault` · `npm run check:statements` · `npm run check:import` ·
 `npm run library:hcmp -- <methodology.json>` · `npm run check:research` · `npm run check:analyst` · `npm run check:markets` · `npm run check:earnings` · `npm run check:theses` · `npm run check:community` · `npm run check:agents` · `npm run check:model` · `npm run check:mcp` · `npm run check:pdf` · `npm run check:guard` · `npm run synth:loop -- [--dry-run] [--persona <id>]` ·

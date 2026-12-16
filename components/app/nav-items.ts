@@ -1,4 +1,4 @@
-import { ArrowLeftRight, HandCoins, BriefcaseBusiness, Gavel, LayoutDashboard, Palette, SlidersHorizontal, Bell, CandlestickChart, BookOpenCheck, Bot, Building, Building2, Filter, CalendarClock, ClipboardCheck, Ellipsis, Eye, FlaskConical, Gauge, Globe, Inbox, Landmark, Layers, Lightbulb, LineChart, ListChecks, MessageSquareText, Presentation, Rocket, Scale, ScrollText, Search, Shuffle, Siren, Sun, Sunset, School, Users, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, HandCoins, BriefcaseBusiness, Gavel, LayoutDashboard, Palette, SlidersHorizontal, Bell, CandlestickChart, BookOpenCheck, Bot, Building, Building2, Filter, CalendarClock, ClipboardCheck, Ellipsis, Eye, FlaskConical, Gauge, Globe, Inbox, Landmark, Layers, Lightbulb, LineChart, ListChecks, MessageSquareText, Presentation, Rocket, Scale, ScrollText, Search, Sparkles, Shuffle, Siren, Sun, Sunset, School, Users, type LucideIcon } from "lucide-react";
 import type { Route } from "next";
 
 import { SCREEN_IDS, SCREENS, type ScreenId } from "@/lib/ontology";
@@ -41,6 +41,7 @@ const ICONS: Record<ScreenId, LucideIcon> = {
   todo: ListChecks,
   calendar: CalendarClock,
   reviews: Presentation,
+  wrapped: Sparkles,
   methodology: BookOpenCheck,
   options: Gauge,
   fixed_income: Landmark,
@@ -110,7 +111,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   { id: "research", label: "Research", icon: FlaskConical, screens: ["companies", "watchlist", "theses", "earnings", "research", "analyst", "agents"] },
   { id: "markets", label: "Markets", icon: CandlestickChart, screens: ["markets", "flows", "calendar", "screener", "top_funds", "community", "clubs"] },
   { id: "rules", label: "Rules", icon: Gavel, screens: ["methodology", "signals", "check", "decisions", "todo"], extras: [{ after: "methodology", href: "/methodology?view=evaluation" as Route, label: "Evaluation", icon: Scale }] },
-  { id: "reviews", label: "Reviews", icon: Presentation, screens: ["reviews"] },
+  { id: "reviews", label: "Reviews", icon: Presentation, screens: ["reviews", "wrapped"] },
 ];
 
 export type NavEntry = { kind: "screen"; item: NavItem } | { kind: "group"; group: NavGroup; items: NavItem[] };

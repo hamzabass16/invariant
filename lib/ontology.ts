@@ -658,7 +658,7 @@ export const PANELS: Record<PanelId, { label: string; module: Module; about: str
  *   dividends     the book pays dividends: one in the ledger, or a listed holding the filings give a yield
  *   dividend_focus the methodology invests for dividends: it reads a dividend field or the ledger's dividends, or its summary says so
  */
-export const SHOWN_WHEN = ["always", "classes", "caps", "tests", "watch", "series", "benchmark", "transactions", "valuation", "clocks", "dates", "fundamentals", "sectors", "markets", "decisions", "methodology", "dividends", "dividend_focus"] as const;
+export const SHOWN_WHEN = ["always", "classes", "caps", "tests", "watch", "series", "nav", "benchmark", "transactions", "valuation", "clocks", "dates", "fundamentals", "sectors", "markets", "decisions", "methodology", "dividends", "dividend_focus"] as const;
 export type ShownWhen = (typeof SHOWN_WHEN)[number];
 export const SHOWN_WHEN_ABOUT: Record<ShownWhen, string> = {
   always: "Structural: every methodology has it.",
@@ -667,6 +667,7 @@ export const SHOWN_WHEN_ABOUT: Record<ShownWhen, string> = {
   tests: "At least one rule the app can test.",
   watch: "A rule of severity watch.",
   series: "A figure over the time series, or no methodology yet and the book carries a value series.",
+  nav: "The book carries an account value by day, whatever the methodology reads.",
   benchmark: "A series figure names a benchmark symbol.",
   transactions: "The book carries transactions.",
   valuation: "The owner recorded a valuation, or a figure reads the own valuation.",
@@ -700,7 +701,7 @@ export const PRACTICE_ABOUT: Record<Practice, { label: string; about: string; as
 };
 
 // Triggers and kill signals close the list, right before Settings (Hamza, 15 Oct 2026).
-export const SCREEN_IDS = ["today", "notifications", "after_close", "holdings", "performance", "markets", "flows", "earnings", "dividends", "trades", "watchlist", "research", "companies", "screener", "top_funds", "agents", "theses", "community", "clubs", "analyst", "check", "decisions", "todo", "calendar", "reviews", "methodology", "options", "fixed_income", "funds", "properties", "statements", "signals", "more"] as const;
+export const SCREEN_IDS = ["today", "notifications", "after_close", "holdings", "performance", "markets", "flows", "earnings", "dividends", "trades", "watchlist", "research", "companies", "screener", "top_funds", "agents", "theses", "community", "clubs", "analyst", "check", "decisions", "todo", "calendar", "reviews", "wrapped", "methodology", "options", "fixed_income", "funds", "properties", "statements", "signals", "more"] as const;
 export type ScreenId = (typeof SCREEN_IDS)[number];
 
 export const SLOT_IDS = [
@@ -712,6 +713,7 @@ export const SLOT_IDS = [
   "perf_sections", "perf_insights", "perf_tiles", "irr", "alpha", "by_period", "look_through", "growth", "risk", "day_stats", "drawdown", "monthly",
   "market_sections", "market_rules", "market_indices", "market_heatmap", "market_movers", "market_drivers", "market_today", "market_world", "market_cycle", "market_liquidity", "market_economy", "market_economies", "market_lines", "market_calendar", "market_odds", "market_credit",
   "flow_etfs", "flow_funds", "flow_positioning", "flow_foreign", "flow_cash", "flow_insiders",
+  "wrapped_cards", "wrapped_archetype", "wrapped_method",
   "trade_stats", "trade_costs", "activity", "fills", "unlogged", "by_company", "wins_losses", "rotations", "trades_reasoned", "trades_planned", "trades_postmortems",
   "signal_groups",
   "watched", "watch_form",
@@ -949,6 +951,9 @@ export const SLOTS: Record<SlotId, SlotDef> = {
   review_calendar: { label: "Coming up and open items", about: "Dated items in the next 35 days and the methodology's open to-do items.", shown: "always" },
   review_week_ahead: { label: "Next week on the calendar", about: "The calendar's events of the seven days after the review (the releases, central banks, elections, summits and deadlines, what the Calendar agent found and the followed companies' results), each with what it touches in the book under the methodology and how the book, at today's weights, and SPY moved on the same kind of event before. History, never a forecast.", shown: "always" },
   review_month: { label: "The month in numbers", about: "Time-weighted return, worst fall, up and down capture, tracking error, trade quality, realised P&L and the sale hindsight.", shown: "series" },
+  wrapped_cards: { label: "Your year, card by card", about: "Invariant Wrapped's cards, in order: the year in trades and companies, the return against the S&P 500, the largest holding, what added and cost the most, the largest buy and sale, the rotation, the best and worst exit, the deepest fall held through, the best and worst month, the dividends, turnover, concentration, sectors and the share of trades with a reason, each in percent, points, counts and months, never an amount (lib/wrapped.ts wrappedOf).", shown: "nav" },
+  wrapped_archetype: { label: "The year's archetype", about: "Which of eight investors the year read like, by fixed rules on the year's own figures (ARCHETYPE_RULES), with the figures that placed it and one line on what to watch next year.", shown: "nav" },
+  wrapped_method: { label: "How it was read", about: "How the figures are worked out and what the story could not read, in sentences.", shown: "nav" },
   review_method: { label: "Sources and method", about: "Where each figure came from and what could not be read.", shown: "always" },
 };
 
@@ -987,6 +992,7 @@ export const SCREENS: Record<ScreenId, ScreenDef> = {
   decisions: { label: "Decision Log", short: "Decisions", href: "/decisions", module: "overview", about: "The person's own record of trades, votes and changes.", shown: "always", practice: "decision_log", tab: false, slots: ["decision_letter", "decision_form", "decision_entries", "decision_journal"] },
   todo: { label: "Methodology to-do", short: "To do", href: "/todo", module: "methodology", about: "What the methodology requires that is not on file yet, holding by holding, each citing its section.", shown: "methodology", practice: "todo_list", tab: false, slots: ["todo_now", "todo_due", "todo_later", "todo_decided"] },
   calendar: { label: "Calendar", short: "Calendar", href: "/calendar", module: "overview", about: "Every date in one place: the releases, central banks, elections, summits and deadlines and the followed companies' results, a week at a time, each with its reach in the book and its history; then the methodology's clocks, expiries and maturities.", shown: "always", tab: false, slots: ["economic_calendar", "event_reports", "dated"] },
+  wrapped: { label: "Invariant Wrapped", short: "Wrapped", href: "/wrapped", module: "overview", about: "The year in review, for anyone with an account value by day: the year in cards, from the book's own record and the methodology's Decision Log, each figure in percent, points, counts or months and never an amount, and the archetype the year read like. In the first two weeks of January it is last year's; under ninety days of history it is the first months.", shown: "nav", tab: false, slots: ["wrapped_cards", "wrapped_archetype", "wrapped_method"] },
   reviews: { label: "Reviews", short: "Reviews", href: "/reports", module: "overview", about: "The weekly and monthly review on the person's schedule, in this order: verdict, alarms, returns, what moved the book, caps, trades and the rulebook, holdings and theses, what the Thesis Hunter found, markets, news, newsletters, the person's questions, coming up.", shown: "always", tab: false, slots: ["review_verdict", "review_alarms", "review_returns", "review_moves", "review_insights", "review_capital", "review_trades", "review_letter", "review_rulebook", "review_theses", "review_hunter", "review_markets", "review_news", "review_newsletters", "review_questions", "review_calendar", "review_week_ahead", "review_month", "review_method"] },
   methodology: { label: "Methodology", short: "Method", href: "/methodology", module: "methodology", about: "The document as the app reads it, and its graph.", shown: "always", tab: false, slots: ["methodology_packs", "methodology_market", "methodology_frameworks", "pack_listings", "methodology_shadow", "methodology_versions", "market_funds", "market_fund_theses"] },
   options: { label: "Options", short: "Options", href: "/options", module: "options", about: "Greeks, expiries and contracts that need attention.", shown: "always", tab: false, slots: [] },

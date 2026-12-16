@@ -57,6 +57,7 @@ import { PRACTICES, type ScreenId } from "@/lib/ontology";
 import { storageMode, type StorageMode } from "@/lib/storage";
 import { closedBy } from "@/lib/market-day";
 import { SyncError } from "@/lib/sync-error";
+import { EMPTY_WRAPPED, keepWrapped, sameWrappedWords, wrappedFileSchema, type WrappedFile, type WrappedStory } from "@/lib/wrapped";
 import { EMPTY_HUNTER, thesisHunterFileSchema, type ThesisHunterFile } from "@/lib/thesis-hunter";
 import { EMPTY_SCREENER, keptValues, screenerFileSchema, type ScreenCompany, type ScreenerFile } from "@/lib/screener";
 import { creedSchema, type Creeds } from "@/lib/fund-creeds";
@@ -975,6 +976,41 @@ export async function customAgentsFor(ws: Workspace): Promise<{ file: CustomAgen
     if (!(e instanceof SyncError)) throw e;
     return { file: EMPTY_CUSTOM_AGENTS, error: e.message };
   }
+}
+
+/** Each year's Invariant Wrapped story as kept (lib/wrapped.ts); the demo keeps none and makes its story from the sample each time. */
+export async function wrappedFor(ws: Workspace): Promise<{ file: WrappedFile; error: string | null }> {
+  if (ws.mode === "demo") return { file: EMPTY_WRAPPED, error: null };
+  try {
+    const { openVault } = await import("@/lib/vault");
+    return { file: (await (await openVault()).readJson("wrapped", wrappedFileSchema)) ?? EMPTY_WRAPPED, error: null };
+  } catch (e) {
+    if (!(e instanceof SyncError)) throw e;
+    return { file: EMPTY_WRAPPED, error: e.message };
+  }
+}
+
+/**
+ * Keeps a year's story after the page is sent, when its words differ from
+ * the one kept; a final story stays as it is (keepWrapped). Read again
+ * before the write, so two pages never keep an older one. A failure is a
+ * log line: the page has already shown the story.
+ */
+export function keepWrappedAfter(ws: Workspace, story: WrappedStory): void {
+  if (ws.mode === "demo") return;
+  after(async () => {
+    try {
+      const { openVault } = await import("@/lib/vault");
+      const vault = await openVault();
+      const file = (await vault.readJson("wrapped", wrappedFileSchema)) ?? EMPTY_WRAPPED;
+      const kept = file.years[String(story.year)];
+      if (kept && sameWrappedWords(kept, story)) return;
+      const next = keepWrapped(file, story);
+      if (next !== file) await vault.writeJson("wrapped", wrappedFileSchema.parse(next));
+    } catch (e) {
+      console.error(`[wrapped] keep failed: ${e instanceof SyncError ? (e.logDetail ?? e.message) : "unknown"}`);
+    }
+  });
 }
 
 /** The person's ratings of the agents' findings and the lessons from them (lib/agents.ts); the demo's are a fictional sample, kept in the page alone. */

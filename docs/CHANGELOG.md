@@ -1,5 +1,12 @@
 # Changelog
 
+## 16 Dec 2026 (Invariant Wrapped, your year in review)
+
+- A new screen, Invariant Wrapped, under Reviews, tells your year in cards: your return against the S&P 500 and the Nasdaq-100, your largest holding, the holding that added the most to your return and the one that cost the most, your biggest buy and sale, your rotations, the sale that was well timed and the one that kept rising, a holding you kept through a deep fall, your best and worst month, dividends, turnover, how concentrated the book became, the sectors you leaned into, how many trades had a reason in the Decision Log, a title for the year, and the kind of investor the year shows you to be, with the figures that placed you there and one line on what to watch next year. A card appears only when your year has the figures for it.
+- Every figure is in percent, points, counts or months. No amount of money is shown. The return is time-weighted, so deposits and withdrawals do not count as gains.
+- With under 90 days of history it tells your first months instead of a year. Until 31 December the year is made again from your latest statement; once the year has closed it is kept as told. The figures come from your account's value by day, so a book without it shows what to connect. The demo tells a fictional year.
+- This is the first of three parts: the tap-through story and the cards to share follow.
+
 ## 14 Dec 2026 (a company's market value for your classes)
 
 - A methodology can now test a company's market value, so a class such as "a market value of at least $2bn" is read from the filings: today's price times the shares outstanding on the latest filing's cover page, in US dollars. It is read only when both the price and the filings are in US dollars, since a share listed abroad or an ADR can stand for a different number of filed shares; for those the figure says why it is not read rather than showing a wrong one. A company's addressable market and its price to sales against its peers' median are not read yet.

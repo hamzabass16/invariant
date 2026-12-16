@@ -96,11 +96,13 @@
  *   custom_agents                 the agents the person built in the Agent Builder (lib/custom-agents.ts): their
  *                                 words, what the app compiled them into (a question, companies by symbol,
  *                                 sources, how often), the test run and the findings with their sources; never a page
+ *   wrapped                       each year's Invariant Wrapped story as made (lib/wrapped.ts): the cards'
+ *                                 words in percent, points, counts and months, the archetype; never an amount
  *   probe                         written and removed when a new vault is tested
  *
  * Pure, so adapters, screens and checks share one list.
  */
-export const VAULT_KEYS = ["setup", "book", "book_notes", "property_watch", "methodology_draft", "methodology_source", "secrets", "preferences", "records", "reports", "research", "research_template", "filings", "decisions", "analyst", "connections", "brokers", "sync", "statements", "benchmarks", "alerts", "newsletters", "recaps", "custom_data", "data_keys", "portfolios", "earnings", "theses", "thesis_proposals", "thesis_research", "thesis_writes", "newsletter_senders", "forwarding", "podcasts", "thesis_hunter", "push", "screener", "funds", "research_cache", "agent_feedback", "evaluation", "perf_insights", "calendar_events", "macro_reports", "custom_agents", "probe"] as const;
+export const VAULT_KEYS = ["setup", "book", "book_notes", "property_watch", "methodology_draft", "methodology_source", "secrets", "preferences", "records", "reports", "research", "research_template", "filings", "decisions", "analyst", "connections", "brokers", "sync", "statements", "benchmarks", "alerts", "newsletters", "recaps", "custom_data", "data_keys", "portfolios", "earnings", "theses", "thesis_proposals", "thesis_research", "thesis_writes", "newsletter_senders", "forwarding", "podcasts", "thesis_hunter", "push", "screener", "funds", "research_cache", "agent_feedback", "evaluation", "perf_insights", "calendar_events", "macro_reports", "custom_agents", "wrapped", "probe"] as const;
 export type VaultKey = (typeof VAULT_KEYS)[number];
 
 /**

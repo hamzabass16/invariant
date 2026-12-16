@@ -82,6 +82,7 @@ export function shownWhen(m: Methodology | null, book: Book | null, records: Rec
     tests: tested.length > 0,
     watch: tested.some((r) => r.severity === "watch"),
     series: series.length > 0 || (!m && hasNav),
+    nav: hasNav,
     benchmark: benchmarksOf(m).length > 0,
     transactions: (book?.transactions.length ?? 0) > 0,
     valuation: valued,
