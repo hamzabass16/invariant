@@ -22,7 +22,8 @@ import type { EvalCtx, ScreenId, SlotId } from "@/lib/ontology";
 import type { Preferences } from "@/lib/preferences";
 import type { ResearchFile } from "@/lib/research";
 import { insiderNotices } from "@/lib/insiders";
-import { capsFor, classMix, datedItems, needsYou, noticesFor, signalsFor, slotsOn, weightsFor, type ActionItem, type Cap, type ClassMix, type DatedItem, type Notice, type Shown, type Signal, type Weight } from "@/lib/screens";
+import { recapNotices } from "@/lib/wrapped";
+import { capsFor, classMix, datedItems, needsYou, noticesFor, screensOn, signalsFor, slotsOn, weightsFor, type ActionItem, type Cap, type ClassMix, type DatedItem, type Notice, type Shown, type Signal, type Weight } from "@/lib/screens";
 import type { InputId } from "@/lib/setup";
 import type { StatementsFile } from "@/lib/statements";
 import { todoFor, type TodoItem } from "@/lib/todo";
@@ -84,7 +85,7 @@ export function deriveScreens(src: ScreenSource, today: string, nextReport: stri
   const { weights, netWorth } = weightsFor(src.book, m, ctx);
   const signals = signalsFor(findings);
   const dated = datedItems(src.book, m, ctx, nextReport);
-  const notices = [...noticesFor(signals, dated, src.filings, today, src.research ?? null), ...statementNotices(src.statements ?? null), ...triggerNotices(src.book, today), ...watcherNotices(src.preferences.watchers ?? [], src.book, src.filings, today), ...tradeNotices(src.book, src.decisions), ...triggerReasonNotices(src.book, src.decisions), ...insiderNotices(src.filings, today), ...econNotices(today, ECON_EVENTS, econReachWords(today, src.book, m)), ...(src.earnings ?? []), ...(src.community ?? []), ...(src.calendar ?? []), ...(src.macro ?? [])].sort((a, b) => b.date.localeCompare(a.date));
+  const notices = [...noticesFor(signals, dated, src.filings, today, src.research ?? null), ...statementNotices(src.statements ?? null), ...triggerNotices(src.book, today), ...watcherNotices(src.preferences.watchers ?? [], src.book, src.filings, today), ...tradeNotices(src.book, src.decisions), ...triggerReasonNotices(src.book, src.decisions), ...insiderNotices(src.filings, today), ...econNotices(today, ECON_EVENTS, econReachWords(today, src.book, m)), ...(src.earnings ?? []), ...(src.community ?? []), ...(src.calendar ?? []), ...(src.macro ?? []), ...recapNotices(today, src.preferences.recapsOpened ?? [], screensOn(src.shown).includes("wrapped"))].sort((a, b) => b.date.localeCompare(a.date));
   const alerts = reconcile(src.alerts ?? null, notices, src.now ?? new Date().toISOString(), [WATCH_PREFIX, MOVE_PREFIX, CUSTOM_AGENT_PREFIX, THESIS_WATCH_PREFIX, VALUATION_LOW_PREFIX, CLUB_WATCH_PREFIX, BROKER_PREFIX, ...(src.earnings ? [] : [EARNINGS_PREFIX, REPORT_PREFIX]), ...(src.community ? [] : [COMMUNITY_PREFIX]), ...(src.calendar ? [] : [FOUND_PREFIX]), ...(src.macro ? [] : [MACRO_PREFIX])]).file;
   return {
     m,

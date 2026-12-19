@@ -1,4 +1,4 @@
-import { KeyRound, LogOut, Mail, UserRound } from "lucide-react";
+import { Gift, KeyRound, LogOut, Mail, UserRound } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 
@@ -8,6 +8,7 @@ import { ListLinkRow, ListRow, ListSection } from "@/components/ui/list";
 import { PageBody } from "@/components/ui/page-body";
 import { PageHeader } from "@/components/ui/page-header";
 import { PLAN_WORDS } from "@/lib/plans";
+import { localDay } from "@/lib/time";
 import { getWorkspace } from "@/lib/workspace";
 
 import { changePasswordAction, deleteAccountAction, setDonateAction, setImproveAction, signOutAction } from "./actions";
@@ -33,6 +34,8 @@ export default async function AccountPage() {
   const { runsDeployment } = await import("@/lib/beta-run");
   const own = !demo && !runsDeployment(ws.operator.email);
   const plan = own ? await planOf(ws.operator.email) : null;
+  const recapOn = ws.screens.includes("wrapped");
+  const recaps = recapOn ? await import("@/lib/wrapped-run").then((m) => m.keptRecapYears(ws, localDay())) : null;
   return (
     <>
       <PageHeader title="Account settings" subtitle={demo ? "The demo has no account; the theme is kept in this browser." : ws.operator.email} />
@@ -45,6 +48,18 @@ export default async function AccountPage() {
               {plan ? <ListRow wrap label="Plan" detail={`${PLAN_WORDS[plan]}. Its monthly AI allowance is on Setup.`} /> : null}
               <ListLinkRow href={"/setup#group-5" as Route} label="Profile" detail="Your name, who the app is for and where your files are kept, on Setup." leading={<UserRound className="size-5 shrink-0 text-text-secondary" aria-hidden />} />
             </ListSection>
+
+            {recaps ? (
+              <ListSection header="Your recaps" className="mb-8" footer={recaps.error ?? (demo ? "The demo makes its year from the sample each time and keeps none." : "Each year is kept in your Drive once it is made, with what you chose to share. A year is made again once its last close is in.")}>
+                {recaps.years.length ? (
+                  recaps.years.map((year) => (
+                    <ListLinkRow key={year} href={`/recap?year=${year}` as Route} label={`${year} Recap`} detail={ws.preferences.recapsOpened.includes(year) ? "The cards, the story and what you share." : "Not opened yet. The cards, the story and what you share."} leading={<Gift className="size-5 shrink-0 text-text-secondary" aria-hidden />} />
+                  ))
+                ) : (
+                  <ListLinkRow href={"/recap" as Route} label="No recap kept yet" detail="Your year is made the first time you open Recap." leading={<Gift className="size-5 shrink-0 text-text-secondary" aria-hidden />} />
+                )}
+              </ListSection>
+            ) : null}
 
             {withPassword ? (
               <section className="mb-8">

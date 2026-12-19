@@ -2404,7 +2404,21 @@ price or payment code is added), and the public face is the demo.
   left third back and elsewhere on, held to pause, the arrow keys, Space
   and Escape; one number counts up (`figureAt`) and one chart draws per
   screen, and under reduced motion they only fade (`.story-fade`). No
-  confetti and nothing for trading more.
+  confetti and nothing for trading more. It comes to the person (Hamza,
+  19 Dec 2026: "the pop-up on notifications or the pop-up on the dashboard
+  ... disappear ... once it's been opened", "saved ... somewhere in
+  settings"): from 1 December to the end of January (`recapDue`, the year
+  `defaultYear` gives) the Dashboard opens with `RecapReady`
+  (`components/wrapped/recap-ready.tsx`, slot `recap_ready`, first on
+  `today`) and Notifications with a notice (`recapNotices`, keyed
+  `RECAP_NOTICE_PREFIX` and the year, which `emailWorthy` leaves out),
+  both while the screen is on and until that year's page is opened:
+  `MarkRecapOpened` (`components/wrapped/mark-opened.tsx`) calls
+  `markRecapOpenedAction` once, which lays the year on the preferences'
+  `recapsOpened` (`withRecapOpened`), never over a vault that could not be
+  read. Account settings lists every year the vault's `wrapped` file keeps
+  as Your recaps (`keptRecapYears` in `lib/wrapped-run.ts`, read and never
+  made), each to `/recap?year=`.
   `npm run check:wrapped`.
 - **The app learns from fictional people, never from real ones.** The
   synthetic loop (`data/synthetic/`, `npm run check:synthetic`,

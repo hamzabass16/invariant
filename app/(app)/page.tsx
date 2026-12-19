@@ -39,6 +39,8 @@ import { figureRangeOf, yearRange } from "@/lib/figure-range";
 import { dashboardWith } from "@/lib/preferences";
 import { deriveScreens } from "@/lib/screen-data";
 import { DividendTiles } from "@/components/dividends/cards";
+import { RecapReady } from "@/components/wrapped/recap-ready";
+import { recapDue } from "@/lib/wrapped";
 import { dividendsOf } from "@/lib/dividends";
 import { benchmarksOf, HEADLINE_BENCHMARKS, headlineTiles, marketSections, readsByHolding, readsComposition, readsMarkets, readsDividends, readsPrices, readsSeriesOnly } from "@/lib/screens";
 import { INPUTS, PROFILES, inputsWithoutData, type InputId } from "@/lib/setup";
@@ -91,6 +93,8 @@ export default async function DashboardPage() {
   // A dividend methodology's tiles from the Dividends screen (Hamza, 19 Oct 2026).
   
   const on = (id: (typeof slots)[number]) => slots.includes(id);
+  // The year's Recap from 1 December until it is opened (Hamza, 19 Dec 2026); the same notice is on Notifications.
+  const recapYear = on("recap_ready") && ws.screens.includes("wrapped") ? recapDue(today, ws.preferences.recapsOpened) : null;
   // The book in the last closed session: the session's read where it carries a holding, its own closes otherwise; nothing of the book is kept or logged.
   const listed = new Map<string, { symbol: string; name: string; value: number }>();
   for (const h of book?.holdings ?? []) {
@@ -208,6 +212,7 @@ export default async function DashboardPage() {
         {ws.error ? <p className="mb-6 rounded-card bg-danger/15 px-4 py-3 text-subhead text-danger">{ws.error}</p> : null}
         {book && ws.sample ? <SampleNote sample showcase={ws.showcase} asOf={book.asOf} /> : null}
         {resonance ? <ResonanceLine state={resonance} /> : null}
+        {recapYear !== null ? <RecapReady year={recapYear} /> : null}
 
         {!book || !data ? (
           <EmptyState

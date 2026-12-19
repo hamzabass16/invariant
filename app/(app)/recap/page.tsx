@@ -7,6 +7,7 @@ import { NoFigures } from "@/components/app/no-figures";
 import { SampleNote } from "@/components/app/sample-note";
 import { ScreenFreshness } from "@/components/app/screen-freshness";
 import { SharePanel, type ShareRow } from "@/components/wrapped/share-panel";
+import { MarkRecapOpened } from "@/components/wrapped/mark-opened";
 import { StoryLauncher } from "@/components/wrapped/story-launcher";
 import { WrappedCardCell } from "@/components/wrapped/wrapped-card";
 import { PageBody } from "@/components/ui/page-body";
@@ -81,6 +82,7 @@ export default async function WrappedPage({ searchParams }: { searchParams: Prom
       />
       <PageBody>
         {ws.sample ? <SampleNote sample showcase={ws.showcase} asOf={y.to} /> : null}
+        <MarkRecapOpened year={y.year} opened={ws.preferences.recapsOpened.includes(y.year)} />
         {read.error ? <p className="mb-6 px-1 text-footnote text-danger">{read.error} The year is shown, but it was not kept, so it is worked out again next time.</p> : null}
         {read.revised ? <p className="mb-6 px-1 text-footnote text-warn">Made again after the year&apos;s last close, {longDate(y.to)}: these are the final figures and they replace the ones you saw before.</p> : null}
 

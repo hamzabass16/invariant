@@ -69,6 +69,24 @@ export async function wrappedFor(ws: Workspace, asked: number | null, today: str
   return { wrapped: file.years.find((y) => y.year === year) ?? wrapped, years: yearsOf(file).length ? yearsOf(file) : [year], revised: due === "final" && !!kept, error };
 }
 
+/**
+ * The years kept in the vault's `wrapped` file, newest first, for Account
+ * settings' Your recaps (Hamza, 19 Dec 2026: "saved somewhere ... for
+ * someone to always be able to have access"). Reads, never makes. The demo
+ * keeps none, so it lists the year it would tell.
+ */
+export async function keptRecapYears(ws: Workspace, today: string): Promise<{ years: number[]; error: string | null }> {
+  if (ws.mode === "demo") return { years: ws.fullBook ?? ws.book ? [defaultYear(today)] : [], error: null };
+  try {
+    const vault = await import("@/lib/vault").then((v) => v.openVault());
+    const file = (await vault.readJson("wrapped", wrappedFileSchema)) ?? EMPTY_WRAPPED;
+    return { years: yearsOf(file), error: null };
+  } catch (e) {
+    if (!(e instanceof SyncError)) throw e;
+    return { years: [], error: e.message };
+  }
+}
+
 const yearsOf = (file: WrappedFile) => file.years.map((y) => y.year).sort((a, b) => b - a);
 
 /** Works the year out: the closes of every listed symbol held or traded in it, SPY and QQQ, the sectors, the rules kept today and the clean streak. */

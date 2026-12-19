@@ -5,8 +5,8 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 
 import { SyncError } from "@/lib/sync-error";
-import { getWorkspace } from "@/lib/workspace";
-import { CARD_IDS, publicWrapped, shareChoiceSchema, withShareChoices, wrappedFileSchema, type ShareChoice, type WrappedYear } from "@/lib/wrapped";
+import { getWorkspace, savePreferences } from "@/lib/workspace";
+import { CARD_IDS, publicWrapped, withRecapOpened, shareChoiceSchema, withShareChoices, wrappedFileSchema, type ShareChoice, type WrappedYear } from "@/lib/wrapped";
 
 export type WrappedState = { error: string | null };
 
@@ -86,4 +86,25 @@ export async function dropWrappedLinkAction(year: number): Promise<WrappedState>
     if (!registryAvailable()) throw new SyncError("The deployment's registry is not set up.", "wrapped no registry");
     await setWrappedLink(ws.operator.email, year, null, null);
   });
+}
+
+/**
+ * The person opened a year's Recap (Hamza, 19 Dec 2026): the year joins the
+ * opened ones in their preferences, so its card on the Dashboard and its
+ * notice on Notifications go. The demo keeps the mark in its cookie.
+ */
+export async function markRecapOpenedAction(year: number): Promise<{ error: string | null }> {
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) return { error: "Not a year." };
+  const ws = await getWorkspace();
+  // A vault that could not be read carries the default preferences: never written over the person's own.
+  if (ws.mode === "drive" && (ws.error || !ws.setup)) return { error: null };
+  if (ws.preferences.recapsOpened.includes(year)) return { error: null };
+  try {
+    // No revalidation: this page has nothing to change, and the Dashboard and Notifications read the preferences when next opened.
+    await savePreferences({ ...ws.preferences, recapsOpened: withRecapOpened(ws.preferences.recapsOpened, year) });
+    return { error: null };
+  } catch (e) {
+    if (e instanceof SyncError) return { error: e.message };
+    throw e;
+  }
 }

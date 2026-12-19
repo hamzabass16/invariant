@@ -81,9 +81,12 @@ export function newsWorthy(item: Pick<AlertItem, "key" | "tone">): boolean {
   return !(item.key === "filings" && item.tone === "ok") && !retiredAlert(item.key);
 }
 
-/** A notice worth an email of its own: news, less what the person's own agents found, which Agents and Notifications carry. */
+/** A year's Recap waiting to be opened (lib/wrapped.ts `recapNotices`): on Notifications and the Dashboard, never an email. */
+export const RECAP_NOTICE_PREFIX = "recap:";
+
+/** A notice worth an email of its own: news, less what the person's own agents found, which Agents and Notifications carry, and the Recap waiting to be opened. */
 export function emailWorthy(item: Pick<AlertItem, "key" | "tone">): boolean {
-  return newsWorthy(item) && !item.key.startsWith(CUSTOM_AGENT_PREFIX) && !stageOfOneEmailReport(item.key);
+  return newsWorthy(item) && !item.key.startsWith(CUSTOM_AGENT_PREFIX) && !item.key.startsWith(RECAP_NOTICE_PREFIX) && !stageOfOneEmailReport(item.key);
 }
 
 /**

@@ -71,6 +71,8 @@ export const preferencesSchema = z.object({
   newslettersRead: z.array(z.string().max(16)).max(600).default([]),
   /** The greeting's quotes as shown, oldest first, one entry a quote (`withShown` in lib/greeting.ts): one record for every device the person uses, so a quote comes round only after every other (Hamza, 4 Nov 2026). */
   quotesShown: z.array(z.string().max(16)).max(200).default([]),
+  /** The years whose Recap the person has opened (lib/wrapped.ts `recapDue`), so the Dashboard card and the notification for that year go once it is seen (Hamza, 19 Dec 2026); the last 20. Files written before it existed have opened none. */
+  recapsOpened: z.array(z.number().int().min(2000).max(2100)).max(20).default([]),
   /** The questions the person wants every review to answer (Hamza, 18 Oct 2026), each answered on their own key as a section of the report and a slide of the deck; at most six. */
   reviewQuestions: z.array(z.string().trim().min(3).max(300)).max(6).default([]),
   /** The community handles the person follows (lib/community.ts; Hamza, 18 Oct 2026), in the order followed, at most fifty. Files written before it existed follow no one. */
@@ -99,7 +101,7 @@ export const preferencesSchema = z.object({
 });
 export type Preferences = z.infer<typeof preferencesSchema>;
 
-export const DEFAULT_PREFERENCES: Preferences = { version: 1, theme: "system", navOrder: [], hidden: [], headline: null, figures: [], edgarContact: null, notificationsSeen: null, notificationsRead: [], recap: DEFAULT_RECAP, practices: [], lens: null, earnings: [], newslettersRead: [], quotesShown: [], reviewQuestions: [], following: [], wordScreens: [], watchers: [], agentsOff: [], agentBudgets: {}, lensAgents: [], moveAlertPct: MOVE_ALERT_PCT, welcomed: null, improve: true, donate: false, shadow: null, updated: "" };
+export const DEFAULT_PREFERENCES: Preferences = { version: 1, theme: "system", navOrder: [], hidden: [], headline: null, figures: [], edgarContact: null, notificationsSeen: null, notificationsRead: [], recap: DEFAULT_RECAP, practices: [], lens: null, earnings: [], newslettersRead: [], quotesShown: [], recapsOpened: [], reviewQuestions: [], following: [], wordScreens: [], watchers: [], agentsOff: [], agentBudgets: {}, lensAgents: [], moveAlertPct: MOVE_ALERT_PCT, welcomed: null, improve: true, donate: false, shadow: null, updated: "" };
 
 const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

@@ -23,9 +23,11 @@
  */
 import { z } from "zod";
 
+import { RECAP_NOTICE_PREFIX } from "@/lib/alerts";
 import type { DecisionsFile } from "@/lib/decisions";
 import { baseAmountOf, rateOf, type Book } from "@/lib/holdings";
 import { reasonedTrades, plannedTrades } from "@/lib/judgement";
+import type { Notice } from "@/lib/screens";
 import { maskMoney } from "@/lib/stealth";
 import { LISTED_FOR_DAY, ownerValueOf } from "@/lib/ontology";
 import { drawdownOver, monthEnd, monthlyGrid, navIndex, returnOver, valueOnOrBefore } from "@/lib/performance";
@@ -203,6 +205,33 @@ export function wholeLine(y: Pick<WrappedYear, "whole" | "from" | "to">): string
 export function defaultYear(today: string): number {
   const y = +today.slice(0, 4);
   return +today.slice(5, 7) === 12 ? y : y - 1;
+}
+
+/**
+ * The year whose Recap is waiting to be opened, or null (Hamza, 19 Dec 2026:
+ * "on the pop-up on notifications or the pop-up on the dashboard ... then
+ * disappear ... once it's been opened"): from 1 December the year in
+ * progress, through January the year just ended, until the person opens
+ * it. Outside that window nothing is waiting; every kept year stays on
+ * Account settings and the Recap page.
+ */
+export function recapDue(today: string, opened: readonly number[]): number | null {
+  const month = +today.slice(5, 7);
+  if (month !== 12 && month !== 1) return null;
+  const year = defaultYear(today);
+  return opened.includes(year) ? null : year;
+}
+
+/** The Recap waiting to be opened as a notice on Notifications, when the Recap screen is on; it clears once that year is opened. */
+export function recapNotices(today: string, opened: readonly number[], screenOn: boolean): Notice[] {
+  const year = screenOn ? recapDue(today, opened) : null;
+  if (year === null) return [];
+  return [{ key: `${RECAP_NOTICE_PREFIX}${year}`, date: `${year}-12-01`, tone: "info", title: `Your ${year} Recap is ready`, detail: "Your investing year as cards, in percent and points. This goes once you open it; every year stays on Account settings.", href: `/recap?year=${year}&play=1` }];
+}
+
+/** The years opened with this one added, the newest kept. */
+export function withRecapOpened(opened: readonly number[], year: number): number[] {
+  return [...new Set([...opened, year])].sort((a, b) => b - a).slice(0, 20);
 }
 
 /**

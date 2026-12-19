@@ -1,5 +1,10 @@
 # Changelog
 
+## 19 Dec 2026 (your Recap comes to you, and every year stays)
+
+- From 1 December to the end of January, the Dashboard opens with "Your 2026 Recap is ready" and Notifications carries the same, each opening the year's story. Both go once you open that year's Recap, on any device. It is not emailed.
+- Account settings has Your recaps: every year kept in your Drive, newest first, each opening its cards, its story and what you share.
+
 ## 19 Dec 2026 (Wrapped is now Recap)
 
 - Your investing year in review is now called Recap, under Reviews, at /recap. Public links now open at /r/; a link made before keeps working and lands on the same page.

@@ -9,10 +9,12 @@ import { readFileSync } from "node:fs";
 
 import { expandSampleCloses, sampleClosesSchema } from "../lib/demo-markets";
 import { bookSchema, type Book } from "../lib/holdings";
+import { emailWorthy, RECAP_NOTICE_PREFIX } from "../lib/alerts";
 import { SCREENS, SLOTS } from "../lib/ontology";
+import { DEFAULT_PREFERENCES, preferencesSchema } from "../lib/preferences";
 import { maskMoney } from "../lib/stealth";
 import { VAULT_KEYS } from "../lib/vault-keys";
-import { againstWords, amountText, LINK_CODE, monthsOnly, publicWrapped, publicWrappedSchema, SHARE_SIZE, shareText, shareView, whatsappHref, yearOfPublic, archetypeOf, ARCHETYPE_IDS, ARCHETYPES, CARD_IDS, choiceFor, defaultYear, needsMaking, PRIVATE_BY_DEFAULT, RETURN_CARDS, sharedCard, sharedCards, STEP_MS, STORY_STEPS, storySteps, figureAt, withoutTickers, withShareChoices, withYear, wrappedFileSchema, wrappedOf, wrappedYearSchema, type Metrics, type WrappedInput, type WrappedYear } from "../lib/wrapped";
+import { againstWords, amountText, LINK_CODE, monthsOnly, publicWrapped, publicWrappedSchema, SHARE_SIZE, shareText, shareView, whatsappHref, yearOfPublic, archetypeOf, ARCHETYPE_IDS, ARCHETYPES, CARD_IDS, choiceFor, defaultYear, needsMaking, PRIVATE_BY_DEFAULT, RETURN_CARDS, sharedCard, sharedCards, STEP_MS, STORY_STEPS, storySteps, figureAt, withoutTickers, withShareChoices, withYear, recapDue, recapNotices, withRecapOpened, wrappedFileSchema, wrappedOf, wrappedYearSchema, type Metrics, type WrappedInput, type WrappedYear } from "../lib/wrapped";
 
 let passed = 0;
 let failed = 0;
@@ -168,6 +170,21 @@ check("an old /wrapped or /w link lands on Recap", /redirect\(`\/recap/.test(rea
 check("the vault keeps it under its own fixed name", (VAULT_KEYS as readonly string[]).includes("wrapped"));
 check("the privacy page says what the wrapped file keeps", /wrapped/i.test(read("app/privacy/page.tsx")) && /never shown unless you turn it on/.test(read("app/privacy/page.tsx")));
 check("the demo keeps nothing: the run writes only to a vault it opened", /ws\.mode === "demo" \? null/.test(read("lib/wrapped-run.ts")));
+
+// --- The Recap is ready (Hamza, 19 Dec 2026) ----------------------------------------
+check("from 1 December the Recap of this year is due", recapDue("2026-12-01", []) === 2026 && recapDue("2026-12-31", []) === 2026);
+check("through January the Recap of the year before is still due", recapDue("2027-01-31", []) === 2026);
+check("from February to November nothing is due", ["2026-02-01", "2026-06-15", "2026-11-30"].every((d) => recapDue(d, []) === null));
+check("once a year's Recap is opened it is no longer due", recapDue("2026-12-19", [2026]) === null && recapDue("2027-01-05", [2026]) === null && recapDue("2026-12-19", [2025]) === 2026);
+const ready = recapNotices("2026-12-19", [], true);
+check("the notice says the year is ready and opens its story", ready.length === 1 && ready[0].key === `${RECAP_NOTICE_PREFIX}2026` && /2026 Recap is ready/.test(ready[0].title) && ready[0].href === "/recap?year=2026&play=1" && maskMoney(ready[0].detail ?? "") === (ready[0].detail ?? ""));
+check("no notice once it is opened, out of season or with Recap off", recapNotices("2026-12-19", [2026], true).length === 0 && recapNotices("2026-10-19", [], true).length === 0 && recapNotices("2026-12-19", [], false).length === 0);
+check("the notice is shown, never emailed", !emailWorthy({ key: ready[0].key, tone: ready[0].tone }));
+check("an opened year is kept once, newest first, at most 20", JSON.stringify(withRecapOpened([2025], 2026)) === "[2026,2025]" && JSON.stringify(withRecapOpened([2026], 2026)) === "[2026]" && withRecapOpened(Array.from({ length: 25 }, (_, i) => 2000 + i), 2030).length === 20);
+check("a preferences file kept before has opened none", DEFAULT_PREFERENCES.recapsOpened.length === 0 && preferencesSchema.parse(Object.fromEntries(Object.entries(DEFAULT_PREFERENCES).filter(([k]) => k !== "recapsOpened"))).recapsOpened.length === 0);
+check("the Dashboard draws the card first while the Recap is on", SCREENS.today.slots[0] === "recap_ready" && SLOTS.recap_ready.shown === "series" && /RecapReady/.test(read("app/(app)/page.tsx")) && /recapDue/.test(read("app/(app)/page.tsx")));
+check("opening a year's Recap marks it opened", /MarkRecapOpened/.test(read("app/(app)/recap/page.tsx")) && /markRecapOpenedAction/.test(read("components/wrapped/mark-opened.tsx")) && /ws\.error \|\| !ws\.setup/.test(read("app/(app)/recap/actions.ts")));
+check("Account settings lists every kept year", /Your recaps/.test(read("app/(app)/account/page.tsx")) && /keptRecapYears/.test(read("app/(app)/account/page.tsx")) && /\/recap\?year=/.test(read("app/(app)/account/page.tsx")));
 
 if (failed) {
   console.error(`\n${passed} passed, ${failed} failed`);
