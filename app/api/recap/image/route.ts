@@ -12,7 +12,7 @@ export const maxDuration = 60;
  * preview, the share sheet and Save image: `card` the card, `year` the year,
  * `t=1` Hide tickers, `a=1` this card's amounts as the switches stand on the
  * page. Theirs alone and never cached past their browser; money only when
- * they turned it on. The public link's picture is /w/[code]/image.
+ * they turned it on. The public link's picture is /r/[code]/image.
  */
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -26,5 +26,5 @@ export async function GET(req: Request) {
   const c = y?.cards.find((k) => k.id === (id as CardId));
   if (!y || !c || c.needs) return new Response("No such card.", { status: 404 });
   const v = shareView(y, c, { hideTickers: url.searchParams.get("t") === "1", amounts: url.searchParams.get("a") === "1", allowAmounts: true });
-  return shareImageResponse(v, { download: `invariant-wrapped-${y.year}-${c.id}.png`, cache: "private, no-store" });
+  return shareImageResponse(v, { download: `invariant-recap-${y.year}-${c.id}.png`, cache: "private, no-store" });
 }

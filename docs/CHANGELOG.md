@@ -1,5 +1,9 @@
 # Changelog
 
+## 19 Dec 2026 (Wrapped is now Recap)
+
+- Your investing year in review is now called Recap, under Reviews, at /recap. Public links now open at /r/; a link made before keeps working and lands on the same page.
+
 ## 16 Dec 2026 (Invariant Wrapped: your investing year in review)
 
 - A new screen, Wrapped, under Reviews, tells your investing year as cards, the way Spotify Wrapped tells a year of listening: your return against the S&P 500 and the Nasdaq-100 over the same days, your number one holding, what carried the year and what hurt, your biggest buy and sale, the rotation and how it worked against staying put, the best and worst exit since you sold, the deepest fall you held through, your best and worst month, dividends, turnover and holding period, concentration, sectors, the rules kept and the trades with a written reason, your streaks, a title for the year and an investor type.

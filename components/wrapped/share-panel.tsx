@@ -3,7 +3,7 @@
 import { Download, Link2, Share2 } from "lucide-react";
 import * as React from "react";
 
-import { dropWrappedLinkAction, makeWrappedLinkAction, saveShareChoicesAction } from "@/app/(app)/wrapped/actions";
+import { dropWrappedLinkAction, makeWrappedLinkAction, saveShareChoicesAction } from "@/app/(app)/recap/actions";
 import { ActionButton } from "@/components/app/action-button";
 import { DoneMark } from "@/components/app/done-mark";
 import { buttonStyles } from "@/components/ui/button";
@@ -25,7 +25,7 @@ type Props = {
   linkUrl: string | null;
 };
 
-const imageHref = (year: number, card: string, hide: boolean, amounts: boolean) => `/api/wrapped/image?year=${year}&card=${card}&t=${hide ? 1 : 0}&a=${amounts ? 1 : 0}`;
+const imageHref = (year: number, card: string, hide: boolean, amounts: boolean) => `/api/recap/image?year=${year}&card=${card}&t=${hide ? 1 : 0}&a=${amounts ? 1 : 0}`;
 
 /**
  * Share choices and the pictures (spec section 4): Hide tickers for the whole
@@ -51,7 +51,7 @@ export function SharePanel({ year, rows, hideTickers: hiddenAtStart, canKeep, ca
 
   const choice = (picked && choices[picked]) || { share: false, amounts: false };
   const src = picked ? imageHref(year, picked, hide, choice.amounts) : null;
-  const file = `invariant-wrapped-${year}-${picked}.png`;
+  const file = `invariant-recap-${year}-${picked}.png`;
   const kept = rows.every((r) => (choices[r.id]?.share ?? false) === r.choice.share && (choices[r.id]?.amounts ?? false) === r.choice.amounts) && hide === hiddenAtStart;
 
   const set = (id: string, next: Partial<ShareChoice>) => setChoices((c) => ({ ...c, [id]: { ...(c[id] ?? { share: false, amounts: false }), ...next } }));

@@ -397,7 +397,7 @@ price or payment code is added), and the public face is the demo.
   from Research, Hamza, 6 Nov 2026: "too many pages to choose from"), Rules
   (Methodology with its Evaluation view, `extras`, Triggers and kill
   signals, Trade check, Decision Log, Methodology to-do) and Reviews (Reviews
-  and Wrapped, Hamza, 16 Dec 2026); the
+  and Recap, Hamza, 16 Dec 2026, named Recap 19 Dec 2026); the
   person's order holds within a place, a place with one screen on draws it
   alone (Reviews), no More, and a screen no place names stays alone after
   them; then the search (`SearchButton`, below), the portfolio selector
@@ -2345,8 +2345,12 @@ price or payment code is added), and the public face is the demo.
   `npm run check:pdf` hold the shape; `npm run check:review-parity` reads
   a review against a week file from another system, on files kept outside
   this repository.
-- **Wrapped: the investing year as cards** (Hamza, 16 Dec 2026, the spec
-  "Invariant Wrapped: Year in Review", task T-20261216-1332). `/wrapped`
+- **Recap: the investing year as cards** (Hamza, 16 Dec 2026, the spec
+  "Invariant Wrapped: Year in Review", task T-20261216-1332; renamed Recap
+  wherever a person sees it, Hamza, 19 Dec 2026, while the code, the
+  screen and slot ids, the vault's `wrapped` file and the registry's
+  `wrapped_links` keep the old name, and `/wrapped` and `/w/[code]` only
+  redirect). `/recap`
   (screen `wrapped` under Reviews, `Gift`, shown `series`, slot
   `wrapped_cards`; `lib/wrapped.ts` pure, `lib/wrapped-run.ts` server-only,
   `components/wrapped/wrapped-card.tsx`): `wrappedOf` tells the year from
@@ -2386,8 +2390,8 @@ price or payment code is added), and the public face is the demo.
   `components/wrapped/share-image.tsx` (next/og, flexbox alone, `SHARE_SIZE`
   9:16, Inter and Plex Mono read from `public/fonts`); Share hands the PNG
   to `navigator.share` when `canShare` takes files, Save image downloads
-  it. The public link (`/w/[code]`, noindex, nothing in the demo or without
-  the registry, `/w/[code]/image` for its pictures and the chat preview) is
+  it. The public link (`/r/[code]`, noindex, nothing in the demo or without
+  the registry, `/r/[code]/image` for its pictures and the chat preview) is
   the registry's `wrapped_links` (`setWrappedLink`, `refreshWrappedLink`
   when the choices are kept, `wrappedByLink`, `forgetWrappedLinks` in
   `deleteAccount`): `publicWrapped`, the shared set in percent with every

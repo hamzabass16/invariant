@@ -147,21 +147,24 @@ if (y) {
   const back = yearOfPublic(pub);
   check("a public card draws with the link's own whole-book line", shareView(back, back.cards.find((c) => c.id === "vs_market")!, { hideTickers: false, amounts: false, allowAmounts: false, wholeLine: pub.wholeLine }).whole === pub.wholeLine);
 }
-check("the WhatsApp link carries the page and the words before it", whatsappHref("https://x.test/w/abc", 2026) === `https://wa.me/?text=${encodeURIComponent("My 2026 investing year, in percent: https://x.test/w/abc")}`);
+check("the WhatsApp link carries the page and the words before it", whatsappHref("https://x.test/r/abc", 2026) === `https://wa.me/?text=${encodeURIComponent("My 2026 investing year, in percent: https://x.test/r/abc")}`);
 check("a link's code is the shape randomBytes(18) makes", LINK_CODE.test("Qx3_-a9ZbcdEfGhIjKlMnOpQ") && !LINK_CODE.test("short") && !LINK_CODE.test("../../etc/passwd"));
 const picture = read("components/wrapped/share-image.tsx");
 check("the picture is drawn with flexbox alone, its faces read from the app's own fonts", !/display:\s*"grid"/.test(picture) && /public\/fonts/.test(picture) && /Not investment advice|NOT_ADVICE/.test(picture));
-const publicPage = read("app/w/[code]/page.tsx");
+const publicPage = read("app/r/[code]/page.tsx");
 check("the public page is not indexed, says it is not advice, offers to make one's own and opens nothing in the demo", /index: false/.test(publicPage) && /NOT_ADVICE/.test(publicPage) && /Make your own/.test(publicPage) && /storageMode\(\) === "demo"/.test(publicPage));
-const publicImage = read("app/w/[code]/image/route.ts");
+const publicImage = read("app/r/[code]/image/route.ts");
 check("the public picture never allows money", /allowAmounts: false/.test(publicImage) && !/allowAmounts: true/.test(publicImage));
 const panel = read("components/wrapped/share-panel.tsx");
 check("Share hands the picture to the system share sheet, with Save image beside it", /navigator\.canShare/.test(panel) && /navigator\.share/.test(panel) && /Save image/.test(panel) && /download=/.test(panel));
 check("deleting an account deletes its Wrapped links", /forgetWrappedLinks/.test(read("lib/beta-run.ts")) && /delete from wrapped_links where email/.test(read("lib/registry.ts")));
-check("the privacy page says what a Wrapped link keeps", /Wrapped link/i.test(read("app/privacy/page.tsx")));
+check("the privacy page says what a Recap link keeps", /Recap link/.test(read("app/privacy/page.tsx")));
 
 // --- Wiring -------------------------------------------------------------------------
-check("the Wrapped screen is in the ontology, on with a value series, its cards a slot", SCREENS.wrapped.href === "/wrapped" && SCREENS.wrapped.shown === "series" && SCREENS.wrapped.slots.includes("wrapped_cards") && !!SLOTS.wrapped_cards && SCREENS.wrapped.slots.includes("wrapped_story") && !!SLOTS.wrapped_story && SCREENS.wrapped.slots.includes("wrapped_share") && !!SLOTS.wrapped_share);
+check("the Wrapped screen is in the ontology, on with a value series, its cards a slot", SCREENS.wrapped.href === "/recap" && SCREENS.wrapped.shown === "series" && SCREENS.wrapped.slots.includes("wrapped_cards") && !!SLOTS.wrapped_cards && SCREENS.wrapped.slots.includes("wrapped_story") && !!SLOTS.wrapped_story && SCREENS.wrapped.slots.includes("wrapped_share") && !!SLOTS.wrapped_share);
+check("it shows as Recap: the menu, the page, the public page and the pictures' file name", SCREENS.wrapped.label === "Recap" && /title="Recap"/.test(read("app/(app)/recap/page.tsx")) && /Invariant Recap/.test(publicPage) && /invariant-recap-/.test(panel) && !/Wrapped/.test(SCREENS.wrapped.about + SLOTS.wrapped_cards.about + SLOTS.wrapped_story.about + SLOTS.wrapped_share.about));
+check("no visible Wrapped is left in the page, the public page or a card's words", ![read("app/(app)/recap/page.tsx"), publicPage].some((f) => /"[^"\n]*Wrapped[^"\n]*"|`[^`\n]*[Ww]rapped`|>[^<{\n]*Wrapped/.test(f.replace(/\/\*\*[\s\S]*?\*\//g, ""))) && !/, wrapped`/.test(read("lib/wrapped.ts")));
+check("an old /wrapped or /w link lands on Recap", /redirect\(`\/recap/.test(read("app/(app)/wrapped/page.tsx")) && /redirect\(`\/r\//.test(read("app/w/[code]/page.tsx")) && /\/r\/\$\{encodeURIComponent\(code\)\}\/image/.test(read("app/w/[code]/image/route.ts")));
 check("the vault keeps it under its own fixed name", (VAULT_KEYS as readonly string[]).includes("wrapped"));
 check("the privacy page says what the wrapped file keeps", /wrapped/i.test(read("app/privacy/page.tsx")) && /never shown unless you turn it on/.test(read("app/privacy/page.tsx")));
 check("the demo keeps nothing: the run writes only to a vault it opened", /ws\.mode === "demo" \? null/.test(read("lib/wrapped-run.ts")));

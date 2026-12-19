@@ -671,7 +671,7 @@ export function wrappedOf(i: WrappedInput): WrappedYear | null {
   // 29 The outro
   const vs = cards.find((c) => c.id === "vs_market");
   const disc = cards.find((c) => c.id === "discipline");
-  cards.push(card({ id: "outro", kicker: `Your ${year}, wrapped`, figure: bookReturn === null ? null : pctText(bookReturn), figureValue: bookReturn === null ? null : round(bookReturn), unit: bookReturn === null ? "text" : "pct", tone: toneOf(bookReturn), line: [archetype ? ARCHETYPES[archetype.id].name : null, vs?.needs ? null : vs?.line ?? null, disc && !disc.needs ? disc.line : null].filter(Boolean).join(" · "), detail: `${METHOD_LINE} ${NOT_ADVICE}` }));
+  cards.push(card({ id: "outro", kicker: `Your ${year} recap`, figure: bookReturn === null ? null : pctText(bookReturn), figureValue: bookReturn === null ? null : round(bookReturn), unit: bookReturn === null ? "text" : "pct", tone: toneOf(bookReturn), line: [archetype ? ARCHETYPES[archetype.id].name : null, vs?.needs ? null : vs?.line ?? null, disc && !disc.needs ? disc.line : null].filter(Boolean).join(" · "), detail: `${METHOD_LINE} ${NOT_ADVICE}` }));
 
   const order = new Map(CARD_IDS.map((id, k) => [id, k]));
   cards.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));

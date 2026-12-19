@@ -13,7 +13,7 @@ export type WrappedState = { error: string | null };
 async function guarded(fn: () => Promise<void>): Promise<WrappedState> {
   try {
     await fn();
-    revalidatePath("/wrapped");
+    revalidatePath("/recap");
     return { error: null };
   } catch (e) {
     if (e instanceof SyncError) {
@@ -47,7 +47,7 @@ async function keepChoices(year: number, choices: unknown, hideTickers: boolean)
   const vault = await openVault();
   const file = await vault.readJson("wrapped", wrappedFileSchema);
   const kept = file?.years.find((y) => y.year === year);
-  if (!file || !kept) throw new SyncError("That year is not kept yet. Open it on Wrapped first.", "wrapped year not kept");
+  if (!file || !kept) throw new SyncError("That year is not kept yet. Open it on Recap first.", "wrapped year not kept");
   const next = withShareChoices(kept, cleanChoices(choices), hideTickers === true);
   await vault.writeJson("wrapped", { ...file, years: file.years.map((y) => (y.year === year ? next : y)) });
   const { registryAvailable, refreshWrappedLink } = await import("@/lib/registry");
