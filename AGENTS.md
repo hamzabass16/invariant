@@ -136,7 +136,7 @@ price or payment code is added), and the public face is the demo.
   `npm run check:synthetic`, `npm run check:report`, `npm run check:vault`,
   `npm run check:statements`,
   `npm run check:import`, `npm run check:research`, `npm run check:analyst`,
-  `npm run check:markets`, `npm run check:earnings`, `npm run check:theses`, `npm run check:community`, `npm run check:agents`, `npm run check:model`, `npm run check:mcp`, `npm run check:pdf`, `npm run check:guard`,
+  `npm run check:markets`, `npm run check:earnings`, `npm run check:theses`, `npm run check:community`, `npm run check:agents`, `npm run check:model`, `npm run check:mcp`, `npm run check:pdf`, `npm run check:guard`, `npm run check:wrapped`,
   `npm run typecheck`, `npm run lint`, `npm run build` and `npm run smoke`
   before and after a change. Check 375px and 1440px, dark and light
   (`SMOKE_THEME=light`).
@@ -396,7 +396,8 @@ price or payment code is added), and the public face is the demo.
   Agents), Markets (Macro, Calendar, Screener, Top funds, Community; split
   from Research, Hamza, 6 Nov 2026: "too many pages to choose from"), Rules
   (Methodology with its Evaluation view, `extras`, Triggers and kill
-  signals, Trade check, Decision Log, Methodology to-do) and Reviews; the
+  signals, Trade check, Decision Log, Methodology to-do) and Reviews (Reviews
+  and Wrapped, Hamza, 16 Dec 2026); the
   person's order holds within a place, a place with one screen on draws it
   alone (Reviews), no More, and a screen no place names stays alone after
   them; then the search (`SearchButton`, below), the portfolio selector
@@ -2266,7 +2267,7 @@ price or payment code is added), and the public face is the demo.
   `lib/preferences.ts`, `lib/report.ts`, `lib/review.ts`, `lib/class-register.ts`, `lib/ontology-graph.ts`, `lib/parity.ts`, `lib/synthetic.ts`,
   `lib/draft-prompt.ts`, `lib/research.ts`, `lib/edgar-facts.ts`,
   `lib/research-prompt.ts`, `lib/analyst.ts`, `lib/model-provider.ts`, `lib/connections.ts`,
-  `lib/statements.ts`, `lib/inbox.ts`, `lib/correlation.ts`, `lib/market-day.ts`, `lib/treemap.ts`, `lib/macro-sources.ts`, `lib/economies.ts`, `lib/donut-layout.ts`, `lib/compose-book.ts`, `lib/nport.ts`, `lib/look-through.ts`, `lib/alerts.ts`, `lib/review-pdf.ts`, `lib/review-html.ts`, `lib/newsletters.ts`, `lib/market-recap.ts`, `lib/custom-data.ts`, `lib/earnings.ts`, `lib/earnings-call.ts`, `lib/deck-brief.ts`, `lib/earnings-deck.ts`, `lib/portfolios.ts`, `lib/brokers.ts`, `lib/live.ts`, `lib/return-chart.ts`, `lib/freshness.ts`, `lib/mcp.ts`, `lib/mcp-tools.ts`, `lib/mcp-auth.ts`, `lib/greeting.ts`, `lib/dcf.ts`, `lib/theses.ts`, `lib/community.ts`, `lib/thesis-review.ts`, `lib/figure-range.ts`, `lib/company-news.ts`, `lib/portfolio-pe.ts`, `lib/holding-made.ts`, `lib/dividends.ts`, `lib/valuation-history.ts`, `lib/company.ts`, `lib/stealth.ts`, `lib/podcasts.ts`, `lib/thesis-hunter.ts`, `lib/thesis-pdf.ts`, `lib/push.ts`, `lib/reach.ts`, `lib/investigate.ts`, `lib/reaction-history.ts`, `lib/bull-bear.ts`, `lib/thesis-scorecard.ts`, `lib/watchers.ts`, `lib/screen-words.ts`, `lib/mcp-research.ts`, `lib/screener-table.ts`, `lib/forward.ts`, `lib/peers.ts`, `lib/watch-reference.ts`, `lib/earnings-email.ts`, `lib/agents.ts`, `lib/research-agent.ts`, `lib/methodology-evaluation.ts`, `lib/value-map.ts`, `lib/perf-insights.ts`, `lib/econ-exposure.ts`, `lib/event-history.ts`, `lib/event-sensitivity.ts`, `lib/calendar-agent.ts`, `lib/macro-report.ts`, `lib/macro-deck.ts`, `lib/metric-info.ts`, `lib/models.ts`, `lib/deployment.ts`, `lib/time.ts`, `lib/jobs.ts`, `lib/log.ts`, `lib/planner.ts`, `lib/lens-agents.ts`, `lib/custom-agents.ts`, `lib/printed-figures.ts`, `lib/extended-hours.ts`, `lib/resonance.ts`, `lib/palette.ts`, `lib/cite.ts`, `lib/licences.ts`, `lib/improvements.ts`, `lib/credit-stress.ts`, `lib/flow-notes.ts`, `lib/calendar-links.ts`, `lib/plans.ts`, `lib/clubs.ts`, `lib/open-rules.ts`, `lib/invariant-skill.ts`, `lib/zip-store.ts`, `lib/receipts.ts`, `lib/fund-creeds.ts`, `lib/methodology-versions.ts`, `lib/shadow.ts`, `lib/public-calls.ts`, `lib/badge.ts`, `lib/mentors.ts`, `lib/ask-claude.ts`, `lib/etf-flows.ts`, `lib/flows.ts`, `lib/portfolio-grid.ts`, `lib/ecosystem.ts`, `lib/company-core.ts`, `lib/db-usage.ts`, `lib/wake.ts`, `lib/fund-prices.ts`, `lib/yahoo-fundamentals.ts` import nothing server-only. `lib/analyst-graph.ts`, `lib/judgement.ts`, `lib/rule-packs.ts`, `lib/marketplace.ts`, `lib/open-data.ts`, `lib/households.ts` hold no key and make no network call of their own;
+  `lib/statements.ts`, `lib/inbox.ts`, `lib/correlation.ts`, `lib/market-day.ts`, `lib/treemap.ts`, `lib/macro-sources.ts`, `lib/economies.ts`, `lib/donut-layout.ts`, `lib/compose-book.ts`, `lib/nport.ts`, `lib/look-through.ts`, `lib/alerts.ts`, `lib/review-pdf.ts`, `lib/review-html.ts`, `lib/newsletters.ts`, `lib/market-recap.ts`, `lib/custom-data.ts`, `lib/earnings.ts`, `lib/earnings-call.ts`, `lib/deck-brief.ts`, `lib/earnings-deck.ts`, `lib/portfolios.ts`, `lib/brokers.ts`, `lib/live.ts`, `lib/return-chart.ts`, `lib/freshness.ts`, `lib/mcp.ts`, `lib/mcp-tools.ts`, `lib/mcp-auth.ts`, `lib/greeting.ts`, `lib/dcf.ts`, `lib/theses.ts`, `lib/community.ts`, `lib/thesis-review.ts`, `lib/figure-range.ts`, `lib/company-news.ts`, `lib/portfolio-pe.ts`, `lib/holding-made.ts`, `lib/dividends.ts`, `lib/valuation-history.ts`, `lib/company.ts`, `lib/stealth.ts`, `lib/podcasts.ts`, `lib/thesis-hunter.ts`, `lib/thesis-pdf.ts`, `lib/push.ts`, `lib/reach.ts`, `lib/investigate.ts`, `lib/reaction-history.ts`, `lib/bull-bear.ts`, `lib/thesis-scorecard.ts`, `lib/watchers.ts`, `lib/screen-words.ts`, `lib/mcp-research.ts`, `lib/screener-table.ts`, `lib/forward.ts`, `lib/peers.ts`, `lib/watch-reference.ts`, `lib/earnings-email.ts`, `lib/agents.ts`, `lib/research-agent.ts`, `lib/methodology-evaluation.ts`, `lib/value-map.ts`, `lib/perf-insights.ts`, `lib/econ-exposure.ts`, `lib/event-history.ts`, `lib/event-sensitivity.ts`, `lib/calendar-agent.ts`, `lib/macro-report.ts`, `lib/macro-deck.ts`, `lib/metric-info.ts`, `lib/models.ts`, `lib/deployment.ts`, `lib/time.ts`, `lib/jobs.ts`, `lib/log.ts`, `lib/planner.ts`, `lib/lens-agents.ts`, `lib/custom-agents.ts`, `lib/printed-figures.ts`, `lib/extended-hours.ts`, `lib/resonance.ts`, `lib/palette.ts`, `lib/cite.ts`, `lib/licences.ts`, `lib/improvements.ts`, `lib/credit-stress.ts`, `lib/flow-notes.ts`, `lib/calendar-links.ts`, `lib/plans.ts`, `lib/clubs.ts`, `lib/open-rules.ts`, `lib/invariant-skill.ts`, `lib/zip-store.ts`, `lib/receipts.ts`, `lib/fund-creeds.ts`, `lib/methodology-versions.ts`, `lib/shadow.ts`, `lib/public-calls.ts`, `lib/badge.ts`, `lib/mentors.ts`, `lib/ask-claude.ts`, `lib/etf-flows.ts`, `lib/flows.ts`, `lib/portfolio-grid.ts`, `lib/ecosystem.ts`, `lib/company-core.ts`, `lib/db-usage.ts`, `lib/wake.ts`, `lib/fund-prices.ts`, `lib/yahoo-fundamentals.ts`, `lib/wrapped.ts` import nothing server-only. `lib/analyst-graph.ts`, `lib/judgement.ts`, `lib/rule-packs.ts`, `lib/marketplace.ts`, `lib/open-data.ts`, `lib/households.ts` hold no key and make no network call of their own;
   `lib/analyst-graph.ts` is the analyst's tool loop over a `send` the caller
   injects, not for client components.
   `lib/workspace.ts`, `lib/vault.ts`, `lib/review-page-run.ts`, `lib/review-pdf-run.ts`, `lib/agent-ledger.ts`, `lib/agents-run.ts`, `lib/model-catalog.ts`, `lib/user-drive.ts`,
@@ -2274,7 +2275,7 @@ price or payment code is added), and the public face is the demo.
   `lib/edgar.ts`, `lib/markets-feed.ts`, `lib/property-watch-run.ts`,
   `lib/ibkr-flex.ts`, `lib/snaptrade-api.ts`, `lib/etoro-api.ts`, `lib/filings-run.ts`, `lib/daily-sync.ts`, `lib/report-run.ts`, `lib/report-mail.ts`, `lib/registry.ts`,
   `lib/pdf-text.ts`, `lib/statements-run.ts`, `lib/inbox-mail.ts`, `lib/inbox-run.ts`, `lib/benchmarks-run.ts`, `lib/alerts-run.ts`, `lib/market-recap-run.ts`, `lib/custom-data-run.ts`, `lib/podcast-feed.ts`, `lib/podcasts-run.ts`, `lib/thesis-hunter-run.ts`, `lib/thesis-pdf-run.ts`, `lib/push-send.ts`, `lib/notifications-run.ts`,
-  `lib/inbox-tag.ts`, `lib/mcp-run.ts`, `lib/earnings-run.ts`, `lib/earnings-call-run.ts`, `lib/theses-run.ts`, `lib/thesis-review-run.ts`, `lib/company-news-run.ts`, `lib/company-run.ts`, `lib/words-run.ts`, `lib/mcp-research-run.ts`, `lib/research-agent-run.ts`, `lib/methodology-evaluation-run.ts`, `lib/perf-insights-run.ts`, `lib/study-run.ts`, `lib/calendar-run.ts`, `lib/calendar-agent-run.ts`, `lib/macro-report-run.ts`, `lib/catch-up.ts`, `lib/jobs-run.ts`, `lib/rate-limit.ts`, `lib/hosted-model.ts`, `lib/model-meter.ts`, `lib/improvements-run.ts`, `lib/github-ops.ts`, `lib/clubs-run.ts`, `lib/beta-run.ts`, `lib/fund-creeds-run.ts`, `lib/open-data-run.ts`, `lib/public-calls-run.ts`, `lib/judgement-run.ts`, `lib/ask-claude-run.ts`, `lib/etf-flows-run.ts`, `lib/flows-run.ts`, `lib/zip-read.ts`, `lib/ecosystem-run.ts`, `lib/company-core-run.ts`, `lib/neon-usage.ts`, `lib/wake-run.ts`, `lib/yahoo-fundamentals-run.ts` and `lib/auth.ts` are server-only.
+  `lib/inbox-tag.ts`, `lib/mcp-run.ts`, `lib/earnings-run.ts`, `lib/earnings-call-run.ts`, `lib/theses-run.ts`, `lib/thesis-review-run.ts`, `lib/company-news-run.ts`, `lib/company-run.ts`, `lib/words-run.ts`, `lib/mcp-research-run.ts`, `lib/research-agent-run.ts`, `lib/methodology-evaluation-run.ts`, `lib/perf-insights-run.ts`, `lib/study-run.ts`, `lib/calendar-run.ts`, `lib/calendar-agent-run.ts`, `lib/macro-report-run.ts`, `lib/catch-up.ts`, `lib/jobs-run.ts`, `lib/rate-limit.ts`, `lib/hosted-model.ts`, `lib/model-meter.ts`, `lib/improvements-run.ts`, `lib/github-ops.ts`, `lib/clubs-run.ts`, `lib/beta-run.ts`, `lib/fund-creeds-run.ts`, `lib/open-data-run.ts`, `lib/public-calls-run.ts`, `lib/judgement-run.ts`, `lib/ask-claude-run.ts`, `lib/etf-flows-run.ts`, `lib/flows-run.ts`, `lib/zip-read.ts`, `lib/ecosystem-run.ts`, `lib/company-core-run.ts`, `lib/neon-usage.ts`, `lib/wake-run.ts`, `lib/yahoo-fundamentals-run.ts`, `lib/wrapped-run.ts` and `lib/auth.ts` are server-only.
 - **Reviews are the methodology's slots, in HCMP's order.** The weekly and
   monthly review (`lib/review.ts`, pure; composed in `lib/report.ts`) follow
   the Reviews screen's slots in `lib/ontology.ts`: verdict (the worse of two
@@ -2344,6 +2345,63 @@ price or payment code is added), and the public face is the demo.
   `npm run check:pdf` hold the shape; `npm run check:review-parity` reads
   a review against a week file from another system, on files kept outside
   this repository.
+- **Wrapped: the investing year as cards** (Hamza, 16 Dec 2026, the spec
+  "Invariant Wrapped: Year in Review", task T-20261216-1332). `/wrapped`
+  (screen `wrapped` under Reviews, `Gift`, shown `series`, slot
+  `wrapped_cards`; `lib/wrapped.ts` pure, `lib/wrapped-run.ts` server-only,
+  `components/wrapped/wrapped-card.tsx`): `wrappedOf` tells the year from
+  the last close of the year before (or the series' first day) to the last
+  close in it, on the whole book (`ws.fullBook`), in `CARD_IDS` order:
+  against SPY and QQQ over the same days (`againstWords`: ahead or behind by
+  points, never "beat"), the number one by average weight, what carried and
+  what hurt in points of the average value, the biggest buy and sale as a
+  share of the book that day and its month alone, the rotation
+  (`rotationsOf`, `rotationOutcomes`), the best and worst exit by the closes
+  since, the deepest fall held through (`DIAMOND_MIN_FALL`), the months
+  (`monthlyGrid`), dividends, turnover and holding days (`matchLots`),
+  concentration, sectors, the rules kept (`resonanceOf`) and reasoned trades
+  (`reasonedTrades`), the clean streak (`lastBreachEnd`), a title
+  (`titleOf`) and the archetype (`archetypeOf`: `ARCHETYPES`' fixed rules,
+  the widest margin past its line, else the nearest, said so; never a
+  model). Weights through the year are today's shares less the fills since,
+  at each month end's close and today's rate. Percent and points only: a
+  card's money is `amount`, drawn nowhere until the share switches turn it
+  on, and a Decision Log reason naming an amount stays off the card. Every
+  return card (`RETURN_CARDS`) carries `wholeLine`. A book under
+  `FIRST_MONTHS_DAYS` is "Your first months". It opens on this year in
+  December, else the year before (`defaultYear`), is kept in the vault's
+  `wrapped` file once made (`withYear`, at most `MAX_WRAPPED_YEARS`) and
+  made again only once the book holds the year's last close
+  (`needsMaking`, `revisedAt`, the page says it changed); the closes are
+  read with the morning run's wait. The demo makes it from the showcase each
+  time and keeps nothing. Share choices (`share`, `hideTickers`,
+  `PRIVATE_BY_DEFAULT`, `ALWAYS_SHARED` keeps the headline in, `sharedCard`,
+  `withoutTickers`) are kept in the file. Share your year (slot
+  `wrapped_share`, `SharePanel` in `components/wrapped/share-panel.tsx`,
+  client, the actions in `app/(app)/wrapped/actions.ts`): Hide tickers,
+  each card's Share and Show the amount switches, the preview the picture
+  itself from `/api/wrapped/image` (`shareView`: every text through
+  `shareText`, `monthsOnly` then `maskMoney` last; the amount only when
+  turned on, `amountText`), drawn by `shareImageResponse` in
+  `components/wrapped/share-image.tsx` (next/og, flexbox alone, `SHARE_SIZE`
+  9:16, Inter and Plex Mono read from `public/fonts`); Share hands the PNG
+  to `navigator.share` when `canShare` takes files, Save image downloads
+  it. The public link (`/w/[code]`, noindex, nothing in the demo or without
+  the registry, `/w/[code]/image` for its pictures and the chat preview) is
+  the registry's `wrapped_links` (`setWrappedLink`, `refreshWrappedLink`
+  when the choices are kept, `wrappedByLink`, `forgetWrappedLinks` in
+  `deleteAccount`): `publicWrapped`, the shared set in percent with every
+  amount null whatever was chosen, `whatsappHref` beside it. Play your year
+  (`StoryLauncher` in `components/wrapped/story-launcher.tsx`, slot
+  `wrapped_story`, `?play=1` opens it) draws `StoryPlayer`
+  (`components/wrapped/story-player.tsx`, client): `storySteps` (the
+  cards the year could tell, in `STORY_STEPS`), full screen at 9:16 in a
+  portal over the page, a bar per screen, `STEP_MS` each, a tap on the
+  left third back and elsewhere on, held to pause, the arrow keys, Space
+  and Escape; one number counts up (`figureAt`) and one chart draws per
+  screen, and under reduced motion they only fade (`.story-fade`). No
+  confetti and nothing for trading more.
+  `npm run check:wrapped`.
 - **The app learns from fictional people, never from real ones.** The
   synthetic loop (`data/synthetic/`, `npm run check:synthetic`,
   `npm run synth:loop`) runs invented personas through the real pipeline and
@@ -3187,7 +3245,7 @@ price or payment code is added), and the public face is the demo.
 `npm run check:performance` · `npm run check:decisions` · `npm run check:library` · `npm run check:todo` · `npm run check:data` ·
 `npm run check:options` · `npm run check:exposure` · `npm run check:synthetic` ·
 `npm run check:report` · `npm run check:vault` · `npm run check:statements` · `npm run check:import` ·
-`npm run library:hcmp -- <methodology.json>` · `npm run check:research` · `npm run check:analyst` · `npm run check:markets` · `npm run check:earnings` · `npm run check:theses` · `npm run check:community` · `npm run check:agents` · `npm run check:model` · `npm run check:mcp` · `npm run check:pdf` · `npm run check:guard` · `npm run synth:loop -- [--dry-run] [--persona <id>]` ·
+`npm run library:hcmp -- <methodology.json>` · `npm run check:research` · `npm run check:analyst` · `npm run check:markets` · `npm run check:earnings` · `npm run check:theses` · `npm run check:community` · `npm run check:agents` · `npm run check:model` · `npm run check:mcp` · `npm run check:pdf` · `npm run check:guard` · `npm run check:wrapped` · `npm run synth:loop -- [--dry-run] [--persona <id>]` ·
 `npm run check:parity -- <target> <methodology> [book]` ·
 `npm run check:review-parity -- <book> <methodology> <week.json> [decisions.json] [--out report.md]` · `npm run smoke` ·
 `npm run typecheck` · `npm run lint`

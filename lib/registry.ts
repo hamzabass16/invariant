@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { CLUB_ROLES, MAX_CLUB_WATCH, MAX_CLUBS_PER_PERSON, alumnusSchema, bountySchema, bountyWinner, challengeSchema, clubWatchSchema, reviewSummary, type Alumnus, type Bounty, type BountyView, type Challenge, type ChallengeView, type ClubWatch, type ReviewSummary, MAX_COMPETITIONS, MAX_MEETINGS, MAX_MEMBERS, MAX_PITCHES, VOTES, boardSummarySchema, clubRecordSchema, clubSchema, competitionSchema, meetingSchema, normalInvite, pitchSchema, resultSchema, tradeSchema, type BoardSummary, type Club, type ClubRecord, type ClubRole, type Competition, type Entry, type LeagueRow, type Meeting, type MeetingView, type Member, type Pitch, type Result, type Tally, type Trade, type Vote, treasurySchema, type Treasury } from "@/lib/clubs";
 import { communityProfileSchema, type CommunityProfile } from "@/lib/community";
+import { LINK_CODE, publicWrappedSchema, type PublicWrapped } from "@/lib/wrapped";
 import { familyResultSchema, householdSchema, MAX_HOUSEHOLD, type FamilyResult, type Household, type MemberCard } from "@/lib/households";
 import { listingSchema, packListingSchema, type Listing, type ListingView, type PackListing, type PackListingView } from "@/lib/marketplace";
 import { MAX_OPEN_ASKS, mentorAskSchema, mentorOfferSchema, type MentorAsk, type MentorAskView, type MentorOffer } from "@/lib/mentors";
@@ -51,6 +52,12 @@ import { bucketConfigSchema, type BucketConfig } from "@/lib/user-bucket";
  *                      trades in a competition, in virtual money, never their
  *                      own. Leaving a club deletes the member's row and their
  *                      entries; deleting a club deletes all of it.
+ *   wrapped_links      a year of Invariant Wrapped a person chose to share
+ *                      by a link (lib/wrapped.ts, `publicWrapped`; Hamza,
+ *                      16 Dec 2026): the cards they left in the shared set,
+ *                      in percent and points, never an amount; the code
+ *                      hashed to find it and sealed to show it to them.
+ *                      Turning the link off deletes the row.
  *   company_figures    public company figures read from the SEC, one row per
  *                      company and kind (the screener's row, a company page's
  *                      read; Hamza, 23 Oct 2026: "Shared figures only"), so
@@ -318,6 +325,8 @@ function sql() {
     .then(() => q`alter table pitch_reviews add column if not exists note text`)
     .then(() => q`alter table households add column if not exists pack text`)
     .then(() => q`alter table household_members add column if not exists result jsonb`)
+    // Invariant Wrapped's public link (Hamza, 16 Dec 2026): a year's shared cards in percent, found by the link's hash, the code sealed to show its owner again.
+    .then(() => q`create table if not exists wrapped_links (email text not null, year int not null, link_hash text not null unique, link_sealed text not null, wrapped jsonb not null, updated_at timestamptz not null default now(), primary key (email, year))`)
     .then(() => undefined);
   return { q, ready };
 }
@@ -1015,6 +1024,49 @@ export async function cardByLink(code: string): Promise<CommunityProfile | null>
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(code)) return null;
   const rows = (await run((q) => q`select handle, profile, published_at, updated_at from community_profiles where link_hash = ${linkHash(code)}`)) as ProfileRow[];
   return rows[0] ? toProfile(rows[0]) : null;
+}
+
+// Invariant Wrapped's public link: one a person and year. The row holds the shared cards in percent alone (`publicWrapped`), never an amount; turning the link off deletes it.
+const wrappedHash = (code: string) => createHash("sha256").update(`wrapped-link\n${code.trim()}`).digest("hex");
+
+/** The person's link code for a year, or null when they have none. */
+export async function wrappedLinkOf(email: string, year: number): Promise<string | null> {
+  const rows = (await run((q) => q`select link_sealed from wrapped_links where email = ${email} and year = ${year}`)) as { link_sealed: string }[];
+  return rows[0] ? open(rows[0].link_sealed) : null;
+}
+
+/** Makes the year's link with these cards, or takes it down with null; a new code replaces the old, which stops working. */
+export async function setWrappedLink(email: string, year: number, code: string | null, wrapped: PublicWrapped | null): Promise<void> {
+  if (!code || !wrapped) {
+    await run((q) => q`delete from wrapped_links where email = ${email} and year = ${year}`);
+    return;
+  }
+  const valid = publicWrappedSchema.parse(wrapped);
+  await run(
+    (q) => q`
+    insert into wrapped_links (email, year, link_hash, link_sealed, wrapped, updated_at)
+    values (${email}, ${year}, ${wrappedHash(code)}, ${seal(code)}, ${JSON.stringify(valid)}::jsonb, now())
+    on conflict (email, year) do update set link_hash = excluded.link_hash, link_sealed = excluded.link_sealed, wrapped = excluded.wrapped, updated_at = now()`,
+  );
+}
+
+/** Lays the person's new choices on a link they already have; no link, nothing made. */
+export async function refreshWrappedLink(email: string, year: number, wrapped: PublicWrapped): Promise<void> {
+  const valid = publicWrappedSchema.parse(wrapped);
+  await run((q) => q`update wrapped_links set wrapped = ${JSON.stringify(valid)}::jsonb, updated_at = now() where email = ${email} and year = ${year}`);
+}
+
+/** The cards a link opens; null when the link is unknown or what it keeps no longer reads. */
+export async function wrappedByLink(code: string): Promise<PublicWrapped | null> {
+  if (!LINK_CODE.test(code)) return null;
+  const rows = (await run((q) => q`select wrapped from wrapped_links where link_hash = ${wrappedHash(code)}`)) as { wrapped: unknown }[];
+  const parsed = rows[0] ? publicWrappedSchema.safeParse(rows[0].wrapped) : null;
+  return parsed?.success ? parsed.data : null;
+}
+
+/** Deletes every Wrapped link a person made (Delete my account). */
+export async function forgetWrappedLinks(email: string): Promise<void> {
+  await run((q) => q`delete from wrapped_links where email = ${email}`);
 }
 
 /** Registers the fingerprints of theses' words; each keeps the time it was first seen, so a thesis can be shown to have been written by then. Returns each fingerprint's time. */

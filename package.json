@@ -13,6 +13,7 @@
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "check:guard": "tsx scripts/check-guard.ts",
+    "check:wrapped": "tsx scripts/check-wrapped.ts",
     "smoke": "tsx scripts/smoke.ts",
     "check:options": "tsx scripts/check-options.ts",
     "check:exposure": "tsx scripts/check-exposure.ts",

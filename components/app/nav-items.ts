@@ -1,4 +1,4 @@
-import { ArrowLeftRight, HandCoins, BriefcaseBusiness, Gavel, LayoutDashboard, Palette, SlidersHorizontal, Bell, CandlestickChart, BookOpenCheck, Bot, Building, Building2, Filter, CalendarClock, ClipboardCheck, Ellipsis, Eye, FlaskConical, Gauge, Globe, Inbox, Landmark, Layers, Lightbulb, LineChart, ListChecks, MessageSquareText, Presentation, Rocket, Scale, ScrollText, Search, Shuffle, Siren, Sun, Sunset, School, Users, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, HandCoins, BriefcaseBusiness, Gavel, LayoutDashboard, Palette, SlidersHorizontal, Bell, CandlestickChart, BookOpenCheck, Bot, Building, Building2, Filter, CalendarClock, ClipboardCheck, Ellipsis, Eye, FlaskConical, Gauge, Gift, Globe, Inbox, Landmark, Layers, Lightbulb, LineChart, ListChecks, MessageSquareText, Presentation, Rocket, Scale, ScrollText, Search, Shuffle, Siren, Sun, Sunset, School, Users, type LucideIcon } from "lucide-react";
 import type { Route } from "next";
 
 import { SCREEN_IDS, SCREENS, type ScreenId } from "@/lib/ontology";
@@ -41,6 +41,7 @@ const ICONS: Record<ScreenId, LucideIcon> = {
   todo: ListChecks,
   calendar: CalendarClock,
   reviews: Presentation,
+  wrapped: Gift,
   methodology: BookOpenCheck,
   options: Gauge,
   fixed_income: Landmark,
@@ -102,7 +103,7 @@ export type NavGroup = { id: NavGroupId; label: string; icon: LucideIcon; screen
  * what it asks of you) and Reviews, always in that order. Within a place
  * the person's own order holds (Customise); a screen in no place stands
  * alone after them; a place with one screen on draws that screen alone, so
- * Reviews is a link of its own.
+ * Reviews is a link of its own until Wrapped joins it (Hamza, 16 Dec 2026).
  */
 export const NAV_GROUPS: readonly NavGroup[] = [
   { id: "today", label: "Today", icon: Sun, screens: ["today", "notifications", "after_close"] },
@@ -110,7 +111,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   { id: "research", label: "Research", icon: FlaskConical, screens: ["companies", "watchlist", "theses", "earnings", "research", "analyst", "agents"] },
   { id: "markets", label: "Markets", icon: CandlestickChart, screens: ["markets", "flows", "calendar", "screener", "top_funds", "community", "clubs"] },
   { id: "rules", label: "Rules", icon: Gavel, screens: ["methodology", "signals", "check", "decisions", "todo"], extras: [{ after: "methodology", href: "/methodology?view=evaluation" as Route, label: "Evaluation", icon: Scale }] },
-  { id: "reviews", label: "Reviews", icon: Presentation, screens: ["reviews"] },
+  { id: "reviews", label: "Reviews", icon: Presentation, screens: ["reviews", "wrapped"] },
 ];
 
 export type NavEntry = { kind: "screen"; item: NavItem } | { kind: "group"; group: NavGroup; items: NavItem[] };

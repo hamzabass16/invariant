@@ -407,6 +407,14 @@
   .reveal-stack > *:nth-child(8) { animation-delay: 280ms; }
   .reveal-stack > *:nth-child(n + 9) { animation-delay: 320ms; }
 
+  /* A screen of the Wrapped story (Hamza, 16 Dec 2026): rises in; with reduced motion it only fades. */
+  .story-in {
+    animation: rise var(--dur-2) var(--ease-out-quint) both;
+  }
+  .story-fade {
+    animation: fade-in var(--dur-2) var(--ease-out-quint) both;
+  }
+
   /* A figure's value: lands with a short rise, slightly larger, then settles. */
   .figure-in {
     animation: settle var(--dur-3) var(--ease-out-quint) both;

@@ -36,7 +36,7 @@ jobs:
       - name: Checks
         run: |
           set -e
-          for c in guard setup screens performance decisions library todo options exposure data synthetic report vault statements import research analyst markets earnings theses community agents model mcp pdf; do
+          for c in guard setup screens performance decisions library todo options exposure data synthetic report vault statements import research analyst markets earnings theses community agents model mcp pdf wrapped; do
             echo "::group::check:$c"
             npm run -s check:$c
             echo "::endgroup::"

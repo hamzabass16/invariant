@@ -133,7 +133,7 @@ export async function unrecordEvent(email: string, kind: BetaEvent): Promise<voi
  * schedule and sealed token, their scheduled jobs, the Drive linked on
  * Welcome, their Community card, their clubs' memberships, entries, votes,
  * reviews and alumni line, their households, their marketplace listing and
- * the open data they gave, their AI spend, what they raised to improve the app and their five counts. Their
+ * the open data they gave, their Wrapped links, their AI spend, what they raised to improve the app and their five counts. Their
  * vault stays where it is, in their own Drive. An address on the allowlist
  * runs the deployment and is refused; so is the owner of a club, who
  * deletes the club first. A mail claim, a rate limit or an agent's monthly
@@ -151,6 +151,7 @@ export async function deleteAccount(email: string): Promise<void> {
     for (const h of await registry.myHouseholds(e)) await registry.leaveHousehold(h.id, e);
     await registry.unlist(e);
     await registry.forgetDonations(e);
+    await registry.forgetWrappedLinks(e);
     await registry.stopSharing(e);
     await registry.withdraw(e);
     await registry.dropBucket(e);
