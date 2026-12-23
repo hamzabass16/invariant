@@ -9,7 +9,7 @@ import { AskClaudeCard } from "@/components/app/ask-claude";
 import { AddToThesis } from "@/components/theses/add-to-thesis";
 import { askState } from "@/lib/ask-claude-run";
 import { ClaudeWrites } from "@/components/theses/claude-writes";
-import { partViews } from "@/lib/thesis-writes";
+import { DECIDED_SHOWN_DAYS, decidedSince, partViews } from "@/lib/thesis-writes";
 import { EvidenceList } from "@/components/theses/evidence-list";
 import { FigureGrid } from "@/components/theses/figure-grid";
 import { ResearchDocs } from "@/components/theses/research-docs";
@@ -97,7 +97,7 @@ export default async function MarketThesisPage({ params }: { params: Promise<{ i
       />
       <PageBody>
         {error ? <p className="mb-4 px-1 text-footnote text-danger">{error}</p> : null}
-        <ClaudeWrites writes={claudeWrites.file.pending.filter((p) => p.key === `market:${m.id}`).map((p) => ({ write: p, parts: partViews(file, p), href: null }))} />
+        <ClaudeWrites writes={claudeWrites.file.pending.filter((p) => p.key === `market:${m.id}`).map((p) => ({ write: p, parts: partViews(file, p), href: null }))} decided={decidedSince(claudeWrites.file, new Date(), DECIDED_SHOWN_DAYS).filter((d) => d.key === `market:${m.id}`)} />
         <div className="flow-cols">
           <div className="flow-col">
             <section id="thesis" className="mb-8 scroll-mt-20">

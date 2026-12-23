@@ -6,7 +6,7 @@ import { ActionForm } from "@/components/app/action-form";
 import { StatusPill } from "@/components/ui/status";
 import { cn } from "@/lib/utils";
 import { wordDiff } from "@/lib/thesis-review";
-import type { PartView, PendingWrite } from "@/lib/thesis-writes";
+import { decidedWords, type DecidedWrite, type PartView, type PendingWrite } from "@/lib/thesis-writes";
 import { longDate } from "@/lib/time";
 
 import { approveClaudeWriteAction, denyClaudeWriteAction } from "@/app/(app)/theses/actions";
@@ -22,17 +22,44 @@ import { approveClaudeWriteAction, denyClaudeWriteAction } from "@/app/(app)/the
  * edit or amend that thesis proposal for the updated one"). Nothing moves
  * until they choose.
  */
-export function ClaudeWrites({ writes, title = true }: { writes: { write: PendingWrite; parts: PartView[]; href: string | null }[]; title?: boolean }) {
-  if (!writes.length) return null;
+export function ClaudeWrites({ writes, decided = [], title = true }: { writes: { write: PendingWrite; parts: PartView[]; href: string | null }[]; decided?: DecidedWrite[]; title?: boolean }) {
+  if (!writes.length && !decided.length) return null;
   return (
     <section id="claude-writes" className="mb-8 scroll-mt-20" aria-label="Proposed by your Claude">
       {title ? <h2 className="section-header mb-3">Proposed by your Claude</h2> : null}
-      <div className="flex flex-col gap-4">
-        {writes.map((w) => (
-          <WriteCard key={w.write.id} pending={w.write} parts={w.parts} href={w.href} />
-        ))}
-      </div>
+      {writes.length ? (
+        <div className="flex flex-col gap-4">
+          {writes.map((w) => (
+            <WriteCard key={w.write.id} pending={w.write} parts={w.parts} href={w.href} />
+          ))}
+        </div>
+      ) : null}
+      {decided.length ? <DecidedList decided={decided} /> : null}
     </section>
+  );
+}
+
+/**
+ * What became of the proposals lately (Hamza, 23 Dec 2026): approved,
+ * partly or denied, here or by telling his Claude, so either side knows.
+ */
+function DecidedList({ decided }: { decided: DecidedWrite[] }) {
+  return (
+    <div className="mt-4">
+      <h3 className="mb-2 text-footnote font-semibold uppercase tracking-wide text-text-tertiary">Decided lately</h3>
+      <ul className="flex flex-col gap-1.5">
+        {decided.map((d) => (
+          <li key={d.id} className="flex flex-wrap items-baseline gap-x-2 text-footnote">
+            <StatusPill tone={d.outcome === "denied" ? "neutral" : d.outcome === "approved" ? "ok" : "info"}>{d.outcome === "denied" ? "Denied" : d.outcome === "approved" ? "Approved" : "Partly"}</StatusPill>
+            <span className="font-semibold">{d.name}</span>
+            <span className="text-text-secondary">
+              {decidedWords(d)} on {longDate(d.decidedAt.slice(0, 10))}
+              {d.said ? `, from "${d.said}"` : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

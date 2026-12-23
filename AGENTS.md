@@ -2894,7 +2894,19 @@ price or payment code is added), and the public face is the demo.
   person ticks the parts to keep, amends the thesis and the pathway
   (`chosenWrite`) and keeps it through `writeThesisInto`, or dismisses it; an
   evidence entry alone is applied at once, so a call read still reaches the
-  report. The other writes: `record_decision` (`decisionFromWrite`, `via:
+  report. The person may also decide by telling their own Claude (Hamza,
+  23 Dec 2026: "the user says approve or deny, and then it's done already on
+  invariant ... there should be a way for you to know that"):
+  `get_thesis_proposals` reads what waits, each part before and after, and
+  what was decided lately; `decide_thesis_proposal` approves (all parts or
+  those named) or denies one, only on the person's own words in the
+  conversation, quoted in `said`. The screen's Keep and Delete and the tool
+  share `decideThesisWriteInto` in `lib/theses-run.ts`, which applies the
+  kept parts through `writeThesisInto` and moves the proposal to the file's
+  `decided` list (`withDecidedWrite`: kept, left, amended, `where` app or
+  claude, at most `MAX_DECIDED_WRITES`), drawn as Decided lately under
+  Proposed by your Claude for `DECIDED_SHOWN_DAYS`. An agent key may read the
+  proposals (`theses:read`) and never decide one. The other writes: `record_decision` (`decisionFromWrite`, `via:
   "claude"`, never a day after today), `rate_finding` on what `get_findings`
   lists (`withRating`, and the improvement signal as the screen's rating),
   `get_studies_to_write` and `write_study` (the app's own writer's brief,

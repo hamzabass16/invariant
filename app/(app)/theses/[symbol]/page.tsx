@@ -13,7 +13,7 @@ import { AskClaudeCard } from "@/components/app/ask-claude";
 import { AddToThesis } from "@/components/theses/add-to-thesis";
 import { askState } from "@/lib/ask-claude-run";
 import { ClaudeWrites } from "@/components/theses/claude-writes";
-import { partViews } from "@/lib/thesis-writes";
+import { DECIDED_SHOWN_DAYS, decidedSince, partViews } from "@/lib/thesis-writes";
 
 import { DeckEmbed } from "@/components/theses/deck-embed";
 import { EvidenceList } from "@/components/theses/evidence-list";
@@ -145,7 +145,7 @@ export default async function ThesisPage({ params }: { params: Promise<{ symbol:
         } />
       <PageBody>
         {error ? <p className="mb-4 px-1 text-footnote text-danger">{error}</p> : null}
-        <ClaudeWrites writes={claudeWrites.file.pending.filter((p) => p.key === `stock:${symbol}`).map((p) => ({ write: p, parts: partViews(file, p), href: null }))} />
+        <ClaudeWrites writes={claudeWrites.file.pending.filter((p) => p.key === `stock:${symbol}`).map((p) => ({ write: p, parts: partViews(file, p), href: null }))} decided={decidedSince(claudeWrites.file, new Date(), DECIDED_SHOWN_DAYS).filter((d) => d.key === `stock:${symbol}`)} />
         <div className="mb-4 flex flex-wrap items-center gap-2 px-1 text-subhead text-text-secondary">
           {ws.shown.classes && w ? <ClassTag label={w.classId ? w.classLabel : null} full /> : null}
           {!f.held ? <StatusPill tone="neutral">Not held</StatusPill> : null}

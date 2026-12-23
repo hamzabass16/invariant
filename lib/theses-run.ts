@@ -8,7 +8,7 @@ import { EMPTY_THESES, evidenceChangedIn, latestReportFor, ownValuationOf, recor
 import { valuationDefaults } from "@/lib/valuation";
 import { listingRate } from "@/lib/markets-feed";
 import { localDay } from "@/lib/time";
-import { EMPTY_THESIS_WRITES, evidenceOnly, PART_WORDS, thesisWritesFileSchema, withPendingWrite } from "@/lib/thesis-writes";
+import { chosenWrite, EMPTY_THESIS_WRITES, evidenceOnly, PART_WORDS, thesisWritesFileSchema, withDecidedWrite, withPendingWrite, type DecidedWhere, type DecidedWrite, type PendingWrite, type WriteAmendments, type WritePart } from "@/lib/thesis-writes";
 
 /**
  * Applies what the person's own Claude wrote through the connector
@@ -100,4 +100,39 @@ export async function proposeThesisWriteInto(vault: Vault, write: ThesisWrite, n
   const { file, entry } = withPendingWrite(prev, theses, write, now);
   await vault.writeJson("thesis_writes", file);
   return { applied: false, subject: entry.name, parts: entry.parts.map((p) => PART_WORDS[p]), isNew: entry.isNew, replaced: prev.pending.some((p) => p.key === entry.key) };
+}
+
+export type ThesisDecision = {
+  /** The parts to keep; none denies the proposal. */
+  keep: ReadonlySet<WritePart>;
+  /** What the person changed on the screen before keeping it; none through Claude. */
+  amended?: WriteAmendments;
+  where: DecidedWhere;
+  /** The person's own words, as their Claude quoted them. */
+  said?: string | null;
+};
+
+/**
+ * Decides one proposal of the person's Claude, the one path the Theses
+ * screen's Keep and Delete and the connector's decide_thesis_proposal share
+ * (Hamza, 23 Dec 2026): the parts kept are applied through `writeThesisInto`,
+ * as write_thesis always applied them, and the proposal moves from pending to
+ * decided, with where it was decided, so either side can read what became of
+ * it. A proposal already decided says how and where, and nothing moves.
+ */
+export async function decideThesisWriteInto(vault: Vault, id: string, d: ThesisDecision, now: Date, holdings: readonly Holding[] = [], email: string | null = null): Promise<{ pending: PendingWrite; decided: DecidedWrite; outcome: ThesisWriteOutcome | null }> {
+  const file = (await vault.readJson("thesis_writes", thesisWritesFileSchema)) ?? EMPTY_THESIS_WRITES;
+  const pending = file.pending.find((p) => p.id === id);
+  if (!pending) {
+    const done = file.decided.find((x) => x.id === id);
+    if (done) throw new ThesisWriteProblem(`That proposal (${done.name}) was already ${done.outcome === "denied" ? "denied" : "approved"} ${done.where === "claude" ? "through Claude" : "on the Theses screen"} on ${done.decidedAt.slice(0, 10)}; nothing was changed.`);
+    throw new ThesisWriteProblem("No proposal by that id is waiting; it may have been replaced by a newer one for the same thesis.");
+  }
+  const w = chosenWrite(pending, d.keep, d.amended ?? {});
+  const amended = !!w && JSON.stringify(w) !== JSON.stringify(chosenWrite(pending, d.keep));
+  const outcome = w ? await writeThesisInto(vault, w, now, holdings, email) : null;
+  const kept = w ? pending.parts.filter((p) => d.keep.has(p)) : [];
+  const out = withDecidedWrite(file, pending, { kept, amended, where: d.where, said: d.said ?? null }, now.toISOString());
+  await vault.writeJson("thesis_writes", out.file);
+  return { pending, decided: out.decided, outcome };
 }

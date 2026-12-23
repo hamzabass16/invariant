@@ -22,7 +22,7 @@ import { CALIBRATION_DAYS, calibrationOf } from "@/lib/judgement";
 import { addDaysTo } from "@/lib/time";
 import { localDay, longDate } from "@/lib/time";
 import { HISTORY_DAYS } from "@/lib/valuation-history";
-import { claudeWriteHref, partViews } from "@/lib/thesis-writes";
+import { claudeWriteHref, DECIDED_SHOWN_DAYS, decidedSince, partViews } from "@/lib/thesis-writes";
 import { earningsFor, screen, thesesFor, thesisWritesFor } from "@/lib/workspace";
 
 export const metadata = { title: "Theses · Invariant" };
@@ -137,7 +137,7 @@ export default async function ThesesPage() {
         {error ? <p className="mb-4 px-1 text-footnote text-danger">{error}</p> : null}
         {claudeWrites.error ? <p className="mb-4 px-1 text-footnote text-danger">{claudeWrites.error}</p> : null}
         {/* What the person's own Claude proposed through write_thesis, every thesis's, waiting for them (Hamza, 9 Nov 2026). */}
-        <ClaudeWrites writes={claudeWrites.file.pending.map((p) => ({ write: p, parts: partViews(file, p), href: p.isNew ? null : claudeWriteHref(p) }))} />
+        <ClaudeWrites writes={claudeWrites.file.pending.map((p) => ({ write: p, parts: partViews(file, p), href: p.isNew ? null : claudeWriteHref(p) }))} decided={decidedSince(claudeWrites.file, new Date(), DECIDED_SHOWN_DAYS)} />
 
         {/* The prompt for the person's own Claude, above the theses and folded shut until the arrow opens it (Hamza, 19 Oct 2026). */}
         {ws.mode !== "demo" || folders.length ? <ClaudePromptCard id="fill" title="Fill the theses in with your own Claude" intro={owed.length ? `${owed.length} ${owed.length === 1 ? "holding has" : "holdings have"} no thesis yet. Your Claude reads each one's figures, filings, class and rules through the Invariant connector and writes the thesis for you to review.` : "Every holding has a thesis. Your Claude can still write one over again, or add the market theses, through the Invariant connector."} steps={FILL_STEPS} prompt={fillThesesPrompt(owed, markets.length > 0)} demo={ws.mode === "demo"} /> : null}

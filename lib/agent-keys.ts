@@ -14,7 +14,7 @@
  *
  * Least privilege: the three reads by default, the two writes only when
  * ticked. No scope offers the tools that change the person's own words or
- * rules (write_thesis, edit_evidence, propose_methodology, record_decision,
+ * rules (write_thesis, decide_thesis_proposal, edit_evidence, propose_methodology, record_decision,
  * rate_finding, write_study, report_price_checks, propose_newsletter_senders):
  * those stay with their own Claude through the connector's sign-in.
  *
@@ -36,8 +36,8 @@ export const AGENT_SCOPES = [
   {
     id: "theses:read",
     title: "Read the theses",
-    words: "Every stock and market thesis, its pillars read today, and the research documents on them.",
-    tools: ["get_theses", "get_research_to_lay_out"],
+    words: "Every stock and market thesis, its pillars read today, the research documents on them, and what your Claude proposed to them with whether you approved or denied it.",
+    tools: ["get_theses", "get_thesis_proposals", "get_research_to_lay_out"],
     writes: false,
   },
   {

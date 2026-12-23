@@ -102,7 +102,7 @@ const KEY_LEAK = /console\.\w+\([^)]*(anthropicKey|apiKey|ibkrFlex|consumerKey|u
 const INBOX_WRITE = /\.(messageFlagsAdd|messageFlagsSet|messageFlagsRemove|messageMove|messageCopy|messageDelete|append|mailboxCreate|mailboxDelete|mailboxRename|expunge|setFlagColor)\(/;
 const DEPLOYMENT_KEY = /process\.env\.(ANTHROPIC_API_KEY|MODEL_API_KEY|OPENAI_API_KEY)/;
 // The MCP server only reads: no vault write, no Decision Log or alert change, no mail, no model.
-const MCP_WRITERS = ["write_thesis", "edit_evidence", "propose_newsletter_senders", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "add_research", "write_research", "report_price_checks", "mark_delivered", "add_research_note"];
+const MCP_WRITERS = ["write_thesis", "decide_thesis_proposal", "edit_evidence", "propose_newsletter_senders", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "add_research", "write_research", "report_price_checks", "mark_delivered", "add_research_note"];
 const MCP_FILE = /^(lib\/mcp[\w-]*\.ts|app\/api\/mcp\/|app\/mcp\/|app\/\.well-known\/)/;
 const MCP_WRITE = /\.(writeJson|saveDocument|removeFile)\(|\bsave[A-Z]\w*\(|\b(sendReport|sendAlerts|callModel|askAnalyst|runAnalyst|withDecision|withoutDecision|markEmailed|dismiss)\(|from\s+["']@\/lib\/(report-mail|methodology-draft|analyst-agent|user-drive|user-onedrive|user-bucket)["']/;
 
@@ -164,8 +164,8 @@ for (const file of ROOTS.flatMap(walk)) {
     const fromInboxRun = text.match(/import \{([^}]*)\} from ["']@\/lib\/inbox-run["']/);
     if (fromInboxRun && (rel !== "lib/mcp-run.ts" || fromInboxRun[1].trim() !== "proposeNewsletterSenders")) hits.push(`${file}: imports ${fromInboxRun[1].trim()} from lib/inbox-run (the MCP server's writes are proposeNewsletterSenders and proposeThesisWriteInto, in lib/mcp-run.ts)`);
     const fromThesesRun = text.match(/import \{([^}]*)\} from ["']@\/lib\/theses-run["']/);
-    if (fromThesesRun && (rel !== "lib/mcp-run.ts" || fromThesesRun[1].trim() !== "editEvidenceInto, proposeThesisWriteInto")) hits.push(`${file}: imports ${fromThesesRun[1].trim()} from lib/theses-run (write_thesis proposes, through proposeThesisWriteInto, and edit_evidence corrects Claude's own entries, through editEvidenceInto, in lib/mcp-run.ts)`);
-    if (rel === "lib/mcp-run.ts" && ((text.match(/\beditEvidenceInto\(/g) ?? []).length !== 1 || (text.match(/\bproposeThesisWriteInto\(/g) ?? []).length !== 1)) hits.push(`${file}: the theses are written once each, by proposeThesisWriteInto and editEvidenceInto`);
+    if (fromThesesRun && (rel !== "lib/mcp-run.ts" || fromThesesRun[1].trim() !== "decideThesisWriteInto, editEvidenceInto, proposeThesisWriteInto")) hits.push(`${file}: imports ${fromThesesRun[1].trim()} from lib/theses-run (write_thesis proposes, through proposeThesisWriteInto, decide_thesis_proposal records the person's own decision, through decideThesisWriteInto, and edit_evidence corrects Claude's own entries, through editEvidenceInto, in lib/mcp-run.ts)`);
+    if (rel === "lib/mcp-run.ts" && ((text.match(/\beditEvidenceInto\(/g) ?? []).length !== 1 || (text.match(/\bproposeThesisWriteInto\(/g) ?? []).length !== 1 || (text.match(/\bdecideThesisWriteInto\(/g) ?? []).length !== 1)) hits.push(`${file}: the theses are written once each, by proposeThesisWriteInto, decideThesisWriteInto and editEvidenceInto`);
     const fromResearchRun = text.match(/import \{([^}]*)\} from ["']@\/lib\/thesis-research-run["']/);
     if (fromResearchRun && (rel !== "lib/mcp-run.ts" || fromResearchRun[1].trim() !== "keepWrittenResearchInto, researchToLayOut, writeResearchLayoutInto")) hits.push(`${file}: imports ${fromResearchRun[1].trim()} from lib/thesis-research-run (a written report kept and a research document's layout only, in lib/mcp-run.ts)`);
     const fromStudyRun = text.match(/import \{([^}]*)\} from ["']@\/lib\/study-run["']/);

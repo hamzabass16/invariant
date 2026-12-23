@@ -40,6 +40,7 @@ Invariant keeps a person's investment methodology as rules, classes and figures 
 | Why I bought or sold | \`get_decision_log\` |
 | The last weekly or monthly review | \`get_latest_review\` |
 | A thesis, a pillar, a kill signal | \`get_theses\` |
+| Whether a thesis proposal is still waiting, or was approved or denied | \`get_thesis_proposals\` |
 | A company's filed figures | \`get_edgar_facts\` |
 | Anything else they wrote down | \`search_vault\` |
 
@@ -48,6 +49,7 @@ Invariant keeps a person's investment methodology as rules, classes and figures 
 These tools write to the person's own vault, each shown to them, and nothing else is ever written:
 
 - \`write_thesis\` proposes a change to one of their theses, which waits on the Theses screen until they keep the parts they want; an evidence entry alone is added at once. Call \`get_theses\` first and keep their words where they did not ask for a change.
+- \`decide_thesis_proposal\` approves or denies a proposal that waits for them, only when they tell you to in the conversation, after \`get_thesis_proposals\` showed them what it changes; quote their words in \`said\`. Never decide one for them.
 - \`edit_evidence\` corrects or takes off an evidence entry you added to a thesis, by the id \`get_theses\` shows in brackets, when they ask; their own notes are theirs to change.
 - \`record_decision\` files what they decided, and why, in their Decision Log, in their words. Never decide for them.
 - \`rate_finding\` keeps their rating of an agent's finding (\`get_findings\` lists them), only as they gave it.

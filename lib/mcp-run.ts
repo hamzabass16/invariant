@@ -11,7 +11,8 @@ import { SyncError } from "@/lib/sync-error";
 import { localDay } from "@/lib/time";
 import { vaultForMcp, type Vault } from "@/lib/vault";
 import { proposeNewsletterSenders } from "@/lib/inbox-run";
-import { editEvidenceInto, proposeThesisWriteInto } from "@/lib/theses-run";
+import { EMPTY_THESIS_WRITES, thesisWritesFileSchema, type ThesisWritesFile } from "@/lib/thesis-writes";
+import { decideThesisWriteInto, editEvidenceInto, proposeThesisWriteInto } from "@/lib/theses-run";
 import { studiesToWrite, writeStudySectionsInto, type StudyContext } from "@/lib/study-run";
 import { keepWrittenResearchInto, researchToLayOut, writeResearchLayoutInto } from "@/lib/thesis-research-run";
 import { decisionFromWrite, decisionsFileSchema, DecisionWriteProblem, withDecision } from "@/lib/decisions";
@@ -120,7 +121,7 @@ async function keepAlerts(vault: Vault, change: (prev: AlertsFile | null) => Ale
   return file;
 }
 
-function sourceOf(ws: Workspace, reports: ReportsFile | null, vault: Vault | null, theses: ThesesFile | null, earnings: EarningsFile | null, calendar: EarningsEntry[] | null, agents: AgentFiles, agent: CallingAgent | null = null): McpSource {
+function sourceOf(ws: Workspace, reports: ReportsFile | null, vault: Vault | null, theses: ThesesFile | null, earnings: EarningsFile | null, calendar: EarningsEntry[] | null, agents: AgentFiles, agent: CallingAgent | null = null, thesisWrites: ThesisWritesFile | null = null): McpSource {
   const demo = vault === null;
   const held = new Set((ws.fullBook?.holdings ?? []).map((h) => h.symbol.toUpperCase()));
   const study = vault ? studyContextOf(ws) : null;
@@ -152,6 +153,15 @@ function sourceOf(ws: Workspace, reports: ReportsFile | null, vault: Vault | nul
           return r.applied ? { pending: false, subject: r.outcome.subject, changed: r.outcome.changed, created: r.outcome.created } : { pending: true, subject: r.subject, parts: r.parts, isNew: r.isNew, replaced: r.replaced };
         }
       : null,
+    thesisWrites,
+    // The person's own decision, told to their own Claude (Hamza, 23 Dec 2026); never a key's.
+    decideThesisWrite:
+      vault && !agent
+        ? async (id, keep, said) => {
+            const r = await decideThesisWriteInto(vault, id, { keep: new Set(keep), where: "claude", said }, new Date(), ws.fullBook?.holdings ?? [], ws.operator.email);
+            return { pending: r.pending, decided: r.decided, changed: r.outcome?.changed ?? null };
+          }
+        : null,
     editEvidence: vault ? (on, id, change) => editEvidenceInto(vault, on, id, change, new Date(), ws.operator.email) : null,
     proposeMethodology: vault
       ? async (draft) => {
@@ -270,12 +280,13 @@ export async function mcpSource(grant: Pick<Grant, "email" | "provider" | "refre
     vault.readJson("theses", thesesFileSchema).then((f) => f ?? EMPTY_THESES, (e: unknown) => (e instanceof SyncError ? e.message : "The theses file could not be read just now.")),
     vault.readJson("earnings", earningsFileSchema).then((f) => f ?? EMPTY_EARNINGS, () => null),
   ]);
-  const [researchCache, hunter, feedback] = await Promise.all([
+  const [researchCache, hunter, feedback, thesisWrites] = await Promise.all([
     vault.readJson("research_cache", researchCacheSchema).catch(() => null),
     vault.readJson("thesis_hunter", thesisHunterFileSchema).catch(() => null),
     vault.readJson("agent_feedback", agentFeedbackSchema).catch(() => null),
+    vault.readJson("thesis_writes", thesisWritesFileSchema).then((f) => f ?? EMPTY_THESIS_WRITES, () => null),
   ]);
-  const src = sourceOf(ws, reports, vault, typeof theses === "string" ? null : theses, earnings, await followedDates(ws), { researchCache, hunter, feedback }, agent);
+  const src = sourceOf(ws, reports, vault, typeof theses === "string" ? null : theses, earnings, await followedDates(ws), { researchCache, hunter, feedback }, agent, thesisWrites);
   if (typeof theses === "string") src.notes.push(`The theses were not read: ${theses}`);
   return src;
 }

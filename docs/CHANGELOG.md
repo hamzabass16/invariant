@@ -1,5 +1,12 @@
 # Changelog
 
+## 23 Dec 2026 (approve or deny a thesis proposal by telling your Claude)
+
+- When your Claude proposes a change to a thesis, you can now tell it to approve or deny the proposal, or keep only some parts, and it is done in Invariant at once, as Keep and Delete on the Theses screen do. Your Claude shows you what the proposal changes first and quotes your words with the decision.
+- Your Claude can now see whether a proposal is still waiting or was already approved or denied, here or on the Theses screen.
+- The Theses screen and each thesis page list what was decided in the last 14 days, and where: on the screen or through Claude.
+- An agent connected with a key can read the proposals and what became of them, and cannot decide one.
+
 ## 23 Dec 2026 (your own agents, and alerts through them)
 
 - Account settings has Agents: make a key for an agent of your own, such as one that writes to you on WhatsApp, tick what it may do (read the portfolio, the theses, the alerts; add research notes; confirm alerts delivered), copy the key once, and revoke it at any time. Each key's last calls are listed under it.

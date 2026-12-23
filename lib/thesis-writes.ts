@@ -83,10 +83,45 @@ export const pendingWriteSchema = z.object({
 });
 export type PendingWrite = z.infer<typeof pendingWriteSchema>;
 
+/**
+ * Where a proposal was decided (Hamza, 23 Dec 2026: "the user says approve or
+ * deny, and then it's done already on invariant ... there should be a way for
+ * you to know that"): on the Theses screen, or by the person telling their own
+ * Claude, which records it through the connector's decide_thesis_proposal.
+ */
+export const DECIDED_WHERE = ["app", "claude"] as const;
+export type DecidedWhere = (typeof DECIDED_WHERE)[number];
+
+/** A proposal once decided: what it was, what was kept, where and when; never the words again, which the thesis or the bin now hold. */
+export const decidedWriteSchema = z.object({
+  id: z.string().max(40),
+  key: z.string().max(60),
+  name: z.string().max(120),
+  /** When it was proposed, and when it was decided. */
+  at: z.string(),
+  decidedAt: z.string(),
+  outcome: z.enum(["approved", "partly", "denied"]),
+  kept: z.array(z.enum(WRITE_PARTS)).max(WRITE_PARTS.length),
+  left: z.array(z.enum(WRITE_PARTS)).max(WRITE_PARTS.length),
+  /** Whether any kept part was amended before it was kept (the screen's Amend). */
+  amended: z.boolean().default(false),
+  where: z.enum(DECIDED_WHERE),
+  /** The person's own words, as their Claude quoted them, when it was decided through Claude. */
+  said: z.string().max(200).nullable().default(null),
+});
+export type DecidedWrite = z.infer<typeof decidedWriteSchema>;
+
 export const MAX_PENDING_WRITES = 40;
-export const thesisWritesFileSchema = z.object({ version: z.literal(1), pending: z.array(pendingWriteSchema).max(MAX_PENDING_WRITES), updated: z.string() });
+export const MAX_DECIDED_WRITES = 40;
+export const thesisWritesFileSchema = z.object({
+  version: z.literal(1),
+  pending: z.array(pendingWriteSchema).max(MAX_PENDING_WRITES),
+  /** The proposals decided lately, newest first; a file kept before 23 Dec 2026 has none. */
+  decided: z.array(decidedWriteSchema).max(MAX_DECIDED_WRITES).default([]),
+  updated: z.string(),
+});
 export type ThesisWritesFile = z.infer<typeof thesisWritesFileSchema>;
-export const EMPTY_THESIS_WRITES: ThesisWritesFile = { version: 1, pending: [], updated: "" };
+export const EMPTY_THESIS_WRITES: ThesisWritesFile = { version: 1, pending: [], decided: [], updated: "" };
 
 /** The fields of a write that make up each part. */
 const PART_FIELDS: Record<WritePart, readonly string[]> = {
@@ -129,7 +164,7 @@ export function withPendingWrite(file: ThesisWritesFile | null, theses: ThesesFi
   const replaces = older ? { at: older.at, count: (older.replaces?.count ?? 0) + 1 } : null;
   const entry = pendingWriteSchema.parse({ id: `w${at.replace(/\D/g, "").slice(2, 16)}`, key, name: s.kind === "stock" ? s.symbol : s.title.slice(0, 120), isNew, at, parts: partsOf(write), write, replaces });
   const pending = [entry, ...(file?.pending ?? []).filter((p) => p.key !== key)].slice(0, MAX_PENDING_WRITES);
-  return { file: thesisWritesFileSchema.parse({ version: 1, pending, updated: at }), entry };
+  return { file: thesisWritesFileSchema.parse({ version: 1, pending, decided: file?.decided ?? [], updated: at }), entry };
 }
 
 /** The thesis page a pending write belongs on, from its key. */
@@ -140,8 +175,54 @@ export function pendingWriteFor(file: ThesisWritesFile | null, s: WriteSubject):
 }
 
 export function withoutPendingWrite(file: ThesisWritesFile | null, id: string, now: string): ThesisWritesFile {
-  return thesisWritesFileSchema.parse({ version: 1, pending: (file?.pending ?? []).filter((p) => p.id !== id), updated: now });
+  return thesisWritesFileSchema.parse({ version: 1, pending: (file?.pending ?? []).filter((p) => p.id !== id), decided: file?.decided ?? [], updated: now });
 }
+
+/** How a decision reads: every part kept is approved, some is partly, none is denied. */
+export function outcomeOf(parts: readonly WritePart[], kept: readonly WritePart[]): DecidedWrite["outcome"] {
+  if (!kept.length) return "denied";
+  return parts.every((p) => kept.includes(p)) ? "approved" : "partly";
+}
+
+/**
+ * The file once a pending write is decided: taken off the pending list and
+ * kept on the decided one, newest first, the oldest falling off past the limit.
+ * `kept` is the parts applied, none for a denial.
+ */
+export function withDecidedWrite(file: ThesisWritesFile | null, p: PendingWrite, d: { kept: readonly WritePart[]; amended: boolean; where: DecidedWhere; said: string | null }, now: string): { file: ThesisWritesFile; decided: DecidedWrite } {
+  const kept = p.parts.filter((x) => d.kept.includes(x));
+  const decided = decidedWriteSchema.parse({
+    id: p.id,
+    key: p.key,
+    name: p.name,
+    at: p.at,
+    decidedAt: now,
+    outcome: outcomeOf(p.parts, kept),
+    kept,
+    left: p.parts.filter((x) => !kept.includes(x)),
+    amended: kept.length > 0 && d.amended,
+    where: d.where,
+    said: d.where === "claude" && d.said ? d.said.trim().slice(0, 200) || null : null,
+  });
+  const rest = withoutPendingWrite(file, p.id, now);
+  return { file: thesisWritesFileSchema.parse({ ...rest, decided: [decided, ...rest.decided.filter((x) => x.id !== p.id)].slice(0, MAX_DECIDED_WRITES) }), decided };
+}
+
+/** A decision in words: what became of the proposal, where, and when. */
+export function decidedWords(d: DecidedWrite): string {
+  const parts = (xs: readonly WritePart[]) => xs.map((x) => PART_WORDS[x].toLowerCase()).join(", ");
+  const what = d.outcome === "denied" ? "Denied" : d.outcome === "approved" ? `Approved${d.amended ? " with amendments" : ""} (${parts(d.kept)})` : `Partly approved${d.amended ? " with amendments" : ""}: kept ${parts(d.kept)}, left ${parts(d.left)}`;
+  return `${what}, ${d.where === "claude" ? "through Claude" : "on the Theses screen"}`;
+}
+
+/** The decisions of the last `days` days, newest first. */
+export function decidedSince(file: ThesisWritesFile | null, now: Date, days: number): DecidedWrite[] {
+  const from = now.getTime() - days * 86_400_000;
+  return (file?.decided ?? []).filter((d) => Date.parse(d.decidedAt) >= from);
+}
+
+/** Days the Theses screen lists what was decided. */
+export const DECIDED_SHOWN_DAYS = 14;
 
 /**
  * What the person changed on a proposal before keeping it: the words of any

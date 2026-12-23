@@ -11,15 +11,15 @@ import { recordFields, type HoldingRecord } from "@/lib/holdings";
 import { checkCompany, familyOf, subjectBook } from "@/lib/research";
 import { deriveScreens } from "@/lib/screen-data";
 import { SyncError } from "@/lib/sync-error";
-import { basketFrom, EMPTY_THESIS, MARKET_THESIS_LIMIT_WORDS, marketThesisFor, marketThesisId, marketThesisSchema, MAX_BASKET, MAX_MARKET_THESES, MAX_PILLARS, MAX_WATCH, pillarFieldOk, thesisFor, thesisSchema, withEvidence, withEvidenceEdited, withMarketThesis, withoutEvidence, withThesis, type MarketThesis, type Thesis } from "@/lib/theses";
+import { basketFrom, EMPTY_THESIS, MARKET_THESIS_LIMIT_WORDS, marketThesisFor, marketThesisId, marketThesisSchema, MAX_BASKET, MAX_MARKET_THESES, MAX_PILLARS, MAX_WATCH, pillarFieldOk, thesisFor, thesisSchema, ThesisWriteProblem, withEvidence, withEvidenceEdited, withMarketThesis, withoutEvidence, withThesis, type MarketThesis, type Thesis } from "@/lib/theses";
 import { applyProposal, decisionsFrom, methodologyView, proposalFor, proposalKey, standingOf, withoutProposal, type MethodologyView, type Standing, type Subject } from "@/lib/thesis-review";
 import { localDay } from "@/lib/time";
 import { ownValuationFrom, runValuation, valuationInputsSchema } from "@/lib/valuation";
 import { huntKey, withDismissed } from "@/lib/thesis-hunter";
 import { researchKey } from "@/lib/thesis-research";
-import { chosenWrite, claudeWriteHref, withoutPendingWrite, WRITE_PARTS, type PendingWrite, type ThesisWritesFile, type WriteAmendments, type WritePart } from "@/lib/thesis-writes";
-import type { Vault } from "@/lib/vault";
-import { getWorkspace, saveRecords, saveTheses, saveThesisHunter, saveThesisProposals, thesesFor, thesisHunterFor, thesisProposalsFor, thesisWritesFor } from "@/lib/workspace";
+import { claudeWriteHref, WRITE_PARTS, type WriteAmendments, type WritePart } from "@/lib/thesis-writes";
+import type { ThesisDecision } from "@/lib/theses-run";
+import { getWorkspace, saveRecords, saveTheses, saveThesisHunter, saveThesisProposals, thesesFor, thesisHunterFor, thesisProposalsFor } from "@/lib/workspace";
 
 export type ThesisState = { error: string | null };
 
@@ -583,36 +583,27 @@ function amendmentsFrom(form: FormData): WriteAmendments {
   return a;
 }
 
-/** Keeps the parts of a write the person ticked, each as they amended it, then drops it from the pending list. */
+/** Keeps the parts of a write the person ticked, each as they amended it, and records it as decided on the screen. */
 export async function approveClaudeWriteAction(_prev: ThesisState, form: FormData): Promise<ThesisState> {
-  return guardedClaudeWrite(form, async (pending, rest, vault, ws) => {
-    const keep = new Set(form.getAll("keep").map(String).filter((p): p is WritePart => (WRITE_PARTS as readonly string[]).includes(p)));
-    const w = chosenWrite(pending, keep, amendmentsFrom(form));
-    if (w) {
-      const { writeThesisInto } = await import("@/lib/theses-run");
-      await writeThesisInto(vault, w, new Date(), ws.fullBook?.holdings ?? [], ws.operator.email);
-    }
-    await vault.writeJson("thesis_writes", rest);
-  });
+  const keep = new Set(form.getAll("keep").map(String).filter((p): p is WritePart => (WRITE_PARTS as readonly string[]).includes(p)));
+  return decideClaudeWrite(form, { keep, amended: amendmentsFrom(form), where: "app" });
 }
 
-/** Deletes what Claude proposed, the updated proposal with what it carried over; the thesis stays as it is. */
+/** Deletes what Claude proposed, the updated proposal with what it carried over, and records it as denied; the thesis stays as it is. */
 export async function denyClaudeWriteAction(_prev: ThesisState, form: FormData): Promise<ThesisState> {
-  return guardedClaudeWrite(form, async (_pending, rest, vault) => {
-    await vault.writeJson("thesis_writes", rest);
-  });
+  return decideClaudeWrite(form, { keep: new Set(), where: "app" });
 }
 
-async function guardedClaudeWrite(form: FormData, fn: (pending: PendingWrite, rest: ThesisWritesFile, vault: Vault, ws: Awaited<ReturnType<typeof getWorkspace>>) => Promise<void>): Promise<ThesisState> {
+/** The screen's side of `decideThesisWriteInto`, the path the connector's decide_thesis_proposal takes too. */
+async function decideClaudeWrite(form: FormData, d: ThesisDecision): Promise<ThesisState> {
   try {
     const ws = await getWorkspace();
     if (ws.mode !== "drive") throw new SyncError("The demo's theses are fictional and read-only.", "claude write in demo");
-    const { file, error } = await thesisWritesFor(ws);
-    if (error) throw new SyncError(error, "thesis writes read");
-    const pending = file.pending.find((p) => p.id === str(form, "id"));
-    if (!pending) throw new SyncError("That proposal is no longer pending; the page may be out of date.", "claude write missing");
-    const { openVault } = await import("@/lib/vault");
-    await fn(pending, withoutPendingWrite(file, pending.id, new Date().toISOString()), await openVault(), ws);
+    const [{ openVault }, { decideThesisWriteInto }] = await Promise.all([import("@/lib/vault"), import("@/lib/theses-run")]);
+    const { pending } = await decideThesisWriteInto(await openVault(), str(form, "id"), d, new Date(), ws.fullBook?.holdings ?? [], ws.operator.email).catch((e: unknown) => {
+      if (e instanceof ThesisWriteProblem) throw new SyncError(e.message, "claude write decide");
+      throw e;
+    });
     revalidatePath(claudeWriteHref(pending));
     revalidatePath("/theses");
     revalidatePath("/", "layout");

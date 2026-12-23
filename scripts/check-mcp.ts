@@ -59,10 +59,10 @@ import { researchFileSchema } from "../lib/research";
 import { shownWhen } from "../lib/screens";
 import { setupSchema } from "../lib/setup";
 import { EMPTY_STATEMENTS } from "../lib/statements";
-import { evidenceChangedIn, thesesFileSchema, writeThesis, type ThesisWrite } from "../lib/theses";
+import { evidenceChangedIn, thesesFileSchema, ThesisWriteProblem, writeThesis, type ThesisWrite } from "../lib/theses";
 import { brokerNotices, unknownChecks, withBrokerChecks, BROKER_PREFIX } from "../lib/alerts";
 import { decisionFromWrite, DecisionWriteProblem, EMPTY_DECISIONS } from "../lib/decisions";
-import { chosenWrite, claudeWriteHref, evidenceOnly, partsOf, partViews, withoutPendingWrite, withPendingWrite } from "../lib/thesis-writes";
+import { chosenWrite, claudeWriteHref, DECIDED_SHOWN_DAYS, decidedSince, decidedWords, evidenceOnly, outcomeOf, partsOf, partViews, thesisWritesFileSchema, withDecidedWrite, withoutPendingWrite, withPendingWrite } from "../lib/thesis-writes";
 import { checkSections, unprintedFigures, writableStudies } from "../lib/study-writes";
 import { studySchema } from "../lib/research";
 import { recordFields } from "../lib/holdings";
@@ -181,6 +181,8 @@ const source = (portfolios: PortfoliosFile = defaultPortfolios(book)): McpSource
   calendar: [],
   watchlist: ["TEMX"],
   writeThesis: null,
+  thesisWrites: null,
+  decideThesisWrite: null,
   editEvidence: null,
   proposeMethodology: null,
   recordDecision: null,
@@ -199,7 +201,7 @@ const source = (portfolios: PortfoliosFile = defaultPortfolios(book)): McpSource
   notes: [],
   edgar: null,
 });
-const WRITING = ["propose_newsletter_senders", "write_thesis", "edit_evidence", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "add_research", "write_research", "report_price_checks"];
+const WRITING = ["propose_newsletter_senders", "write_thesis", "decide_thesis_proposal", "edit_evidence", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "add_research", "write_research", "report_price_checks"];
 let opened = 0;
 const open = async () => {
   opened += 1;
@@ -516,6 +518,41 @@ async function writeBackChecks() {
   const watchAmended = chosenWrite(watchOnly.entry, new Set(["watch"]), { watch: ["My own item"] });
   check("write-back: amended watch items replace Claude's", watchAmended?.watch?.join() === "My own item");
 
+  // Hamza, 23 Dec 2026: "the user says approve or deny, and then it's done already on invariant ... there should be a way for you to know that".
+  const decidedFile = withDecidedWrite(one.file, one.entry, { kept: ["text"], amended: false, where: "claude", said: "approve the thesis, not the pathway" }, "2026-11-10T09:00:00.000Z");
+  check("decide: a decision moves the proposal from waiting to decided, with what was kept and left, where and the person's words", decidedFile.file.pending.length === 0 && decidedFile.decided.outcome === "partly" && decidedFile.decided.kept.join() === "text" && decidedFile.decided.left.join() === "pathway,evidence" && decidedFile.decided.where === "claude" && decidedFile.decided.said === "approve the thesis, not the pathway" && decidedFile.file.decided[0].id === one.entry.id, JSON.stringify(decidedFile.decided));
+  const deniedOnApp = withDecidedWrite(one.file, one.entry, { kept: [], amended: true, where: "app", said: "ignored" }, "2026-11-10T09:00:00.000Z").decided;
+  check("decide: nothing kept is a denial, never amended, and the screen's decisions carry no quoted words", deniedOnApp.outcome === "denied" && !deniedOnApp.amended && deniedOnApp.said === null && outcomeOf(one.entry.parts, one.entry.parts) === "approved" && decidedWords(deniedOnApp) === "Denied, on the Theses screen");
+  check("decide: a file kept before decisions were recorded reads with none, and a new proposal keeps the decided list", thesisWritesFileSchema.parse({ version: 1, pending: [], updated: "" }).decided.length === 0 && withPendingWrite(decidedFile.file, theses, { kind: "stock", symbol: "MA", text: "Next." }, now).file.decided.length === 1 && decidedSince(decidedFile.file, new Date("2026-11-30T00:00:00.000Z"), DECIDED_SHOWN_DAYS).length === 0 && decidedSince(decidedFile.file, new Date("2026-11-12T00:00:00.000Z"), DECIDED_SHOWN_DAYS).length === 1);
+  let writesFile = one.file;
+  const deciding: McpSource = {
+    ...source(),
+    demo: false,
+    get thesisWrites() {
+      return writesFile;
+    },
+    decideThesisWrite: async (id, keep, said) => {
+      const p = writesFile.pending.find((x) => x.id === id);
+      if (!p) throw new ThesisWriteProblem("No proposal by that id is waiting.");
+      const w = chosenWrite(p, new Set(keep));
+      const out = withDecidedWrite(writesFile, p, { kept: w ? keep : [], amended: false, where: "claude", said }, now.toISOString());
+      writesFile = out.file;
+      return { pending: p, decided: out.decided, changed: w ? partsOf(w) : null };
+    },
+  };
+  const listed = await callOn(deciding, "get_thesis_proposals", {});
+  check("decide: get_thesis_proposals lists what waits with its id and each part's words before and after", !listed.isError && listed.text.includes(`[${one.entry.id}] MA (stock thesis)`) && listed.text.includes('proposed "Rewritten by Claude."') && listed.text.includes("# Waiting (1)") && listed.text.includes("decide_thesis_proposal"), listed.text);
+  check("decide: a part the proposal lacks is refused and nothing moves", (await callOn(deciding, "decide_thesis_proposal", { id: one.entry.id, decision: "approve", parts: ["valuation"], said: "approve" })).isError && writesFile.pending.length === 1);
+  check("decide: the person's words are asked for", (await callOn(deciding, "decide_thesis_proposal", { id: one.entry.id, decision: "approve" })).isError && writesFile.pending.length === 1);
+  check("decide: a key's agent is refused, whatever it says", (await callOn({ ...deciding, agent: { id: "k1", name: "Tensor", origin: "https://x.test" } }, "decide_thesis_proposal", { id: one.entry.id, decision: "approve", said: "approve" })).isError && writesFile.pending.length === 1);
+  const approved = await callOn(deciding, "decide_thesis_proposal", { id: one.entry.id, decision: "approve", parts: ["text", "evidence"], said: "keep the thesis and the note" });
+  check("decide: approve keeps the parts named and says what was left out", !approved.isError && approved.text.startsWith("Partly approved the proposal to the MA thesis") && approved.text.includes("left out pathway") && writesFile.pending.length === 0 && writesFile.decided[0].said === "keep the thesis and the note", approved.text);
+  const after = await callOn(deciding, "get_thesis_proposals", {});
+  check("decide: once decided it reads as decided through Claude, with their words", after.text.includes("# Waiting (0)") && after.text.includes("through Claude") && after.text.includes('"keep the thesis and the note"'), after.text);
+  check("decide: a decided id named alone reads as decided", (await callOn(deciding, "get_thesis_proposals", { id: one.entry.id })).text.startsWith("Decided"));
+  check("decide: deciding it again is refused with the reason", (await callOn(deciding, "decide_thesis_proposal", { id: one.entry.id, decision: "deny", said: "deny" })).isError);
+  check("decide: the demo decides nothing and keeps no proposals", (await callOn(source(), "decide_thesis_proposal", { id: "w1", decision: "deny", said: "deny" })).isError && (await callOn(source(), "get_thesis_proposals", {})).text.includes("demo"));
+
   // propose_methodology (Hamza, 1 Dec 2026): a new version from the person's Claude is a draft to confirm, never applied by itself.
   const proposed: Methodology[] = [];
   const methSrc: McpSource = { ...source(), demo: false, proposeMethodology: async (d) => { proposed.push(d); return { replaced: null }; } };
@@ -596,11 +633,11 @@ async function writeBackChecks() {
  */
 async function agentChecks() {
   // Scopes: least privilege, and nothing that changes the person's own words or rules.
-  const never = ["write_thesis", "edit_evidence", "propose_newsletter_senders", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "report_price_checks"];
+  const never = ["write_thesis", "decide_thesis_proposal", "edit_evidence", "propose_newsletter_senders", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "report_price_checks"];
   check("agents: every scope names tools the server has", SCOPE_TOOLS_KNOWN());
   check("agents: no scope offers a tool that changes the person's thesis, rules, decisions, studies or alerts by verdict", never.every((t) => !AGENT_SCOPES.some((sc) => (sc.tools as readonly string[]).includes(t))));
   const reads = agentTools(DEFAULT_SCOPES).map((t) => t.name);
-  check("agents: the default key reads holdings, theses, alerts and notifications, and writes nothing", reads.includes("get_holdings") && reads.includes("get_theses") && reads.includes("get_alerts") && reads.includes("get_notifications") && agentTools(DEFAULT_SCOPES).every((t) => !t.writes), reads.join());
+  check("agents: the default key reads holdings, theses, alerts and notifications, and writes nothing", reads.includes("get_holdings") && reads.includes("get_theses") && reads.includes("get_thesis_proposals") && !reads.includes("decide_thesis_proposal") && reads.includes("get_alerts") && reads.includes("get_notifications") && agentTools(DEFAULT_SCOPES).every((t) => !t.writes), reads.join());
   check("agents: the write scopes add the note and the delivery alone, and only when ticked", keyMayCall(["research:write"], "add_research_note") && keyMayCall(["notifications:deliver"], "mark_delivered") && !keyMayCall(DEFAULT_SCOPES, "mark_delivered") && !keyMayCall(DEFAULT_SCOPES, "add_research_note") && scopesFrom([]).join() === DEFAULT_SCOPES.join() && scopesFrom(["notifications:deliver", "bogus"]).join() === "notifications:deliver");
   check("agents: the agent-only tools are not on the connector's list for the person's own Claude", AGENT_ONLY_TOOLS.every((t) => !MCP_TOOLS.some((m) => m.name === t.name)));
 
