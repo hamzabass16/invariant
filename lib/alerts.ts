@@ -39,8 +39,25 @@ export const alertItemSchema = z.object({
   figures: z.array(z.object({ label: z.string().max(40), value: z.string().max(24), tone: z.enum(["up", "down", "flat"]) })).max(MAX_NOTICE_FIGURES).default([]),
   emailedAt: z.string().nullable(),
   dismissedAt: z.string().nullable(),
+  /** The instant the check first laid this firing on the file; `firedAt` is often the day's start. An agent's grace before the email fallback counts from it (lib/agent-notify.ts). */
+  notedAt: z.string().nullable().optional(),
 });
 export type AlertItem = z.infer<typeof alertItemSchema>;
+
+/** At most this many delivery confirmations kept, the newest. */
+export const MAX_DELIVERIES = 400;
+
+export const deliverySchema = z.object({
+  /** The alert's id: one firing. */
+  id: z.string().max(260),
+  key: z.string().max(200),
+  /** The agent key's id (lib/agent-keys.ts) that confirmed it. */
+  agent: z.string().max(12),
+  /** The channel the agent says it used, in its own word (whatsapp). */
+  channel: z.string().max(24),
+  at: z.string(),
+});
+export type Delivery = z.infer<typeof deliverySchema>;
 
 export const alertsFileSchema = z.object({
   version: z.literal(1),
@@ -49,10 +66,12 @@ export const alertsFileSchema = z.object({
   checkedAt: z.string().nullable().default(null),
   /** Why the last check could not email, as a sentence; null when it could or had nothing to send. */
   emailProblem: z.string().max(300).nullable().default(null),
+  /** What an agent the person connected confirmed it delivered (`markDelivered`): one row per firing and agent, never the words. */
+  deliveries: z.array(deliverySchema).max(MAX_DELIVERIES).default([]),
   updated: z.string(),
 });
 export type AlertsFile = z.infer<typeof alertsFileSchema>;
-export const EMPTY_ALERTS: AlertsFile = { version: 1, items: [], checkedAt: null, emailProblem: null, updated: "" };
+export const EMPTY_ALERTS: AlertsFile = { version: 1, items: [], checkedAt: null, emailProblem: null, deliveries: [], updated: "" };
 
 /** Cleared alerts are kept this many days, then dropped. */
 export const KEEP_CLEARED_DAYS = 30;
@@ -139,11 +158,11 @@ export function reconcile(prev: AlertsFile | null, current: readonly Notice[], n
       continue;
     }
     const firedAt = firedAtOf(n, now);
-    const item: AlertItem = { id: `${n.key}@${firedAt}`.slice(0, 260), key: n.key.slice(0, 200), firedAt, clearedAt: null, tone: n.tone, title: n.title.slice(0, 300), detail: n.detail.slice(0, 500), href: n.href.slice(0, 200), figures: figuresOf(n), emailedAt: null, dismissedAt: null };
+    const item: AlertItem = { id: `${n.key}@${firedAt}`.slice(0, 260), key: n.key.slice(0, 200), firedAt, clearedAt: null, tone: n.tone, title: n.title.slice(0, 300), detail: n.detail.slice(0, 500), href: n.href.slice(0, 200), figures: figuresOf(n), emailedAt: null, dismissedAt: null, notedAt: now };
     // A condition that cleared and holds again the same day is the same firing, reopened.
     const again = items.find((i) => i.id === item.id);
     if (again) {
-      Object.assign(again, { ...item, emailedAt: again.emailedAt, dismissedAt: again.dismissedAt });
+      Object.assign(again, { ...item, emailedAt: again.emailedAt, dismissedAt: again.dismissedAt, notedAt: again.notedAt ?? now });
       continue;
     }
     items.push(item);
@@ -156,7 +175,36 @@ export function reconcile(prev: AlertsFile | null, current: readonly Notice[], n
   }
   const cutoff = new Date(Date.parse(now) - KEEP_CLEARED_DAYS * 86_400_000).toISOString();
   const kept = items.filter((i) => i.clearedAt === null || i.clearedAt >= cutoff).sort((a, b) => b.firedAt.localeCompare(a.firedAt) || a.key.localeCompare(b.key));
-  return { file: { version: 1, items: kept.slice(0, 400), checkedAt: prev?.checkedAt ?? null, emailProblem: prev?.emailProblem ?? null, updated: now }, fired };
+  const ids = new Set(kept.map((i) => i.id));
+  const deliveries = (prev?.deliveries ?? []).filter((d) => ids.has(d.id) || d.at >= cutoff).slice(-MAX_DELIVERIES);
+  return { file: { version: 1, items: kept.slice(0, 400), checkedAt: prev?.checkedAt ?? null, emailProblem: prev?.emailProblem ?? null, deliveries, updated: now }, fired };
+}
+
+/**
+ * Keeps an agent's word that it delivered these alerts (Hamza, 23 Dec 2026:
+ * "mark notifications delivered"). Each id is one firing; an id the file
+ * does not hold, or one this agent already confirmed, is returned apart and
+ * changes nothing. Nothing else on the alert moves: it stays unread on
+ * Notifications until the person reads it there.
+ */
+export function markDelivered(file: AlertsFile, ids: readonly string[], agent: string, channel: string, now: string): { file: AlertsFile; marked: string[]; unknown: string[]; already: string[] } {
+  const byId = new Map(file.items.map((i) => [i.id, i]));
+  const done = new Set(file.deliveries.filter((d) => d.agent === agent).map((d) => d.id));
+  const marked: string[] = [];
+  const unknown: string[] = [];
+  const already: string[] = [];
+  const rows: Delivery[] = [];
+  for (const id of new Set(ids)) {
+    const item = byId.get(id);
+    if (!item) unknown.push(id);
+    else if (done.has(id)) already.push(id);
+    else {
+      marked.push(id);
+      rows.push({ id, key: item.key, agent, channel: channel.trim().toLowerCase().slice(0, 24) || "agent", at: now });
+    }
+  }
+  if (!rows.length) return { file, marked, unknown, already };
+  return { file: { ...file, deliveries: [...file.deliveries, ...rows].slice(-MAX_DELIVERIES), updated: now }, marked, unknown, already };
 }
 
 /**
@@ -212,7 +260,7 @@ export function reconcilePrefix(prev: AlertsFile | null, prefix: string, current
   const rest = (prev?.items ?? []).filter((i) => !i.key.startsWith(prefix) && !retiredAlert(i.key));
   const { file, fired } = reconcile(prev ? { ...prev, items: mine } : null, current.filter((n) => n.key.startsWith(prefix)), now);
   const items = [...rest, ...file.items].sort((a, b) => b.firedAt.localeCompare(a.firedAt) || a.key.localeCompare(b.key)).slice(0, 400);
-  return { file: { ...file, items, checkedAt: prev?.checkedAt ?? null, emailProblem: prev?.emailProblem ?? null }, fired };
+  return { file: { ...file, items, checkedAt: prev?.checkedAt ?? null, emailProblem: prev?.emailProblem ?? null, deliveries: prev?.deliveries ?? [] }, fired };
 }
 
 /** What Notifications draws: what holds now, then what fired and cleared lately; dismissed ones are left out. */

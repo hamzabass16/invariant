@@ -159,6 +159,7 @@ export async function deleteAccount(email: string): Promise<void> {
   const [{ forgetSpend }, { forgetSignals }, { deleteUser }] = await Promise.all([import("@/lib/model-meter"), import("@/lib/improvements-run"), import("@/lib/users")]);
   await forgetSpend(meterKey(e));
   await forgetSignals(e);
+  await (await import("@/lib/agent-keys-run")).forgetAgentKeys(e);
   const db = sql();
   if (db) {
     await db.ready;

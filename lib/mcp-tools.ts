@@ -19,6 +19,8 @@
  */
 import { z } from "zod";
 
+import { agentQueue, notifyWords, TIER_WORDS } from "@/lib/agent-notify";
+import { AGENT_SCOPES, keyMayCall } from "@/lib/agent-keys";
 import { alertsView } from "@/lib/alerts";
 import { checksText, corpusOf, hitsText, holdingsText, RECIPE_SHAPE, runTasks, searchCorpus, tasksText, type Lesson } from "@/lib/analyst";
 import { decisionWriteSchema, sortedDecisions, outcomeWords, type Decision, type DecisionsFile, type DecisionWrite } from "@/lib/decisions";
@@ -44,7 +46,7 @@ import type { StatementsFile } from "@/lib/statements";
 import type { AlertsFile } from "@/lib/alerts";
 import { MAX_FILTER_SENDERS, proposedSenderSchema, type NewsletterSendersFile, type ProposedSender, type proposeSenders } from "@/lib/newsletters";
 import type { EarningsEntry, EarningsFile } from "@/lib/earnings";
-import { marketReadings, marketThesisFor, pillarReadings, RESULTS_READ_DAYS, resultsToRead, routineSchedule, thesesSubjects, thesisFor, thesisWriteInputSchema, thesisWriteSchema, ThesisWriteProblem, type Evidence, type EvidenceChange, type EvidenceTarget, type MarketThesis, type Thesis, type ThesesFile, type ThesisWrite } from "@/lib/theses";
+import { marketReadings, marketThesisFor, pillarReadings, publicImageUrl, RESULTS_READ_DAYS, resultsToRead, routineSchedule, thesesSubjects, thesisFor, thesisWriteInputSchema, thesisWriteSchema, ThesisWriteProblem, type Evidence, type EvidenceChange, type EvidenceTarget, type MarketThesis, type Thesis, type ThesesFile, type ThesisWrite } from "@/lib/theses";
 import { TODO_GROUP_LABEL, TODO_GROUPS } from "@/lib/todo";
 import { LAYOUT_RULES, layoutBrief, MAX_RESEARCH_TEXT, researchLayoutSchema, type ResearchDoc, type ResearchLayout } from "@/lib/thesis-research";
 
@@ -117,6 +119,14 @@ export type McpSource = {
   writeResearch: ((key: string, id: string, layout: ResearchLayout) => Promise<{ doc: ResearchDoc; dropped: string[] }>) | null;
   /** Lays a price check's verdicts on the alerts, no price kept; returns what the records do not hold; null in the demo. */
   reportChecks: ((checks: BrokerCheck[]) => Promise<{ fired: number; open: number; unknown: string[] }>) | null;
+  /**
+   * The person's own agent calling with a key they made (lib/agent-keys.ts;
+   * Hamza, 23 Dec 2026): its id, the name they gave it and the app's address
+   * for links; null for their own Claude through the connector's sign-in.
+   */
+  agent: { id: string; name: string; origin: string } | null;
+  /** Keeps the agent's word that it delivered these alerts; null in the demo or for no agent. */
+  markDelivered: ((ids: string[], channel: string) => Promise<{ marked: string[]; unknown: string[]; already: string[] }>) | null;
   /** Sentences about files that could not be read or figures left out. */
   notes: string[];
   /** Reads a company's SEC filings as a table; null where filings are not read. */
@@ -771,6 +781,120 @@ const edgar: McpTool = {
 };
 
 export const MCP_TOOLS: readonly McpTool[] = [overview, holdings, methodology, checks, compute, recipes, alerts, todo, decisions, review, search, theses, resultsTool, writeThesisTool, editEvidenceTool, edgar, proposeNewsletters, proposeMethodologyTool, recordDecisionTool, findingsTool, rateFindingTool, studiesToWriteTool, writeStudyTool, researchToLayOutTool, addResearchTool, writeResearchTool, priceChecksTool];
+
+// ---------------------------------------------------------------------------
+// The person's own agents (Hamza, 23 Dec 2026): offered to a key alone, by its scopes.
+
+const linkOf = (src: McpSource, href: string) => (src.agent && href.startsWith("/") ? `${src.agent.origin}${href}` : href);
+
+const notificationsTool: McpTool = {
+  name: "get_notifications",
+  title: "Alerts due to you",
+  description:
+    "The person's alerts that are yours to deliver now, under the choice they made on Account settings (How alerts reach you): each with its id, its tier (critical, high or normal), its title, detail and a link to it in Invariant, most urgent first; and those held back by their quiet hours or an exam gate, with until when. Send each one due to the person on your channel, then call mark_delivered with the ids you sent. An alert stays here until you confirm it. Alerts land on the file at the app's own checks (twice a day, after the US close and as results are read), so asking hourly is enough.",
+  input: z.object({}),
+  run: (src) => {
+    if (!src.agent) throw new ToolProblem("get_notifications is for an agent the person connected with a key; their own Claude reads get_alerts.");
+    const n = src.preferences.notify;
+    const now = new Date();
+    const lines = [`For ${src.agent.name}, as of ${now.toISOString().slice(0, 16)} UTC. ${notifyWords(n, n.agent === src.agent.id ? src.agent.name : null)}`];
+    if (n.agent !== src.agent.id) {
+      lines.push("The person has not chosen you to deliver alerts (Account settings, How alerts reach you), so nothing is due to you. get_alerts reads them.");
+      return lines.join("\n");
+    }
+    const queue = agentQueue(src.alerts, n, src.agent.id, now);
+    const due = queue.filter((d) => !d.hold);
+    const held = queue.filter((d) => d.hold);
+    const row = (d: (typeof queue)[number]) => `- id: ${d.item.id}\n  tier: ${d.tier}\n  ${d.item.title}${d.item.detail ? `. ${d.item.detail}` : ""}\n  ${linkOf(src, d.item.href)}`;
+    lines.push(`Your tier: ${n.agentTier} and up. ${TIER_WORDS[n.agentTier]}.`);
+    lines.push(due.length ? `Due now (${due.length}):` : "Nothing due now.", ...due.map(row));
+    if (held.length) lines.push(`Held back (${held.length}); deliver each once its time comes:`, ...held.map((d) => `${row(d)}\n  held until ${d.hold!.until.slice(0, 16)} UTC, ${d.hold!.why}`));
+    if (!n.email) lines.push(`Email is off: an alert you have not confirmed ${n.graceMinutes} minutes after it landed ${n.fallback === "critical" ? "goes by email if it is critical" : "goes by email"} at the next check.`);
+    return lines.join("\n");
+  },
+};
+
+const markDeliveredTool: McpTool = {
+  name: "mark_delivered",
+  title: "Confirm alerts delivered",
+  description: "Tells Invariant you delivered these alerts to the person, by the ids get_notifications gave, and on which channel (whatsapp, for one). They then leave your list, and the email fallback holds them back. Nothing else changes: the alerts stay on Notifications, unread until the person reads them there.",
+  input: z.object({ ids: z.array(z.string().min(1).max(260)).min(1).max(50), channel: z.string().trim().min(1).max(24).default("whatsapp").describe("The channel you delivered on, in a word.") }),
+  writes: true,
+  run: async (src, a: { ids: string[]; channel: string }) => {
+    if (!src.agent || !src.markDelivered) throw new ToolProblem("Only an agent the person connected with a key confirms deliveries; the demo keeps none.");
+    if (src.preferences.notify.agent !== src.agent.id) throw new ToolProblem("The person has not chosen you to deliver alerts (Account settings, How alerts reach you), so there is nothing to confirm.");
+    const r = await src.markDelivered(a.ids, a.channel);
+    return [`Confirmed ${r.marked.length} delivered on ${a.channel}.`, ...(r.already.length ? [`Already confirmed before: ${r.already.length}.`] : []), ...(r.unknown.length ? [`Not on the person's alerts, so not kept: ${r.unknown.join("; ")}.`] : [])].join("\n");
+  },
+};
+
+/** At most this many links and pictures on one note. */
+const NOTE_LINKS = 8;
+const NOTE_IMAGES = 4;
+
+const researchNoteTool: McpTool = {
+  name: "add_research_note",
+  title: "Add a research note",
+  description:
+    "Adds a short research note to one of the person's theses already on file (a stock held, watched or with a thesis, by symbol; or a market thesis by id or title, as get_theses lists them): your words and the links that back them, added at once to the thesis's evidence under your name. Pictures (public https addresses of PNG, JPEG, GIF, WebP or SVG) wait on the thesis as a proposal for the person to approve. Nothing in the thesis's words, pillars, triggers or valuation changes. Every figure you state must come from the sources you link.",
+  input: z.object({
+    kind: z.enum(["stock", "market"]),
+    symbol: z.string().regex(/^[A-Za-z][A-Za-z0-9.-]{0,9}$/).optional().describe("kind stock: the symbol."),
+    thesis: z.string().min(1).max(120).optional().describe("kind market: the market thesis's id or title."),
+    title: z.string().trim().min(1).max(120).describe("What the note is about, in a few words."),
+    note: z.string().trim().min(1).max(1200).describe("What you found that bears on the thesis, in a paragraph; figures with their dates."),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("The sources' own date, YYYY-MM-DD; today when left out."),
+    links: z.array(z.object({ url: z.string().url().max(1000).refine((u) => u.startsWith("https://"), "an https address"), title: z.string().trim().min(1).max(120) })).max(NOTE_LINKS).default([]),
+    images: z.array(z.object({ url: z.string().max(1000), alt: z.string().max(200).default(""), source: z.string().trim().min(1).max(200).describe("Where the picture comes from.") })).max(NOTE_IMAGES).default([]),
+  }),
+  writes: true,
+  run: async (src, a: { kind: "stock" | "market"; symbol?: string; thesis?: string; title: string; note: string; date?: string; links: { url: string; title: string }[]; images: { url: string; alt: string; source: string }[] }) => {
+    if (!src.writeThesis) throw new ToolProblem("The demo's theses are fictional and read-only, so nothing can be added here.");
+    const who = src.agent?.name ?? "Claude";
+    let target: { kind: "stock"; symbol: string } | { kind: "market"; thesis: string };
+    if (a.kind === "stock") {
+      const symbol = a.symbol?.toUpperCase();
+      if (!symbol) throw new ToolProblem("Name the stock by its symbol.");
+      const onFile = (src.book?.holdings ?? []).some((h) => h.symbol.toUpperCase() === symbol) || symbol in src.records.bySymbol || !!src.theses?.bySymbol[symbol];
+      if (!onFile) throw new ToolProblem(`${symbol} is not held, watched or on the Theses screen, so there is no thesis to add a note to. get_theses lists them.`);
+      target = { kind: "stock", symbol };
+    } else {
+      const m = a.thesis ? marketThesisFor(src.theses, a.thesis) : null;
+      if (!m) throw new ToolProblem(`There is no market thesis "${a.thesis ?? ""}". get_theses lists them.`);
+      target = { kind: "market", thesis: m.id };
+    }
+    const bad = a.images.filter((i) => !publicImageUrl(i.url));
+    if (bad.length) throw new ToolProblem(`Not a public https picture: ${bad.map((i) => i.url).join("; ")}. Give a PNG, JPEG, GIF, WebP or SVG anyone can open, or a link instead.`);
+    const summary = [a.note, ...(a.links.length ? ["Sources:", ...a.links.map((l) => `${l.title}: ${l.url}`)] : [])].join("\n");
+    if (summary.length > 1500) throw new ToolProblem(`The note and its links come to ${summary.length} characters; 1500 at most. Shorten the note or link fewer pages.`);
+    try {
+      const evidence = { source: `${who}: ${a.title}`.slice(0, 200), kind: "note" as const, summary, changes: null, ...(a.date ? { date: a.date } : {}) };
+      const added = await src.writeThesis({ ...target, evidence } as ThesisWrite);
+      const where = target.kind === "stock" ? `the ${added.subject} thesis` : `the market thesis "${added.subject}"`;
+      const lines = [added.pending ? `Proposed on ${where}; it waits for the person on the Theses screen.` : `Added to ${where}'s evidence, under ${who}, with ${a.links.length} link${a.links.length === 1 ? "" : "s"}.`];
+      if (a.images.length) {
+        const figures = a.images.map((i, n) => ({ title: `${a.title}${a.images.length > 1 ? ` (${n + 1})` : ""}`.slice(0, 120), caption: null, source: `${who}: ${i.source}`.slice(0, 200), sourceUrl: null, image: { url: i.url, alt: i.alt } }));
+        const pics = await src.writeThesis({ ...target, figures } as ThesisWrite);
+        lines.push(pics.pending ? `${a.images.length} picture${a.images.length === 1 ? "" : "s"} wait on the thesis for the person to approve.` : `${a.images.length} picture${a.images.length === 1 ? "" : "s"} added.`);
+      }
+      return lines.join("\n");
+    } catch (e) {
+      if (e instanceof ThesisWriteProblem) throw new ToolProblem(e.message);
+      throw e;
+    }
+  },
+};
+
+/** Tools only a key is offered: they are not on the connector's list for the person's own Claude. */
+export const AGENT_ONLY_TOOLS: readonly McpTool[] = [notificationsTool, markDeliveredTool, researchNoteTool];
+
+/** The tools a key with these scopes is offered: the connector's and the agents' own, each only where a scope names it. */
+export function agentTools(scopes: readonly string[]): McpTool[] {
+  return [...MCP_TOOLS, ...AGENT_ONLY_TOOLS].filter((t) => keyMayCall(scopes, t.name));
+}
+
+/** Every scope's tools are tools the server has (a check for scripts/check-mcp.ts). */
+export const SCOPE_TOOLS_KNOWN = () => AGENT_SCOPES.every((s) => s.tools.every((t) => [...MCP_TOOLS, ...AGENT_ONLY_TOOLS].some((x) => x.name === t)));
 
 /** What the server says about itself on initialize: how to use the tools, in the app's own rules. */
 export const MCP_INSTRUCTIONS = [

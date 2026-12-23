@@ -96,3 +96,89 @@ export async function setImproveAction(_prev: AccountState, form: FormData): Pro
     throw e;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Agents and how alerts reach you (Hamza, 23 Dec 2026)
+
+export type KeyState = { error: string | null; token: string | null; name: string | null; endpoint: string | null };
+
+/**
+ * Makes a key for one of the person's own agents (lib/agent-keys.ts), behind
+ * their own sign-in's refresh token, the way the connector's consent does;
+ * the key is returned once, to be shown once, and never kept.
+ */
+export async function makeAgentKeyAction(_prev: KeyState, form: FormData): Promise<KeyState> {
+  const none = { token: null, name: null, endpoint: null };
+  const ws = await getWorkspace();
+  if (ws.mode === "demo") return { error: "The demo makes no keys.", ...none };
+  const { agentNameSchema, scopesFrom } = await import("@/lib/agent-keys");
+  const name = agentNameSchema.safeParse(String(form.get("name") ?? ""));
+  if (!name.success) return { error: name.error.issues[0]?.message ?? "Name the agent.", ...none };
+  const scopes = scopesFrom(form.getAll("scope").map(String));
+  const [{ mayConnect, originOf }, { sessionTokens }, { linkedDriveRefresh }, { headers }] = await Promise.all([import("@/lib/mcp-run"), import("@/lib/session-tokens"), import("@/lib/vault"), import("next/headers")]);
+  const tokens = await sessionTokens();
+  // A password sign-in has no folder token of its own: the Drive linked on Welcome stands in, as for the connector.
+  const refresh = (tokens?.tokens.refresh && tokens.tokens.folder ? tokens.tokens.refresh : null) ?? (await linkedDriveRefresh());
+  if (!refresh) return { error: "Your sign-in carries no Drive access to lend a key. Sign out and sign in again, or link your Drive on Welcome.", ...none };
+  if (!(await mayConnect(ws.operator.email))) return { error: "This address may not connect agents on this deployment.", ...none };
+  try {
+    const { makeAgentKey } = await import("@/lib/agent-keys-run");
+    const made = await makeAgentKey({ email: ws.operator.email, provider: tokens?.provider ?? "google", refresh }, name.data, scopes);
+    revalidatePath("/account");
+    return { error: null, token: made.token, name: made.row.name, endpoint: `${originOf(await headers())}/api/mcp` };
+  } catch (e) {
+    if (e instanceof SyncError) {
+      console.error(`[account] ${e.logDetail ?? "failed"}`);
+      return { error: e.message, ...none };
+    }
+    throw e;
+  }
+}
+
+/** Revokes one key; if it was the agent alerts go through, they go back to email at once, so nothing is lost. */
+export async function revokeAgentKeyAction(_prev: AccountState, form: FormData): Promise<AccountState> {
+  const ws = await getWorkspace();
+  if (ws.mode === "demo") return { error: "The demo makes no keys." };
+  const id = String(form.get("id") ?? "");
+  if (!/^[a-f0-9]{12}$/.test(id)) return { error: "That is not one of your keys." };
+  try {
+    const done = await (await import("@/lib/agent-keys-run")).revokeAgentKey(ws.operator.email, id);
+    if (!done) return { error: "That key is not yours, or it was revoked already." };
+    if (ws.preferences.notify.agent === id) await savePreferences({ ...ws.preferences, notify: { ...ws.preferences.notify, agent: null, email: true }, updated: new Date().toISOString() });
+    revalidatePath("/account");
+    return { error: null };
+  } catch (e) {
+    if (e instanceof SyncError) {
+      console.error(`[account] ${e.logDetail ?? "failed"}`);
+      return { error: e.message };
+    }
+    throw e;
+  }
+}
+
+/**
+ * How alerts reach the person (lib/agent-notify.ts): email, an agent, or
+ * both, with the fallback, the tier, quiet hours and exam gates. Saved only
+ * when they press Save; nothing changes for anyone who does not.
+ */
+export async function setNotifyAction(_prev: AccountState, form: FormData): Promise<AccountState> {
+  const ws = await getWorkspace();
+  if (ws.mode === "demo") return { error: "The demo sends nothing." };
+  const [{ notifyFrom }, { listAgentKeys }] = await Promise.all([import("@/lib/agent-notify"), import("@/lib/agent-keys-run")]);
+  const live = (await listAgentKeys(ws.operator.email)).filter((k) => !k.revokedAt && k.scopes.includes("alerts:read") && k.scopes.includes("notifications:deliver")).map((k) => k.id);
+  const text = (k: string) => String(form.get(k) ?? "").trim();
+  const gates = [0, 1, 2].map((n) => ({ from: text(`gateFrom${n}`), to: text(`gateTo${n}`), label: text(`gateLabel${n}`) }));
+  const read = notifyFrom({ channel: text("channel"), agent: text("agent") || null, agentTier: text("agentTier"), fallback: text("fallback"), grace: text("grace"), quietFrom: text("quietFrom"), quietTo: text("quietTo"), zone: text("zone"), gates }, live);
+  if (!read.ok) return { error: read.why };
+  try {
+    await savePreferences({ ...ws.preferences, notify: read.notify, updated: new Date().toISOString() });
+    revalidatePath("/account");
+    return { error: null };
+  } catch (e) {
+    if (e instanceof SyncError) {
+      console.error(`[account] ${e.logDetail ?? "failed"}`);
+      return { error: e.message };
+    }
+    throw e;
+  }
+}

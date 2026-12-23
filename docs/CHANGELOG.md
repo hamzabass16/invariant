@@ -1,5 +1,12 @@
 # Changelog
 
+## 23 Dec 2026 (your own agents, and alerts through them)
+
+- Account settings has Agents: make a key for an agent of your own, such as one that writes to you on WhatsApp, tick what it may do (read the portfolio, the theses, the alerts; add research notes; confirm alerts delivered), copy the key once, and revoke it at any time. Each key's last calls are listed under it.
+- The agent connects to the same server address as your own Claude, with the key as its header, and sees only the tools its permissions name.
+- An agent can add a research note with its links to a thesis already on file, at once and under its name; a picture it sends waits for you to approve it on the thesis.
+- Account settings has How alerts reach you: email (as now, and the default), email and an agent, or an agent with email as the fallback. With email off, an alert the agent has not confirmed within the minutes you set, or any alert while the agent has not been seen for six hours, comes by email; you can keep that fallback to critical alerts. Quiet hours hold all but critical alerts back from the agent, and exam gates hold everything back until they end. Nothing changes until you save a choice.
+
 ## 19 Dec 2026 (your Recap comes to you, and every year stays)
 
 - From 1 December to the end of January, the Dashboard opens with "Your 2026 Recap is ready" and Notifications carries the same, each opening the year's story. Both go once you open that year's Recap, on any device. It is not emailed.

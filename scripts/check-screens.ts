@@ -9,6 +9,7 @@ import { execSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 import { groupNav, initialsOf, NAV, NAV_GROUPS, navFor, SETTINGS, settingsHrefsFor, tabsFor } from "../components/app/nav-items";
+import { DEFAULT_NOTIFY } from "../lib/notify-setting";
 import { alertsEmail, alertsFileSchema, alertsView, dismiss, EMAIL_AGAIN_DAYS, emailWorthy, levelNotices, newsWorthy, markEmailed, newTrades, NEW_TRADE_DAYS, readIds, reconcile, reconcilePrefix, statementNotices, toEmail, TRADE_PREFIX, tradeNotices, tradeWords, triggerNotices, triggerReasonNotices, triggerReasons, triggerReasonText, triggersBefore, TRIGGER_REASON_PREFIX, TRIGGER_TRADE_DAYS, EMPTY_ALERTS, unreadAlerts, WATCH_PREFIX } from "../lib/alerts";
 import { COMMUNITY_PREFIX } from "../lib/community";
 import { parseScreenWordsResponse, screenClass, screenFilterWords } from "../lib/screen-words";
@@ -282,7 +283,7 @@ check("the benchmark is read from the series figures", benchmarksOf(mInd).join("
 const data = deriveScreens({ book: dani, methodology: mInd, inputs: BOTH, shown: shownInd, filings: null, decisions: EMPTY_DECISIONS, preferences: { ...EMPTY_PREFS(), notificationsSeen: null } }, today);
 check("deriveScreens agrees with the parts", data.weights.length === weights.length && data.caps.length === 1 && data.scale === 35 && !(SLOT_IDS as readonly string[]).includes("live_caps") && !/LiveCaps/.test(readFileSync("app/(app)/page.tsx", "utf8")) && data.slots("holdings").includes("by_class"));
 function EMPTY_PREFS() {
-  return { version: 1 as const, theme: "system" as const, navOrder: [], hidden: [], headline: null, figures: [], edgarContact: null, notificationsSeen: null, notificationsRead: [], recap: { newsletter: true, claude: false }, practices: [], lens: null, earnings: [], newslettersRead: [], quotesShown: [], recapsOpened: [], reviewQuestions: [], following: [], wordScreens: [], watchers: [], agentsOff: [], agentBudgets: {}, lensAgents: [], moveAlertPct: 2, welcomed: null, improve: true, donate: false, shadow: null, updated: "" };
+  return { version: 1 as const, theme: "system" as const, navOrder: [], hidden: [], headline: null, figures: [], edgarContact: null, notificationsSeen: null, notificationsRead: [], recap: { newsletter: true, claude: false }, practices: [], lens: null, earnings: [], newslettersRead: [], quotesShown: [], recapsOpened: [], reviewQuestions: [], following: [], wordScreens: [], watchers: [], agentsOff: [], agentBudgets: {}, lensAgents: [], moveAlertPct: 2, welcomed: null, improve: true, donate: false, shadow: null, notify: DEFAULT_NOTIFY, updated: "" };
 }
 
 // --- Trade check ----------------------------------------------------------------

@@ -21,6 +21,7 @@ import { earningsReportEmail, type SinceRelease } from "@/lib/earnings-email";
 import { reviewedDoc } from "@/lib/doc-review";
 import { renderReportDocPdf } from "@/lib/report-doc-pdf-run";
 import { DEFAULT_PREFERENCES, EMPTY_RECORDS, preferencesSchema, recordsSchema } from "@/lib/preferences";
+import { DEFAULT_NOTIFY, emailCarries, healthOf, type Notify } from "@/lib/agent-notify";
 import { claimMail, enrolments, releaseMail, type ScheduledEnrolment } from "@/lib/registry";
 import { mailProblem, sendAlerts, sendEarningsReport, type ReportFile } from "@/lib/report-mail";
 import { researchFileSchema } from "@/lib/research";
@@ -153,7 +154,9 @@ export async function checkAlerts(vault: Vault, email: string | null, now: Date 
   };
   const candidates = toEmail(file, nowIso);
   file = markEmailed(file, candidates.filter(quiet).map((i) => i.id), nowIso);
-  const send = candidates.filter((i) => !quiet(i));
+  // With email turned off for an agent (Hamza, 23 Dec 2026), only what the agent has not confirmed within the grace, or anything while it is not seen, falls back to email; with email on, as before.
+  const carried = new Set((await carriedByEmail(candidates, file, preferences?.notify ?? DEFAULT_NOTIFY, email, now)).map((i) => i.id));
+  const send = candidates.filter((i) => !quiet(i)).filter((i) => carried.has(i.id));
   let emailed = 0;
   let problem: string | null = null;
   if (send.length) {
@@ -201,6 +204,14 @@ export async function checkAlerts(vault: Vault, email: string | null, now: Date 
   file = { ...file, checkedAt: nowIso, emailProblem: problem, updated: nowIso };
   await vault.writeJson("alerts", alertsFileSchema.parse(file));
   return { fired: fired.length, emailed, open: file.items.filter((i) => i.clearedAt === null && i.dismissedAt === null).length, problem };
+}
+
+/** The alerts the email carries under the person's choice: all of them while email is on; with it off, the agent's fallback (lib/agent-notify.ts), reading the key's state only then. */
+async function carriedByEmail(candidates: AlertItem[], file: AlertsFile, notify: Notify, email: string | null, now: Date): Promise<AlertItem[]> {
+  if (notify.email || !notify.agent || !candidates.length) return candidates;
+  const { agentKeyState } = await import("@/lib/agent-keys-run");
+  const state = email ? await agentKeyState(email, notify.agent) : null;
+  return emailCarries(candidates, file, notify, healthOf(state, now), now);
 }
 
 /**

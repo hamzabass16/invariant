@@ -102,7 +102,7 @@ const KEY_LEAK = /console\.\w+\([^)]*(anthropicKey|apiKey|ibkrFlex|consumerKey|u
 const INBOX_WRITE = /\.(messageFlagsAdd|messageFlagsSet|messageFlagsRemove|messageMove|messageCopy|messageDelete|append|mailboxCreate|mailboxDelete|mailboxRename|expunge|setFlagColor)\(/;
 const DEPLOYMENT_KEY = /process\.env\.(ANTHROPIC_API_KEY|MODEL_API_KEY|OPENAI_API_KEY)/;
 // The MCP server only reads: no vault write, no Decision Log or alert change, no mail, no model.
-const MCP_WRITERS = ["write_thesis", "edit_evidence", "propose_newsletter_senders", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "add_research", "write_research", "report_price_checks"];
+const MCP_WRITERS = ["write_thesis", "edit_evidence", "propose_newsletter_senders", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "add_research", "write_research", "report_price_checks", "mark_delivered", "add_research_note"];
 const MCP_FILE = /^(lib\/mcp[\w-]*\.ts|app\/api\/mcp\/|app\/mcp\/|app\/\.well-known\/)/;
 const MCP_WRITE = /\.(writeJson|saveDocument|removeFile)\(|\bsave[A-Z]\w*\(|\b(sendReport|sendAlerts|callModel|askAnalyst|runAnalyst|withDecision|withoutDecision|markEmailed|dismiss)\(|from\s+["']@\/lib\/(report-mail|methodology-draft|analyst-agent|user-drive|user-onedrive|user-bucket)["']/;
 
@@ -191,6 +191,9 @@ for (const file of ROOTS.flatMap(walk)) {
     if (w) hits.push(`${file}: ${w[0]} (live prices only read public prices and keep nothing)`);
     if (/console\.\w+\(/.test(text)) hits.push(`${file}: a log line (a holding's symbol never reaches a log)`);
   }
+  // The person's agents' keys (Hamza, 23 Dec 2026): a key, its secret or the grant behind it never reaches a log line, and the database keeps a hash and a seal alone.
+  if (/^(lib\/agent-keys(-run)?\.ts|app\/\(app\)\/account\/)/.test(rel) && /console\.\w+\([^)]*\b(token|secret|refresh|grant|key\.id|email)\b/i.test(text)) hits.push(`${file}: an agent key, its secret or its grant in a log line`);
+  if (rel === "lib/agent-keys-run.ts" && (!/secret_hash/.test(text) || /insert into agent_keys[^;]*\$\{k\.secret\}/.test(text) || /\$\{k\.token\}/.test(text))) hits.push(`${file}: an agent key is kept as a keyed hash of its secret, never the secret or the key`);
   // Accounts, sign-in, sign-up and the Drive link: a password, a code, an address or a token never reaches a log line.
   if (/^(lib\/users\.ts|lib\/drive-link\.ts|app\/sign-(in|up)\/|app\/api\/vault\/)/.test(rel) && /console\.\w+\([^)]*\b(password|code|email|refresh|token|nonce|state)\b/i.test(text)) hits.push(`${file}: a password, a code, an address or a token in a log line`);
   if (rel === "lib/mcp.ts" && (!/readOnlyHint: !t\.writes/.test(text) || /readOnlyHint: (true|false)|destructiveHint: true/.test(text))) hits.push(`${file}: every MCP tool is listed read-only but the one that writes, and none destructive`);

@@ -15,6 +15,7 @@ import { MAX_ADDED } from "@/lib/earnings";
 import { DEFAULT_RECAP, MOVE_ALERT_MIN, MOVE_ALERT_PCT, recapChoiceSchema } from "@/lib/market-recap";
 import { PRACTICES } from "@/lib/ontology";
 import { figureSchema, type Figure } from "@/lib/recipes";
+import { DEFAULT_NOTIFY, notifySchema } from "@/lib/notify-setting";
 import { MAX_WORD_SCREENS, wordScreenSchema } from "@/lib/screen-words";
 import { MAX_WATCHERS, watcherSchema } from "@/lib/watchers";
 
@@ -97,11 +98,13 @@ export const preferencesSchema = z.object({
   donate: z.boolean().default(false),
   /** The methodology run beside the person's own on Methodology's Shadow view (lib/shadow.ts; Hamza, 9 Nov 2026): a library entry's id, or "market:" and a listing's id; null for none. It never changes their verdicts. */
   shadow: z.string().max(80).nullable().default(null),
+  /** How alerts reach the person (lib/agent-notify.ts; Hamza, 23 Dec 2026): email by default, an agent they connected instead or beside it, with its fallback, tiers, quiet hours and exam gates. Files written before it read as email alone. */
+  notify: notifySchema.default(DEFAULT_NOTIFY),
   updated: z.string(),
 });
 export type Preferences = z.infer<typeof preferencesSchema>;
 
-export const DEFAULT_PREFERENCES: Preferences = { version: 1, theme: "system", navOrder: [], hidden: [], headline: null, figures: [], edgarContact: null, notificationsSeen: null, notificationsRead: [], recap: DEFAULT_RECAP, practices: [], lens: null, earnings: [], newslettersRead: [], quotesShown: [], recapsOpened: [], reviewQuestions: [], following: [], wordScreens: [], watchers: [], agentsOff: [], agentBudgets: {}, lensAgents: [], moveAlertPct: MOVE_ALERT_PCT, welcomed: null, improve: true, donate: false, shadow: null, updated: "" };
+export const DEFAULT_PREFERENCES: Preferences = { version: 1, theme: "system", navOrder: [], hidden: [], headline: null, figures: [], edgarContact: null, notificationsSeen: null, notificationsRead: [], recap: DEFAULT_RECAP, practices: [], lens: null, earnings: [], newslettersRead: [], quotesShown: [], recapsOpened: [], reviewQuestions: [], following: [], wordScreens: [], watchers: [], agentsOff: [], agentBudgets: {}, lensAgents: [], moveAlertPct: MOVE_ALERT_PCT, welcomed: null, improve: true, donate: false, shadow: null, notify: DEFAULT_NOTIFY, updated: "" };
 
 const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

@@ -15,7 +15,7 @@ import { openRulesDocument } from "../lib/open-rules";
 import { SKILL_NAME, skillMarkdown } from "../lib/invariant-skill";
 import { crc32, storedZip } from "../lib/zip-store";
 
-import { EMPTY_ALERTS } from "../lib/alerts";
+import { alertsFileSchema, EMPTY_ALERTS, markDelivered, reconcile } from "../lib/alerts";
 import { withForms } from "../lib/insiders";
 import { composeBook } from "../lib/compose-book";
 import { decisionsFileSchema } from "../lib/decisions";
@@ -44,13 +44,16 @@ import {
 } from "../lib/mcp-auth";
 import { RESEARCH_INSTRUCTIONS, RESEARCH_TOOLS, type ResearchSource } from "../lib/mcp-research";
 import { CONNECTOR_TOOLS } from "../lib/connector-tools";
-import { MCP_TOOLS, type McpSource } from "../lib/mcp-tools";
+import { AGENT_ONLY_TOOLS, agentTools, MCP_TOOLS, SCOPE_TOOLS_KNOWN, type McpSource } from "../lib/mcp-tools";
+import { AGENT_INSTRUCTIONS, AGENT_SCOPES, DEFAULT_SCOPES, grantKey, keyFromHeaders, keyMayCall, newKey, openGrant, parseKey, sameHash, scopesFrom, sealGrant, secretHash } from "../lib/agent-keys";
+import { agentQueue, emailCarries, healthOf, notifyFrom, quietUntil, tierOf } from "../lib/agent-notify";
+import { DEFAULT_NOTIFY, type Notify } from "../lib/notify-setting";
 import { addedReads, resultsToRead, ROUTINE_DAILY_DAYS, routineSchedule, withThesisReads } from "../lib/theses";
 import type { EarningsEntry } from "../lib/earnings";
 import { EMPTY_SENDERS, proposeSenders, type ProposedSender } from "../lib/newsletters";
 import { methodologySchema, type Methodology } from "../lib/methodology";
 import { defaultPortfolios, type PortfoliosFile } from "../lib/portfolios";
-import { DEFAULT_PREFERENCES, EMPTY_RECORDS } from "../lib/preferences";
+import { DEFAULT_PREFERENCES, EMPTY_RECORDS, preferencesSchema } from "../lib/preferences";
 import { researchFileSchema } from "../lib/research";
 import { shownWhen } from "../lib/screens";
 import { setupSchema } from "../lib/setup";
@@ -190,6 +193,8 @@ const source = (portfolios: PortfoliosFile = defaultPortfolios(book)): McpSource
   addResearch: null,
   writeResearch: null,
   reportChecks: null,
+  agent: null,
+  markDelivered: null,
   notes: [],
   edgar: null,
 });
@@ -458,7 +463,7 @@ function openRulesAndSkill() {
   check("skill: Setup's connector card offers the skill and the schema", /href="\/api\/skill"/.test(readFileSync("components/setup/input-cards.tsx", "utf8")) && /href="\/api\/methodology\/schema"/.test(readFileSync("components/setup/input-cards.tsx", "utf8")));
 }
 
-run().then(researchServer).then(() => {
+run().then(researchServer).then(agentChecks).then(() => {
   openRulesAndSkill();
   if (failures.length) {
     console.error(`check:mcp FAILED (${passed} passed, ${failures.length} failed)\n  ${failures.join("\n  ")}`);
@@ -581,4 +586,116 @@ async function writeBackChecks() {
   check("write-back: the price checks tool takes verdicts alone and names what it could not keep", !pc.isError && pc.text.includes("1 new alert") && pc.text.includes("ZZZ: no record"), pc.text);
   const listedChecks = toolList().find((t) => t.name === "report_price_checks");
   check("write-back: the price checks tool has no field for a price", !!listedChecks && !JSON.stringify(listedChecks.inputSchema).includes('"price"'));
+}
+
+/**
+ * The person's own agents (Hamza, 23 Dec 2026: Tensor, his WhatsApp agent):
+ * a key they make, its scopes, its seal, the tools it is offered, the alerts
+ * it delivers and confirms, and the email that falls back when it does not.
+ */
+async function agentChecks() {
+  // Scopes: least privilege, and nothing that changes the person's own words or rules.
+  const never = ["write_thesis", "edit_evidence", "propose_newsletter_senders", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "report_price_checks"];
+  check("agents: every scope names tools the server has", SCOPE_TOOLS_KNOWN());
+  check("agents: no scope offers a tool that changes the person's thesis, rules, decisions, studies or alerts by verdict", never.every((t) => !AGENT_SCOPES.some((sc) => (sc.tools as readonly string[]).includes(t))));
+  const reads = agentTools(DEFAULT_SCOPES).map((t) => t.name);
+  check("agents: the default key reads holdings, theses, alerts and notifications, and writes nothing", reads.includes("get_holdings") && reads.includes("get_theses") && reads.includes("get_alerts") && reads.includes("get_notifications") && agentTools(DEFAULT_SCOPES).every((t) => !t.writes), reads.join());
+  check("agents: the write scopes add the note and the delivery alone, and only when ticked", keyMayCall(["research:write"], "add_research_note") && keyMayCall(["notifications:deliver"], "mark_delivered") && !keyMayCall(DEFAULT_SCOPES, "mark_delivered") && !keyMayCall(DEFAULT_SCOPES, "add_research_note") && scopesFrom([]).join() === DEFAULT_SCOPES.join() && scopesFrom(["notifications:deliver", "bogus"]).join() === "notifications:deliver");
+  check("agents: the agent-only tools are not on the connector's list for the person's own Claude", AGENT_ONLY_TOOLS.every((t) => !MCP_TOOLS.some((m) => m.name === t.name)));
+
+  // The key: shown once, kept as a keyed hash, its grant sealed under the deployment's own secret.
+  const k = newKey();
+  const parsed = parseKey(k.token);
+  check("agents: a key reads back as its id and secret; anything else is not a key", !!parsed && parsed.id === k.id && parsed.secret === k.secret && parseKey(`${k.token}x`) === null && parseKey("pos1.abc") === null && parseKey(null) === null);
+  check("agents: a key is read from Authorization: Bearer or X-API-Key; the connector's own bearer is left to the sign-in", keyFromHeaders(`Bearer ${k.token}`, null) === k.token && keyFromHeaders(null, k.token) === k.token && keyFromHeaders("Bearer pos1.sealed", null) === null && keyFromHeaders(null, null) === null);
+  const secretA = "a".repeat(32);
+  const secretB = "b".repeat(32);
+  const h = secretHash(secretA, k.id, k.secret);
+  check("agents: the secret is kept as a hash keyed on the deployment's secret, compared in constant time", sameHash(h, secretHash(secretA, k.id, k.secret)) && !sameHash(h, secretHash(secretB, k.id, k.secret)) && !sameHash(h, secretHash(secretA, k.id, newKey().secret)) && !h.includes(k.secret));
+  const grant = { email: "person@example.com", provider: "google" as const, refresh: "1//refresh" };
+  const sealed = sealGrant(grantKey(secretA)!, grant);
+  const opened = openGrant(grantKey(secretA)!, sealed);
+  check("agents: the grant opens only under the deployment that sealed it (a family office copy runs on its own secret and registry)", !!opened && opened.email === grant.email && opened.refresh === grant.refresh && openGrant(grantKey(secretB)!, sealed) === null && openGrant(grantKey(secretA)!, `${sealed.slice(0, -4)}AAAA`) === null && !sealed.includes("person@example.com") && !sealed.includes("1//refresh"));
+  check("agents: the connector's token key and the agent key's are not the same key", !grantKey(secretA)!.equals(mcpKey(secretA)!));
+
+  // The server a key sees: its scopes' tools alone; a tool outside them is unknown.
+  const kit = { tools: agentTools(DEFAULT_SCOPES), instructions: AGENT_INSTRUCTIONS };
+  const listed = await handleRpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, async () => source(), () => "x", null, kit);
+  const names = listed.status === 200 && !Array.isArray(listed.body) ? (listed.body.result as { tools: { name: string }[] }).tools.map((t) => t.name) : [];
+  check("agents: tools/list shows a key only what its scopes name", names.length === kit.tools.length && !names.includes("write_thesis") && !names.includes("mark_delivered"));
+  const outside = await handleRpc({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "write_thesis", arguments: { kind: "stock", symbol: "MA", text: "x" } } }, async () => source(), () => "x", null, kit);
+  check("agents: a tool outside the key's scopes refuses as unknown", outside.status === 200 && !Array.isArray(outside.body) && outside.body.error?.code === -32602);
+  const route = readFileSync("app/api/mcp/route.ts", "utf8");
+  check("agents: the route checks the key, the account, the limit and the audit before it opens any vault", /checkAgentKey\(token\)/.test(route) && /mayConnect\(grant\.email\)/.test(route) && /allow\(limitKey\("agent-key-minute"/.test(route) && /allow\(limitKey\("agent-key-day"/.test(route) && /recordAgentCall/.test(route) && route.indexOf("checkAgentKey(token)") < route.indexOf("mcpSource(grant, {"));
+  const run = readFileSync("lib/agent-keys-run.ts", "utf8");
+  check("agents: the database keeps a hash and a seal, never the key; revoking refuses from the next call; deleting the account deletes them", /secret_hash text not null/.test(run) && !/\bsecret text\b/.test(run) && /revoked_at is null/.test(run) && /known\.delete\(id\)/.test(run) && /forgetAgentKeys/.test(readFileSync("lib/beta-run.ts", "utf8")));
+
+  // Tiers, quiet hours and exam gates.
+  const at = "2026-12-23T08:00:00.000Z";
+  const item = (key: string, tone: "danger" | "warn" | "info", firedAt = at) => ({ id: `${key}@${firedAt}`, key, firedAt, clearedAt: null, tone, title: key, detail: "", href: "/notifications", figures: [], emailedAt: null, dismissedAt: null, notedAt: firedAt });
+  const file = alertsFileSchema.parse({ version: 1, items: [item("breach:cap:MA", "danger"), item("earnings-report:ASML:2026-12-22:deck", "info"), item("econ:2026-12-24", "info")], updated: at });
+  check("agents: tiers from the alert itself: a breach critical, a report high, a date normal", tierOf(file.items[0]) === "critical" && tierOf(file.items[1]) === "high" && tierOf(file.items[2]) === "normal");
+  const tensor = "0123456789ab";
+  const chosen: Notify = { ...DEFAULT_NOTIFY, agent: tensor };
+  const now = new Date("2026-12-23T09:00:00.000Z");
+  check("agents: an agent the person did not choose is due nothing", agentQueue(file, DEFAULT_NOTIFY, tensor, now).length === 0);
+  const q = agentQueue(file, chosen, tensor, now);
+  check("agents: the chosen agent is offered every open alert, the most urgent first", q.length === 3 && q[0].tier === "critical" && q.every((d) => d.hold === null));
+  check("agents: its tier leaves out what is under it", agentQueue(file, { ...chosen, agentTier: "high" }, tensor, now).length === 2);
+  const quiet = { from: "22:00", to: "07:00", zone: "Europe/Athens" };
+  check("agents: quiet hours run past midnight on the person's own clock", quietUntil(quiet, new Date("2026-12-23T03:00:00.000Z")) === "2026-12-23T05:00:00.000Z" && quietUntil(quiet, new Date("2026-12-23T12:00:00.000Z")) === null);
+  const night = agentQueue(file, { ...chosen, quiet }, tensor, new Date("2026-12-23T03:00:00.000Z"));
+  check("agents: in quiet hours only the critical goes; the rest wait until they end", night.filter((d) => !d.hold).map((d) => d.tier).join() === "critical" && night.filter((d) => d.hold).every((d) => d.hold!.until === "2026-12-23T05:00:00.000Z"));
+  const gates = [{ from: "2026-12-23T07:00:00.000Z", to: "2026-12-23T12:00:00.000Z", label: "Exam" }];
+  check("agents: an exam gate holds every tier, the critical too", agentQueue(file, { ...chosen, gates }, tensor, now).every((d) => d.hold?.why === "exam gate: Exam"));
+
+  // Delivery confirmed once, kept by the next check, never offered twice.
+  const d1 = markDelivered(file, [file.items[0].id, "nope"], tensor, "WhatsApp", now.toISOString());
+  check("agents: a delivery is kept per firing and agent; an id not on file is named", d1.marked.length === 1 && d1.unknown.join() === "nope" && d1.file.deliveries[0].channel === "whatsapp" && markDelivered(d1.file, [file.items[0].id], tensor, "whatsapp", now.toISOString()).already.length === 1);
+  check("agents: a delivered alert leaves the agent's list", agentQueue(d1.file, chosen, tensor, now).length === 2);
+  const again = reconcile(d1.file, [{ key: "breach:cap:MA", date: "2026-12-23", tone: "danger", title: "x", detail: "", href: "/" }, { key: "econ:2026-12-24", date: "2026-12-23", tone: "info", title: "x", detail: "", href: "/" }], "2026-12-23T18:00:00.000Z");
+  check("agents: the next check keeps the deliveries and notes when a new firing landed", again.file.deliveries.length === 1 && again.file.items.every((i) => !!i.notedAt));
+
+  // The email: unchanged while on; with it off, the fallback.
+  const cands = file.items;
+  check("agents: email on (the default) carries every alert, as before", emailCarries(cands, d1.file, DEFAULT_NOTIFY, "seen", now).length === 3 && emailCarries(cands, d1.file, { ...chosen, email: true }, "seen", now).length === 3);
+  const off: Notify = { ...chosen, email: false, graceMinutes: 60 };
+  check("agents: email off: nothing goes by email while the agent is seen and within its grace", emailCarries(cands, d1.file, off, "seen", new Date("2026-12-23T08:30:00.000Z")).length === 0);
+  check("agents: email off: after the grace, what the agent did not confirm goes by email, the delivered one not", emailCarries(cands, d1.file, off, "seen", now).map((i) => i.key).join() === "earnings-report:ASML:2026-12-22:deck,econ:2026-12-24");
+  check("agents: email off: a stale, revoked or unknown agent is not waited for", emailCarries(cands, d1.file, off, "stale", new Date("2026-12-23T08:30:00.000Z")).length === 2 && healthOf(null, now) === "unknown" && healthOf({ revokedAt: at, lastUsedAt: at }, now) === "revoked" && healthOf({ revokedAt: null, lastUsedAt: "2026-12-22T00:00:00.000Z" }, now) === "stale");
+  check("agents: email off with critical fallback: only a critical alert falls back", emailCarries(cands, file, { ...off, fallback: "critical" }, "seen", now).map((i) => i.key).join() === "breach:cap:MA");
+  check("agents: an exam gate holds the email fallback too", emailCarries(cands, file, { ...off, gates }, "stale", now).length === 0);
+
+  // The setting: email stays the default; the agent only from the person's own live keys.
+  check("agents: a file written before the setting reads as email alone", preferencesSchema.parse({ ...DEFAULT_PREFERENCES, notify: undefined }).notify.email === true && preferencesSchema.parse({ ...DEFAULT_PREFERENCES, notify: undefined }).notify.agent === null);
+  const form = { channel: "agent", agent: tensor, agentTier: "normal", fallback: "all", grace: "45", quietFrom: "", quietTo: "", zone: "Europe/Athens", gates: [] };
+  const okForm = notifyFrom(form, [tensor]);
+  check("agents: the form keeps an agent of the person's own, with email off only then", okForm.ok && !okForm.notify.email && okForm.notify.graceMinutes === 45 && !notifyFrom(form, []).ok && !notifyFrom({ ...form, agent: null }, [tensor]).ok);
+  const emailOnly = notifyFrom({ ...form, channel: "email" }, [tensor]);
+  check("agents: choosing email clears the agent", emailOnly.ok && emailOnly.notify.email && emailOnly.notify.agent === null);
+  check("agents: a gate must end after it starts", !notifyFrom({ ...form, gates: [{ from: "2027-01-02T10:00:00.000Z", to: "2027-01-02T09:00:00.000Z", label: "x" }] }, [tensor]).ok);
+
+  // The tools, over the showcase with an agent calling.
+  const problem = (e: unknown) => `problem: ${e instanceof Error ? e.message : "unknown"}`;
+  const callOn = async (src: McpSource, name: string, args: unknown) => {
+    const r = await handleRpc({ jsonrpc: "2.0", id: 31, method: "tools/call", params: { name, arguments: args } }, async () => src, problem, null, { tools: agentTools(AGENT_SCOPES.map((x) => x.id)), instructions: AGENT_INSTRUCTIONS });
+    const res = r.status === 200 && !Array.isArray(r.body) ? (r.body.result as { content: { text: string }[]; isError?: boolean }) : null;
+    return { text: res?.content[0].text ?? "", isError: !!res?.isError };
+  };
+  const agent = { id: tensor, name: "Tensor", origin: "https://app.example" };
+  const marked: string[][] = [];
+  const agentSrc: McpSource = { ...source(), demo: false, agent, alerts: file, preferences: { ...DEFAULT_PREFERENCES, notify: chosen }, markDelivered: async (ids) => (marked.push(ids), { marked: ids, unknown: [], already: [] }) };
+  // Today on the fixed clock the checks were written for is not now, so the queue is read on alerts fired now.
+  const fresh = alertsFileSchema.parse({ ...file, items: file.items.map((i) => ({ ...i, firedAt: new Date().toISOString(), id: `${i.key}@now` })) });
+  const gn = await callOn({ ...agentSrc, alerts: fresh }, "get_notifications", {});
+  check("agents: get_notifications lists what is due with its id, tier and a link into the app", !gn.isError && gn.text.includes("id: breach:cap:MA@now") && gn.text.includes("tier: critical") && gn.text.includes("https://app.example/notifications"), gn.text);
+  check("agents: get_notifications says so when the person chose email alone", (await callOn({ ...agentSrc, preferences: DEFAULT_PREFERENCES }, "get_notifications", {})).text.includes("has not chosen you"));
+  const md = await callOn(agentSrc, "mark_delivered", { ids: ["breach:cap:MA@now"], channel: "whatsapp" });
+  check("agents: mark_delivered keeps the ids it was given and refuses an agent not chosen", !md.isError && marked.length === 1 && (await callOn({ ...agentSrc, preferences: DEFAULT_PREFERENCES }, "mark_delivered", { ids: ["x"] })).isError, md.text);
+  const writes: unknown[] = [];
+  const noteSrc: McpSource = { ...agentSrc, writeThesis: async (w) => (writes.push(w), { pending: "figures" in w && !!w.figures, subject: "MA", parts: ["Charts and pictures"], changed: ["Evidence"], created: false, isNew: false, replaced: false }) as never };
+  const nt = await callOn(noteSrc, "add_research_note", { kind: "stock", symbol: "MA", title: "Cross-border volumes", note: "Cross-border volumes grew 15% in the quarter.", links: [{ url: "https://investor.mastercard.com/q3", title: "Q3 release" }], images: [{ url: "https://example.org/chart.png", alt: "Volumes", source: "Q3 deck" }] });
+  const w0 = writes[0] as { evidence?: { source: string; kind: string; summary: string } };
+  check("agents: a research note is evidence at once under the agent's name, with its links; a picture waits for the person", !nt.isError && writes.length === 2 && w0.evidence?.source === "Tensor: Cross-border volumes" && w0.evidence.kind === "note" && w0.evidence.summary.includes("https://investor.mastercard.com/q3") && /wait on the thesis/.test(nt.text), nt.text);
+  check("agents: a note on a company not on file, or a link that is not https, is refused", (await callOn(noteSrc, "add_research_note", { kind: "stock", symbol: "ZZZZ", title: "x", note: "x" })).isError && (await callOn(noteSrc, "add_research_note", { kind: "stock", symbol: "MA", title: "x", note: "x", links: [{ url: "http://x.org", title: "x" }] })).isError);
 }

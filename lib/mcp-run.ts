@@ -15,7 +15,7 @@ import { editEvidenceInto, proposeThesisWriteInto } from "@/lib/theses-run";
 import { studiesToWrite, writeStudySectionsInto, type StudyContext } from "@/lib/study-run";
 import { keepWrittenResearchInto, researchToLayOut, writeResearchLayoutInto } from "@/lib/thesis-research-run";
 import { decisionFromWrite, decisionsFileSchema, DecisionWriteProblem, withDecision } from "@/lib/decisions";
-import { alertsFileSchema, unknownChecks, withBrokerChecks } from "@/lib/alerts";
+import { alertsFileSchema, markDelivered, unknownChecks, withBrokerChecks, type AlertsFile } from "@/lib/alerts";
 import { agentFeedbackSchema, EMPTY_FEEDBACK, withRating } from "@/lib/agents";
 import { researchCacheSchema, type ResearchCache } from "@/lib/research-agent";
 import { thesisHunterFileSchema, type ThesisHunterFile } from "@/lib/thesis-hunter";
@@ -109,7 +109,17 @@ function studyContextOf(ws: Workspace): StudyContext | null {
   return m && ws.baseSetup ? { m, contact: ws.preferences.edgarContact ?? null, book: ws.fullBook, baseCurrency: ws.baseSetup.baseCurrency } : null;
 }
 
-function sourceOf(ws: Workspace, reports: ReportsFile | null, vault: Vault | null, theses: ThesesFile | null, earnings: EarningsFile | null, calendar: EarningsEntry[] | null, agents: AgentFiles): McpSource {
+/** The person's agent calling with a key, as the tools name it; null for their own Claude. */
+export type CallingAgent = { id: string; name: string; origin: string };
+
+/** The one place the connector writes the alerts file: the broker's verdicts and an agent's deliveries, both laid on the file as read just before. */
+async function keepAlerts(vault: Vault, change: (prev: AlertsFile | null) => AlertsFile): Promise<AlertsFile> {
+  const file = change(await vault.readJson("alerts", alertsFileSchema));
+  await vault.writeJson("alerts", alertsFileSchema.parse(file));
+  return file;
+}
+
+function sourceOf(ws: Workspace, reports: ReportsFile | null, vault: Vault | null, theses: ThesesFile | null, earnings: EarningsFile | null, calendar: EarningsEntry[] | null, agents: AgentFiles, agent: CallingAgent | null = null): McpSource {
   const demo = vault === null;
   const held = new Set((ws.fullBook?.holdings ?? []).map((h) => h.symbol.toUpperCase()));
   const study = vault ? studyContextOf(ws) : null;
@@ -209,12 +219,28 @@ function sourceOf(ws: Workspace, reports: ReportsFile | null, vault: Vault | nul
       ? async (checks) => {
           const unknown = unknownChecks(ws.records.bySymbol, checks);
           const known = checks.filter((c) => unknownChecks(ws.records.bySymbol, [c]).length === 0);
-          const prev = await vault.readJson("alerts", alertsFileSchema);
-          const { file, fired } = withBrokerChecks(prev, ws.records.bySymbol, held, known, localDay(), new Date().toISOString());
-          await vault.writeJson("alerts", alertsFileSchema.parse(file));
-          return { fired: fired.length, open: file.items.filter((i) => i.key.startsWith("broker:") && i.clearedAt === null).length, unknown };
+          let fired = 0;
+          const file = await keepAlerts(vault, (prev) => {
+            const r = withBrokerChecks(prev, ws.records.bySymbol, held, known, localDay(), new Date().toISOString());
+            fired = r.fired.length;
+            return r.file;
+          });
+          return { fired, open: file.items.filter((i) => i.key.startsWith("broker:") && i.clearedAt === null).length, unknown };
         }
       : null,
+    agent,
+    markDelivered:
+      vault && agent
+        ? async (ids, channel) => {
+            let out = { marked: [] as string[], unknown: [] as string[], already: [] as string[] };
+            await keepAlerts(vault, (prev) => {
+              const r = markDelivered(prev ?? ws.alerts, ids, agent.id, channel, new Date().toISOString());
+              out = { marked: r.marked, unknown: r.unknown, already: r.already };
+              return r.file;
+            });
+            return out;
+          }
+        : null,
     notes: [ws.error, ...ws.statementNotes].filter((x): x is string => !!x),
     edgar: demo ? null : edgarFor(ws.preferences.edgarContact),
   };
@@ -227,7 +253,7 @@ async function followedDates(ws: Workspace): Promise<EarningsEntry[] | null> {
 }
 
 /** The person's data for one tools/call: the showcase in the demo, their own vault otherwise. */
-export async function mcpSource(grant: Grant | null): Promise<McpSource> {
+export async function mcpSource(grant: Pick<Grant, "email" | "provider" | "refresh"> | null, agent: CallingAgent | null = null): Promise<McpSource> {
   if (storageMode() === "demo") {
     const ws = await showcaseWorkspace();
     const [theses, earnings, calendar] = await Promise.all([thesesFor(ws), earningsFor(ws), followedDates(ws)]);
@@ -247,7 +273,7 @@ export async function mcpSource(grant: Grant | null): Promise<McpSource> {
     vault.readJson("thesis_hunter", thesisHunterFileSchema).catch(() => null),
     vault.readJson("agent_feedback", agentFeedbackSchema).catch(() => null),
   ]);
-  const src = sourceOf(ws, reports, vault, typeof theses === "string" ? null : theses, earnings, await followedDates(ws), { researchCache, hunter, feedback });
+  const src = sourceOf(ws, reports, vault, typeof theses === "string" ? null : theses, earnings, await followedDates(ws), { researchCache, hunter, feedback }, agent);
   if (typeof theses === "string") src.notes.push(`The theses were not read: ${theses}`);
   return src;
 }
