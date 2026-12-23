@@ -145,7 +145,7 @@ export async function revokeAgentKeyAction(_prev: AccountState, form: FormData):
   try {
     const done = await (await import("@/lib/agent-keys-run")).revokeAgentKey(ws.operator.email, id);
     if (!done) return { error: "That key is not yours, or it was revoked already." };
-    if (ws.preferences.notify.agent === id) await savePreferences({ ...ws.preferences, notify: { ...ws.preferences.notify, agent: null, email: true }, updated: new Date().toISOString() });
+    if (ws.preferences.notify.agent === id) await savePreferences({ ...ws.preferences, notify: { ...ws.preferences.notify, agent: null, email: true, confirmed: null }, updated: new Date().toISOString() });
     revalidatePath("/account");
     return { error: null };
   } catch (e) {
@@ -160,18 +160,21 @@ export async function revokeAgentKeyAction(_prev: AccountState, form: FormData):
 /**
  * How alerts reach the person (lib/agent-notify.ts): email, an agent, or
  * both, with the fallback and the tier; quiet hours are the agent's. Saved only
- * when they press Save; nothing changes for anyone who does not.
+ * when they press Save; nothing changes for anyone who does not. A change is
+ * told to the person by the agent in its own chat, which then confirms it
+ * (`confirm_setting`), so Account settings can say it did.
  */
 export async function setNotifyAction(_prev: AccountState, form: FormData): Promise<AccountState> {
   const ws = await getWorkspace();
   if (ws.mode === "demo") return { error: "The demo sends nothing." };
-  const [{ notifyFrom }, { listAgentKeys }] = await Promise.all([import("@/lib/agent-notify"), import("@/lib/agent-keys-run")]);
+  const [{ notifyFrom }, { withSaved }, { listAgentKeys }] = await Promise.all([import("@/lib/agent-notify"), import("@/lib/notify-setting"), import("@/lib/agent-keys-run")]);
   const live = (await listAgentKeys(ws.operator.email)).filter((k) => !k.revokedAt && k.scopes.includes("alerts:read") && k.scopes.includes("notifications:deliver")).map((k) => k.id);
   const text = (k: string) => String(form.get(k) ?? "").trim();
   const read = notifyFrom({ channel: text("channel"), agent: text("agent") || null, agentTier: text("agentTier"), fallback: text("fallback"), grace: text("grace") }, live);
   if (!read.ok) return { error: read.why };
   try {
-    await savePreferences({ ...ws.preferences, notify: read.notify, updated: new Date().toISOString() });
+    // A setting saved again unchanged keeps the agent's confirmation; any change asks the agent to tell the person and confirm again.
+    await savePreferences({ ...ws.preferences, notify: withSaved(ws.preferences.notify, read.notify), updated: new Date().toISOString() });
     revalidatePath("/account");
     return { error: null };
   } catch (e) {

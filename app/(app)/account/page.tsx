@@ -12,8 +12,9 @@ import { PageBody } from "@/components/ui/page-body";
 import { PageHeader } from "@/components/ui/page-header";
 import { AGENT_SCOPES, agentSetupMessage, DEFAULT_SCOPES, keyStateWords, MAX_KEYS, OUTCOME_WORDS } from "@/lib/agent-keys";
 import { AGENT_STALE_HOURS, notifyWords } from "@/lib/agent-notify";
+import { confirmedNow } from "@/lib/notify-setting";
 import { PLAN_WORDS } from "@/lib/plans";
-import { localDay } from "@/lib/time";
+import { localDay, localMoment } from "@/lib/time";
 import { AgentGuides } from "@/components/account/agent-guides";
 import { getWorkspace } from "@/lib/workspace";
 
@@ -170,7 +171,7 @@ export default async function AccountPage() {
                 <p className="card px-4 py-4 text-subhead text-text-secondary">The demo sends nothing.</p>
               ) : (
                 <>
-                  <NotifyForm action={setNotifyAction} notify={notify} agents={deliverers.map((k) => ({ id: k.id, name: k.name }))} summary={notifyWords(notify, live.find((k) => k.id === notify.agent)?.name ?? null)} agentName={live.find((k) => k.id === notify.agent)?.name ?? null} />
+                  <NotifyForm action={setNotifyAction} notify={notify} agents={deliverers.map((k) => ({ id: k.id, name: k.name }))} summary={notifyWords(notify, live.find((k) => k.id === notify.agent)?.name ?? null)} agentName={live.find((k) => k.id === notify.agent)?.name ?? null} confirmedAt={confirmedNow(notify) && notify.confirmed ? localMoment(notify.confirmed.at) : null} />
                 </>
               )}
             </section>

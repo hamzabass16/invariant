@@ -21,8 +21,10 @@ type SaveAction = (prev: { error: string | null }, form: FormData) => Promise<{ 
  * The saved choice in words, with Change to open the form (Hamza, 23 Dec
  * 2026: once saved it should look saved). A save that works folds the form
  * at once, so it never shows the radios React put back after the action.
+ * Under it, whether the agent chosen has told the person the setting in its
+ * own chat and confirmed it (`confirm_setting`), and when.
  */
-export function NotifyForm({ action, notify, agents, summary, agentName }: { action: SaveAction; notify: Notify; agents: { id: string; name: string }[]; summary: string; agentName: string | null }) {
+export function NotifyForm({ action, notify, agents, summary, agentName, confirmedAt }: { action: SaveAction; notify: Notify; agents: { id: string; name: string }[]; summary: string; agentName: string | null; confirmedAt: string | null }) {
   const [open, setOpen] = React.useState(false);
   const [savedAt, setSavedAt] = React.useState<number | null>(null);
   const save = React.useCallback<SaveAction>(
@@ -45,7 +47,11 @@ export function NotifyForm({ action, notify, agents, summary, agentName }: { act
     return (
       <div className="card space-y-3 px-4 py-4">
         <p className="text-subhead">{summary}</p>
-        {notify.agent && agentName ? <p className="text-footnote text-text-secondary">{agentName} sees a change the next time it checks Invariant.</p> : null}
+        {notify.agent && agentName ? (
+          <p className="text-footnote text-text-secondary">
+            {confirmedAt ? `${agentName} confirmed this setting in its chat, ${confirmedAt}.` : `${agentName} has not confirmed this setting yet. It tells you in its chat the next time it checks Invariant, then confirms it here.`}
+          </p>
+        ) : null}
         <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
           <Button type="button" variant="secondary" size="sm" onClick={() => setOpen(true)}>
             Change

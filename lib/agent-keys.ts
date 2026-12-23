@@ -57,8 +57,8 @@ export const AGENT_SCOPES = [
   {
     id: "notifications:deliver",
     title: "Confirm alerts delivered",
-    words: "Marks the alerts it delivered to you, so they do not reach you twice and the email fallback holds back. Reads and dismisses nothing.",
-    tools: ["mark_delivered"],
+    words: "Marks the alerts it delivered to you, so they do not reach you twice and the email fallback holds back, and confirms it told you when you change how alerts reach you. Reads and dismisses nothing.",
+    tools: ["mark_delivered", "confirm_setting"],
     writes: true,
   },
 ] as const;
@@ -214,6 +214,7 @@ export function agentSetupMessage(name: string, endpoint: string, scopes: readon
           "Every hour, call get_notifications. Send me each alert it lists as due, in a short message with its link, then call mark_delivered with the ids you sent and your channel.",
           "Invariant keeps no quiet hours: you keep mine. If you do not know when I do not want messages, ask me once, and whether a critical alert may still reach me then. An alert that lands in them: call mark_delivered with its id and hold_until, the time you will send it, then confirm it again once you have sent it.",
           "Alerts are yours to deliver only once I choose you under Account settings, How alerts reach you; until then get_notifications says nothing is due, and email goes on as now.",
+          "When I change how alerts reach me, get_notifications says so: tell me in one line what the setting now is, then call confirm_setting with the version it gives.",
         ]
       : []),
     ...(has("research:write") ? ["You may add a research note to a thesis already on file with add_research_note, only when I ask, with its links."] : []),
@@ -226,6 +227,6 @@ export function agentSetupMessage(name: string, endpoint: string, scopes: readon
 export const AGENT_INSTRUCTIONS = [
   "Invariant: one person's own portfolio, read through a key they made for you. Each call is logged on their Account settings, and they can revoke the key there at any time.",
   "Only the tools your key's scopes allow are listed; the rest refuse. Every number you pass on must come from a tool; never estimate.",
-  "To deliver their alerts: call get_notifications (hourly is enough; alerts land at the app's checks), send each one due to the person on your channel, then call mark_delivered with the ids you sent and your channel. An alert you do not confirm within their grace falls back to email if they turned email off. Invariant keeps no quiet hours: you keep the person's. If you do not know them, ask the person once in your own chat. An alert that lands in them: call mark_delivered with hold_until, the time you will send it, so the email fallback waits; confirm it again once sent.",
+  "To deliver their alerts: call get_notifications (hourly is enough; alerts land at the app's checks), send each one due to the person on your channel, then call mark_delivered with the ids you sent and your channel. An alert you do not confirm within their grace falls back to email if they turned email off. Invariant keeps no quiet hours: you keep the person's. If you do not know them, ask the person once in your own chat. An alert that lands in them: call mark_delivered with hold_until, the time you will send it, so the email fallback waits; confirm it again once sent. When get_notifications says the person changed how alerts reach them, tell them in one line in your own chat what it now is, then call confirm_setting with the version it gives.",
   "add_research_note adds a note with its links to a thesis already on file, at once; a picture waits for the person to approve it. Write plainly; no advice to buy or sell; nothing here places, changes or cancels an order.",
 ].join("\n");

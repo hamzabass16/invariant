@@ -957,9 +957,9 @@ price or payment code is added), and the public face is the demo.
   `agentPost`): `checkAgentKey` (a minute in memory, revoked refuses after
   it), `mayConnect`, `CALLS_PER_MINUTE` and `CALLS_PER_DAY` on `rate_limits`,
   the scopes' tools alone (`agentTools`), each call kept in `agent_key_calls`
-  (tool, time, outcome; `CALLS_KEEP_DAYS`). Three tools are a key's alone
+  (tool, time, outcome; `CALLS_KEEP_DAYS`). Four tools are a key's alone
   (`AGENT_ONLY_TOOLS`): `get_notifications`, `mark_delivered` (the alerts
-  file's `deliveries`, `markDelivered` in `lib/alerts.ts`) and
+  file's `deliveries`, `markDelivered` in `lib/alerts.ts`), `confirm_setting` and
   `add_research_note` (an evidence entry under the agent's name at once, its
   pictures a proposal). How alerts reach the person (`notify` in the
   preferences, `lib/notify-setting.ts`, `lib/agent-notify.ts`): email, the
@@ -978,7 +978,7 @@ price or payment code is added), and the public face is the demo.
   key), copied apart from the key, kept on each live key, with the folded
   guides of `AGENT_GUIDES` in the pure `lib/agent-guides.ts` (Muse,
   Instinct, Claude Duet, an OpenAI dot: each source linked, the maker's or
-  not, and what is not confirmed said). How alerts reach you folds to `notifyWords` with Change once saved, the fields mounted afresh on opening and the form folded as the save comes back, so React's reset after an action never shows the old choice (Hamza, 23 Dec 2026). Enter in the name moves on, never
+  not, and what is not confirmed said). When the setting changes, `get_notifications` asks the chosen agent to tell the person in its own chat what it now is and to call `confirm_setting` with its version (`versionOf`, `settingAsk`; Hamza, 23 Dec 2026), a fourth agent-only tool under `notifications:deliver`: it writes only `confirmed` on the preferences (`withConfirmed`, refused for another agent or an older version), a save keeps it only while nothing changed (`withSaved`), and the folded choice says whether and when the agent confirmed it (`confirmedNow`). How alerts reach you folds to `notifyWords` with Change once saved, the fields mounted afresh on opening and the form folded as the save comes back, so React's reset after an action never shows the old choice (Hamza, 23 Dec 2026). Enter in the name moves on, never
   makes the key, and a shown key goes once it is revoked (`liveIds`). The
   app sends nothing to an agent: it asks, so hard rule 1's outbound
   messages are unchanged. Deleting the account deletes

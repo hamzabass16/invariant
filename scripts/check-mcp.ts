@@ -48,7 +48,7 @@ import { AGENT_ONLY_TOOLS, agentTools, MCP_TOOLS, SCOPE_TOOLS_KNOWN, type McpSou
 import { AGENT_GUIDES } from "../lib/agent-guides";
 import { AGENT_INSTRUCTIONS, AGENT_SCOPES, agentSetupMessage, DEFAULT_SCOPES, grantKey, keyFromHeaders, keyMayCall, newKey, openGrant, parseKey, sameHash, scopesFrom, sealGrant, secretHash } from "../lib/agent-keys";
 import { agentQueue, emailCarries, healthOf, holdLimit, notifyFrom, tierOf } from "../lib/agent-notify";
-import { DEFAULT_NOTIFY, type Notify } from "../lib/notify-setting";
+import { confirmedNow, DEFAULT_NOTIFY, versionOf, withConfirmed, withSaved, type Notify } from "../lib/notify-setting";
 import { addedReads, resultsToRead, ROUTINE_DAILY_DAYS, routineSchedule, withThesisReads } from "../lib/theses";
 import type { EarningsEntry } from "../lib/earnings";
 import { EMPTY_SENDERS, proposeSenders, type ProposedSender } from "../lib/newsletters";
@@ -198,6 +198,7 @@ const source = (portfolios: PortfoliosFile = defaultPortfolios(book)): McpSource
   reportChecks: null,
   agent: null,
   markDelivered: null,
+  confirmSetting: null,
   notes: [],
   edgar: null,
 });
@@ -757,6 +758,29 @@ async function agentChecks() {
   const mh = await callOn(agentSrc, "mark_delivered", { ids: ["econ:2026-12-24@now"], hold_until: new Date(Date.now() + 3_600_000).toISOString() });
   check("agents: mark_delivered with hold_until holds; one already past is refused", !mh.isError && mh.text.startsWith("Holding 1") && holds[1] !== null && (await callOn(agentSrc, "mark_delivered", { ids: ["x"], hold_until: "2020-01-01T00:00:00Z" })).isError, mh.text);
   check("agents: get_notifications asks the agent to keep the person's quiet hours", gn.text.includes("Invariant does not keep the person's quiet hours"));
+
+  // The agent confirms a changed setting in its own chat (Hamza, 23 Dec 2026), and Account settings says it did.
+  {
+    const v = versionOf(chosen);
+    check("agents: a setting kept before the confirmation reads as not confirmed", preferencesSchema.parse({ ...DEFAULT_PREFERENCES, notify: { email: false, agent: tensor, fallback: "all", graceMinutes: 60 } }).notify.confirmed === null && !confirmedNow(chosen));
+    const ok = withConfirmed(chosen, tensor, v, "2026-12-23T12:00:00.000Z");
+    check("agents: the chosen agent confirms the version it read; another agent or an older version is refused", ok.ok && confirmedNow(ok.notify) && !withConfirmed(chosen, "ba9876543210", v, at).ok && !withConfirmed(chosen, tensor, versionOf(DEFAULT_NOTIFY), at).ok && !withConfirmed(DEFAULT_NOTIFY, tensor, versionOf(DEFAULT_NOTIFY), at).ok);
+    const kept = ok.ok ? ok.notify : chosen;
+    check("agents: saving the same setting again keeps the confirmation; any change clears it", confirmedNow(withSaved(kept, { ...chosen, confirmed: null })) && !confirmedNow(withSaved(kept, { ...chosen, graceMinutes: 90, confirmed: null })) && withSaved(kept, { ...DEFAULT_NOTIFY }).confirmed === null);
+    check("agents: confirming changes nothing about how alerts reach the person", ok.ok && versionOf(ok.notify) === v && ok.notify.email === chosen.email && ok.notify.agent === chosen.agent && ok.notify.graceMinutes === chosen.graceMinutes);
+    check("agents: get_notifications asks the agent to tell the person and confirm, with the version, until it does", gn.text.includes("you have not confirmed it yet") && gn.text.includes(`confirm_setting with version "${v}"`), gn.text);
+    const gc = await callOn({ ...agentSrc, alerts: fresh, preferences: { ...DEFAULT_PREFERENCES, notify: kept } }, "get_notifications", {});
+    check("agents: once confirmed, get_notifications asks no more", !gc.isError && !gc.text.includes("confirm_setting"), gc.text);
+    const got: string[] = [];
+    const confirmSrc: McpSource = { ...agentSrc, confirmSetting: async (version) => (got.push(version), version === v ? { ok: true as const } : { ok: false as const, why: "The setting has changed since you read it." }) };
+    const cs = await callOn(confirmSrc, "confirm_setting", { version: v });
+    check("agents: confirm_setting keeps the version it was given; a stale one is refused with why", !cs.isError && got[0] === v && (await callOn(confirmSrc, "confirm_setting", { version: "old" })).text.includes("has changed"), cs.text);
+    check("agents: confirm_setting is offered with the delivery scope alone, never by default, and the demo keeps none", keyMayCall(["notifications:deliver"], "confirm_setting") && !keyMayCall(DEFAULT_SCOPES, "confirm_setting") && (await callOn(agentSrc, "confirm_setting", { version: v })).isError);
+    check("agents: the setup message and the instructions ask the agent to confirm a changed setting", setup.includes("confirm_setting") && AGENT_INSTRUCTIONS.includes("confirm_setting"));
+    const pageNow = readFileSync("app/(app)/account/page.tsx", "utf8");
+    const actionsNow = readFileSync("app/(app)/account/actions.ts", "utf8");
+    check("agents: Account settings shows whether the agent confirmed the setting, and a save keeps it only while unchanged", /confirmedAt=/.test(pageNow) && /confirmedNow\(notify\)/.test(pageNow) && /withSaved\(ws\.preferences\.notify, read\.notify\)/.test(actionsNow) && /confirmed: null/.test(actionsNow));
+  }
   const writes: unknown[] = [];
   const noteSrc: McpSource = { ...agentSrc, writeThesis: async (w) => (writes.push(w), { pending: "figures" in w && !!w.figures, subject: "MA", parts: ["Charts and pictures"], changed: ["Evidence"], created: false, isNew: false, replaced: false }) as never };
   const nt = await callOn(noteSrc, "add_research_note", { kind: "stock", symbol: "MA", title: "Cross-border volumes", note: "Cross-border volumes grew 15% in the quarter.", links: [{ url: "https://investor.mastercard.com/q3", title: "Q3 release" }], images: [{ url: "https://example.org/chart.png", alt: "Volumes", source: "Q3 deck" }] });

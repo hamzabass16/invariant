@@ -102,7 +102,7 @@ const KEY_LEAK = /console\.\w+\([^)]*(anthropicKey|apiKey|ibkrFlex|consumerKey|u
 const INBOX_WRITE = /\.(messageFlagsAdd|messageFlagsSet|messageFlagsRemove|messageMove|messageCopy|messageDelete|append|mailboxCreate|mailboxDelete|mailboxRename|expunge|setFlagColor)\(/;
 const DEPLOYMENT_KEY = /process\.env\.(ANTHROPIC_API_KEY|MODEL_API_KEY|OPENAI_API_KEY)/;
 // The MCP server only reads: no vault write, no Decision Log or alert change, no mail, no model.
-const MCP_WRITERS = ["write_thesis", "decide_thesis_proposal", "edit_evidence", "propose_newsletter_senders", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "add_research", "write_research", "report_price_checks", "mark_delivered", "add_research_note"];
+const MCP_WRITERS = ["write_thesis", "decide_thesis_proposal", "edit_evidence", "propose_newsletter_senders", "propose_methodology", "record_decision", "rate_finding", "get_studies_to_write", "write_study", "add_research", "write_research", "report_price_checks", "mark_delivered", "confirm_setting", "add_research_note"];
 const MCP_FILE = /^(lib\/mcp[\w-]*\.ts|app\/api\/mcp\/|app\/mcp\/|app\/\.well-known\/)/;
 const MCP_WRITE = /\.(writeJson|saveDocument|removeFile)\(|\bsave[A-Z]\w*\(|\b(sendReport|sendAlerts|callModel|askAnalyst|runAnalyst|withDecision|withoutDecision|markEmailed|dismiss)\(|from\s+["']@\/lib\/(report-mail|methodology-draft|analyst-agent|user-drive|user-onedrive|user-bucket)["']/;
 
@@ -154,10 +154,10 @@ for (const file of ROOTS.flatMap(walk)) {
   if (file === path.join("lib", "etoro-api.ts") && /method:\s*["'`](?!GET)/.test(text)) hits.push(`${file}: eToro is only read, with GET`);
   const rel = file.split(path.sep).join("/");
   if (MCP_FILE.test(rel)) {
-    // The beta's write-back (Hamza, 9 Nov 2026): lib/mcp-run.ts also files a Decision Log entry, keeps a rating and the broker's verdicts on the person's own levels, each once, in their own vault; and (Hamza, 1 Dec 2026) a methodology draft for the person to confirm, never the methodology in use.
-    const OWN_WRITES = [/vault\.writeJson\("decisions", /, /vault\.writeJson\("agent_feedback", /, /vault\.writeJson\("alerts", /, /vault\.writeJson\("methodology_draft", /, /withDecision\(file, entry, now\)/];
+    // The beta's write-back (Hamza, 9 Nov 2026): lib/mcp-run.ts also files a Decision Log entry, keeps a rating and the broker's verdicts on the person's own levels, each once, in their own vault; and (Hamza, 1 Dec 2026) a methodology draft for the person to confirm, never the methodology in use; and (Hamza, 23 Dec 2026) an agent's confirmation of the alerts setting, `confirmed` alone.
+    const OWN_WRITES = [/vault\.writeJson\("decisions", /, /vault\.writeJson\("agent_feedback", /, /vault\.writeJson\("alerts", /, /vault\.writeJson\("methodology_draft", /, /vault\.writeJson\("preferences", /, /withDecision\(file, entry, now\)/];
     const allowedHere = rel === "lib/mcp-run.ts" ? OWN_WRITES.reduce((t, re) => t.replace(re, ""), text) : text;
-    if (rel === "lib/mcp-run.ts" && !OWN_WRITES.every((re) => (text.match(new RegExp(re.source, "g")) ?? []).length === 1)) hits.push(`${file}: the connector's own writes (a decision, a rating, the broker's verdicts, a methodology draft) are each made once`);
+    if (rel === "lib/mcp-run.ts" && !OWN_WRITES.every((re) => (text.match(new RegExp(re.source, "g")) ?? []).length === 1)) hits.push(`${file}: the connector's own writes (a decision, a rating, the broker's verdicts, a methodology draft, an agent's confirmation of the alerts setting) are each made once`);
     const w = allowedHere.match(MCP_WRITE);
     if (w) hits.push(`${file}: ${w[0]} (the MCP server only reads)`);
     // The writes, all to the person's own vault for them to review: lib/mcp-run.ts hands the tools proposeNewsletterSenders (proposals on Newsletters), proposeThesisWriteInto (a proposal on Theses), editEvidenceInto (Claude's own evidence entries corrected) and a study's sections (studiesToWrite, writeStudySectionsInto) alone.

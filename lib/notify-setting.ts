@@ -32,7 +32,39 @@ export const notifySchema = z.object({
   /** Minutes the agent has to confirm before the fallback. */
   graceMinutes: z.number().int().min(15).max(720).default(DEFAULT_GRACE_MINUTES),
   // Quiet hours and exam gates were kept here until 23 Dec 2026 (Hamza: the agent knows them, so Invariant does not ask); a file written then still reads, the two fields dropped.
+  /**
+   * The agent's word that it told the person, in its own chat, how alerts
+   * reach them now (Hamza, 23 Dec 2026): the setting's version as it read it,
+   * the agent and when. Null until it does, and again once the setting
+   * changes; a file kept before the field reads as not confirmed.
+   */
+  confirmed: z
+    .object({ version: z.string().max(80), agent: z.string().regex(/^[a-f0-9]{12}$/), at: z.string().max(40) })
+    .nullable()
+    .default(null),
 });
 export type Notify = z.infer<typeof notifySchema>;
-export const DEFAULT_NOTIFY: Notify = { email: true, agent: null, agentTier: "normal", fallback: "all", graceMinutes: DEFAULT_GRACE_MINUTES };
+export const DEFAULT_NOTIFY: Notify = { email: true, agent: null, agentTier: "normal", fallback: "all", graceMinutes: DEFAULT_GRACE_MINUTES, confirmed: null };
+
+/** The setting as one short word the agent echoes back to confirm it: every choice that changes how alerts reach the person, nothing else. */
+export function versionOf(n: Notify): string {
+  return [n.email ? "email" : "no-email", n.agent ?? "no-agent", n.agentTier, n.fallback, String(n.graceMinutes)].join(".");
+}
+
+/** Whether the agent chosen has confirmed the setting as it stands. */
+export function confirmedNow(n: Notify): boolean {
+  return n.agent !== null && n.confirmed !== null && n.confirmed.agent === n.agent && n.confirmed.version === versionOf(n);
+}
+
+/** The setting as saved again from the form: the agent's confirmation kept only while nothing it confirmed has changed. */
+export function withSaved(prev: Notify, next: Notify): Notify {
+  return { ...next, confirmed: prev.confirmed && next.agent === prev.confirmed.agent && versionOf(next) === prev.confirmed.version ? prev.confirmed : null };
+}
+
+/** The agent's confirmation laid on the setting, or why it is refused: the agent must be the one chosen and the version the one it stands at. */
+export function withConfirmed(n: Notify, agent: string, version: string, at: string): { ok: true; notify: Notify } | { ok: false; why: string } {
+  if (n.agent !== agent) return { ok: false, why: "The person has not chosen you to deliver their alerts, so there is no setting for you to confirm." };
+  if (version !== versionOf(n)) return { ok: false, why: `The setting has changed since you read it: it is now ${versionOf(n)}. Call get_notifications again, tell the person what it says, then confirm that version.` };
+  return { ok: true, notify: { ...n, confirmed: { version, agent, at } } };
+}
 

@@ -20,6 +20,7 @@
 import { z } from "zod";
 
 import { agentQueue, MAX_HOLD_HOURS, notifyWords, TIER_WORDS } from "@/lib/agent-notify";
+import { confirmedNow, versionOf, type Notify } from "@/lib/notify-setting";
 import { AGENT_SCOPES, keyMayCall } from "@/lib/agent-keys";
 import { alertsView } from "@/lib/alerts";
 import { checksText, corpusOf, hitsText, holdingsText, RECIPE_SHAPE, runTasks, searchCorpus, tasksText, type Lesson } from "@/lib/analyst";
@@ -136,6 +137,8 @@ export type McpSource = {
   agent: { id: string; name: string; origin: string } | null;
   /** Keeps the agent's word that it delivered these alerts; null in the demo or for no agent. */
   markDelivered: ((ids: string[], channel: string, holdUntil: string | null) => Promise<{ marked: string[]; unknown: string[]; already: string[] }>) | null;
+  /** Keeps the agent's word that it told the person how alerts reach them now, at this version of the setting; null in the demo or for no agent. */
+  confirmSetting: ((version: string) => Promise<{ ok: true } | { ok: false; why: string }>) | null;
   /** Sentences about files that could not be read or figures left out. */
   notes: string[];
   /** Reads a company's SEC filings as a table; null where filings are not read. */
@@ -871,6 +874,11 @@ const linkOf = (src: McpSource, href: string) => (src.agent && href.startsWith("
 /** What Invariant asks of the agent about the person's quiet hours, which it keeps itself (Hamza, 23 Dec 2026). */
 export const QUIET_HOURS_ASK = `Invariant does not keep the person's quiet hours: you do. If you do not know when they do not want to be messaged, ask them once in your own chat, and whether a critical alert may still reach them then. An alert that comes in their quiet hours: call mark_delivered with its id and hold_until, the time you will send it (at most ${MAX_HOLD_HOURS} hours ahead), so the email fallback waits for you; once you send it, call mark_delivered again without hold_until.`;
 
+/** What the agent is asked when the person's setting has changed since it last confirmed it: tell them in its own chat, then confirm (Hamza, 23 Dec 2026). */
+export function settingAsk(n: Notify, words: string): string {
+  return `The person's setting for how alerts reach them has changed, and you have not confirmed it yet. Tell them in your own chat, in one line, what it now is: "${words}" Then call confirm_setting with version "${versionOf(n)}", so Account settings shows them you have it.`;
+}
+
 const notificationsTool: McpTool = {
   name: "get_notifications",
   title: "Alerts due to you",
@@ -881,11 +889,13 @@ const notificationsTool: McpTool = {
     if (!src.agent) throw new ToolProblem("get_notifications is for an agent the person connected with a key; their own Claude reads get_alerts.");
     const n = src.preferences.notify;
     const now = new Date();
-    const lines = [`For ${src.agent.name}, as of ${now.toISOString().slice(0, 16)} UTC. ${notifyWords(n, n.agent === src.agent.id ? src.agent.name : null)}`];
+    const words = notifyWords(n, n.agent === src.agent.id ? src.agent.name : null);
+    const lines = [`For ${src.agent.name}, as of ${now.toISOString().slice(0, 16)} UTC. ${words}`];
     if (n.agent !== src.agent.id) {
       lines.push("The person has not chosen you to deliver alerts (Account settings, How alerts reach you), so nothing is due to you. get_alerts reads them.");
       return lines.join("\n");
     }
+    if (!confirmedNow(n)) lines.push(settingAsk(n, words));
     const queue = agentQueue(src.alerts, n, src.agent.id, now);
     const due = queue.filter((d) => !d.heldUntil);
     const held = queue.filter((d) => d.heldUntil);
@@ -917,6 +927,21 @@ const markDeliveredTool: McpTool = {
     const r = await src.markDelivered(a.ids, a.channel, hold ? hold.toISOString() : null);
     const head = hold ? `Holding ${r.marked.length} for the person's quiet hours, until ${hold.toISOString().slice(0, 16)} UTC at most ${MAX_HOLD_HOURS} hours ahead; confirm each once sent.` : `Confirmed ${r.marked.length} delivered on ${a.channel}.`;
     return [head, ...(r.already.length ? [`Already confirmed sent before: ${r.already.length}.`] : []), ...(r.unknown.length ? [`Not on the person's alerts, so not kept: ${r.unknown.join("; ")}.`] : [])].join("\n");
+  },
+};
+
+const confirmSettingTool: McpTool = {
+  name: "confirm_setting",
+  title: "Confirm the alerts setting",
+  description:
+    "Tells Invariant you told the person, in your own chat, how their alerts reach them now. Call it after get_notifications asks you to, with the version it gave, once you have sent them that one line. Account settings then shows them you confirmed it, and when. It changes nothing about how alerts reach them; a version that is no longer the setting is refused, so read get_notifications again.",
+  input: z.object({ version: z.string().trim().min(1).max(80).describe("The version get_notifications gave, as written.") }),
+  writes: true,
+  run: async (src, a: { version: string }) => {
+    if (!src.agent || !src.confirmSetting) throw new ToolProblem("Only an agent the person connected with a key confirms their alerts setting; the demo keeps none.");
+    const r = await src.confirmSetting(a.version);
+    if (!r.ok) throw new ToolProblem(r.why);
+    return `Confirmed. Account settings now shows the person that ${src.agent.name} has this setting.`;
   },
 };
 
@@ -978,7 +1003,7 @@ const researchNoteTool: McpTool = {
 };
 
 /** Tools only a key is offered: they are not on the connector's list for the person's own Claude. */
-export const AGENT_ONLY_TOOLS: readonly McpTool[] = [notificationsTool, markDeliveredTool, researchNoteTool];
+export const AGENT_ONLY_TOOLS: readonly McpTool[] = [notificationsTool, markDeliveredTool, confirmSettingTool, researchNoteTool];
 
 /** The tools a key with these scopes is offered: the connector's and the agents' own, each only where a scope names it. */
 export function agentTools(scopes: readonly string[]): McpTool[] {

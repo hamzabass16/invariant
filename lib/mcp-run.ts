@@ -4,7 +4,8 @@ import { allowedEmails } from "@/lib/auth";
 import { factsText } from "@/lib/edgar-facts";
 import { accessGrant, mcpKey, type Grant } from "@/lib/mcp-auth";
 import type { McpSource } from "@/lib/mcp-tools";
-import type { EdgarContact } from "@/lib/preferences";
+import { preferencesSchema, type EdgarContact } from "@/lib/preferences";
+import { withConfirmed } from "@/lib/notify-setting";
 import { reportsFileSchema, type ReportsFile } from "@/lib/report";
 import { demoIsPublic, storageMode } from "@/lib/storage";
 import { SyncError } from "@/lib/sync-error";
@@ -251,6 +252,17 @@ function sourceOf(ws: Workspace, reports: ReportsFile | null, vault: Vault | nul
               return r.file;
             });
             return out;
+          }
+        : null,
+    // The agent's word that it told the person how alerts reach them (Hamza, 23 Dec 2026): `confirmed` alone is laid on the preferences as read just before; how alerts reach them is not touched.
+    confirmSetting:
+      vault && agent
+        ? async (version) => {
+            const prev = preferencesSchema.parse((await vault.readJson("preferences", preferencesSchema)) ?? ws.preferences);
+            const r = withConfirmed(prev.notify, agent.id, version, new Date().toISOString());
+            if (!r.ok) return r;
+            await vault.writeJson("preferences", preferencesSchema.parse({ ...prev, notify: r.notify, updated: new Date().toISOString() }));
+            return r;
           }
         : null,
     notes: [ws.error, ...ws.statementNotes].filter((x): x is string => !!x),
