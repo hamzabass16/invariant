@@ -17,26 +17,8 @@ export const TIER_WORDS: Record<Tier, string> = {
 export const DEFAULT_GRACE_MINUTES = 60;
 /** An agent not seen for this long is not relied on: its alerts fall back to email at once. */
 export const AGENT_STALE_HOURS = 6;
-/** At most this many exam gates kept. */
-export const MAX_GATES = 12;
-export const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-export const quietHoursSchema = z.object({
-  /** HH:MM on the person's clock, when the quiet starts; it may run past midnight. */
-  from: z.string().regex(CLOCK),
-  to: z.string().regex(CLOCK),
-  /** The zone the clock is read in, as the browser reported it when they were set. */
-  zone: z.string().min(1).max(60),
-});
-export type QuietHours = z.infer<typeof quietHoursSchema>;
-
-export const gateSchema = z.object({
-  /** ISO instants: nothing reaches the agent between them, critical alerts included. */
-  from: z.string().max(40),
-  to: z.string().max(40),
-  label: z.string().trim().min(1).max(60),
-});
-export type Gate = z.infer<typeof gateSchema>;
+/** The longest an agent may hold an alert for the person's quiet hours before the email fallback stops waiting for it. */
+export const MAX_HOLD_HOURS = 16;
 
 export const notifySchema = z.object({
   /** Alerts by email to the sign-in address: on for everyone until they turn it off. */
@@ -49,9 +31,8 @@ export const notifySchema = z.object({
   fallback: z.enum(["all", "critical"]).default("all"),
   /** Minutes the agent has to confirm before the fallback. */
   graceMinutes: z.number().int().min(15).max(720).default(DEFAULT_GRACE_MINUTES),
-  quiet: quietHoursSchema.nullable().default(null),
-  gates: z.array(gateSchema).max(MAX_GATES).default([]),
+  // Quiet hours and exam gates were kept here until 23 Dec 2026 (Hamza: the agent knows them, so Invariant does not ask); a file written then still reads, the two fields dropped.
 });
 export type Notify = z.infer<typeof notifySchema>;
-export const DEFAULT_NOTIFY: Notify = { email: true, agent: null, agentTier: "normal", fallback: "all", graceMinutes: DEFAULT_GRACE_MINUTES, quiet: null, gates: [] };
+export const DEFAULT_NOTIFY: Notify = { email: true, agent: null, agentTier: "normal", fallback: "all", graceMinutes: DEFAULT_GRACE_MINUTES };
 

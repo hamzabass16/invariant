@@ -98,7 +98,7 @@ export const preferencesSchema = z.object({
   donate: z.boolean().default(false),
   /** The methodology run beside the person's own on Methodology's Shadow view (lib/shadow.ts; Hamza, 9 Nov 2026): a library entry's id, or "market:" and a listing's id; null for none. It never changes their verdicts. */
   shadow: z.string().max(80).nullable().default(null),
-  /** How alerts reach the person (lib/agent-notify.ts; Hamza, 23 Dec 2026): email by default, an agent they connected instead or beside it, with its fallback, tiers, quiet hours and exam gates. Files written before it read as email alone. */
+  /** How alerts reach the person (lib/agent-notify.ts; Hamza, 23 Dec 2026): email by default, an agent they connected instead or beside it, with its fallback, tiers and grace; the agent keeps the person's quiet hours itself. Files written before it read as email alone. */
   notify: notifySchema.default(DEFAULT_NOTIFY),
   updated: z.string(),
 });

@@ -45,8 +45,9 @@ import {
 import { RESEARCH_INSTRUCTIONS, RESEARCH_TOOLS, type ResearchSource } from "../lib/mcp-research";
 import { CONNECTOR_TOOLS } from "../lib/connector-tools";
 import { AGENT_ONLY_TOOLS, agentTools, MCP_TOOLS, SCOPE_TOOLS_KNOWN, type McpSource } from "../lib/mcp-tools";
-import { AGENT_INSTRUCTIONS, AGENT_SCOPES, DEFAULT_SCOPES, grantKey, keyFromHeaders, keyMayCall, newKey, openGrant, parseKey, sameHash, scopesFrom, sealGrant, secretHash } from "../lib/agent-keys";
-import { agentQueue, emailCarries, healthOf, notifyFrom, quietUntil, tierOf } from "../lib/agent-notify";
+import { AGENT_GUIDES } from "../lib/agent-guides";
+import { AGENT_INSTRUCTIONS, AGENT_SCOPES, agentSetupMessage, DEFAULT_SCOPES, grantKey, keyFromHeaders, keyMayCall, newKey, openGrant, parseKey, sameHash, scopesFrom, sealGrant, secretHash } from "../lib/agent-keys";
+import { agentQueue, emailCarries, healthOf, holdLimit, notifyFrom, tierOf } from "../lib/agent-notify";
 import { DEFAULT_NOTIFY, type Notify } from "../lib/notify-setting";
 import { addedReads, resultsToRead, ROUTINE_DAILY_DAYS, routineSchedule, withThesisReads } from "../lib/theses";
 import type { EarningsEntry } from "../lib/earnings";
@@ -629,8 +630,25 @@ async function agentChecks() {
   check("agents: the route checks the key, the account, the limit and the audit before it opens any vault", /checkAgentKey\(token\)/.test(route) && /mayConnect\(grant\.email\)/.test(route) && /allow\(limitKey\("agent-key-minute"/.test(route) && /allow\(limitKey\("agent-key-day"/.test(route) && /recordAgentCall/.test(route) && route.indexOf("checkAgentKey(token)") < route.indexOf("mcpSource(grant, {"));
   const run = readFileSync("lib/agent-keys-run.ts", "utf8");
   check("agents: the database keeps a hash and a seal, never the key; revoking refuses from the next call; deleting the account deletes them", /secret_hash text not null/.test(run) && !/\bsecret text\b/.test(run) && /revoked_at is null/.test(run) && /known\.delete\(id\)/.test(run) && /forgetAgentKeys/.test(readFileSync("lib/beta-run.ts", "utf8")));
+  const maker = readFileSync("components/account/agent-key-maker.tsx", "utf8");
+  check("agents: Enter in the form never makes a key, only the button does", /onKeyDown=\{enterMovesOn\}/.test(maker) && /e\.key !== "Enter"/.test(maker) && /e\.preventDefault\(\)/.test(maker));
+  check("agents: a shown key is put away once revoked or done, so the form comes back without a reload", /liveIds\.includes\(state\.id\)/.test(maker) && /setPutAway\(state\.token\)/.test(maker) && /liveIds=\{keys === null \? null : live\.map/.test(readFileSync("app/(app)/account/page.tsx", "utf8")) && /id: made\.row\.id/.test(readFileSync("app/(app)/account/actions.ts", "utf8")));
 
-  // Tiers, quiet hours and exam gates.
+  // The setup message the person sends their agent: everything it needs but the key.
+  const setup = agentSetupMessage("Tensor", "https://app.example/api/mcp", ["portfolio:read", "alerts:read", "notifications:deliver"]);
+  check("agents: the setup message names the address, the header, the test, the hourly read, delivery and quiet hours, and holds no key", setup.includes("https://app.example/api/mcp") && setup.includes("Authorization: Bearer <key>") && setup.includes("secure credentials") && setup.includes("get_overview") && setup.includes("get_notifications") && setup.includes("mark_delivered") && setup.includes("hold_until") && !/ivk_/.test(setup) && !setup.includes("\u2014"), setup);
+  check("agents: a key that cannot deliver gets no delivery steps", !agentSetupMessage("Instinct", "https://app.example/api/mcp", ["portfolio:read"]).includes("get_notifications"));
+  const page = readFileSync("app/(app)/account/page.tsx", "utf8");
+  check("agents: the setup message is shown with a new key and on each live key, never with the key in it", /agentSetupMessage\(made\.row\.name, endpoint, made\.row\.scopes\)/.test(readFileSync("app/(app)/account/actions.ts", "utf8")) && /state\.setup/.test(maker) && /agentSetupMessage\(k\.name, endpoint, k\.scopes\)/.test(page));
+  {
+    const words = AGENT_GUIDES.flatMap((g) => [g.ask, ...g.steps, g.unsure ?? ""]).join(" ");
+    check("agents: a guide for Muse, Instinct, Claude Duet and an OpenAI dot, each with a source", ["muse", "instinct", "claude", "dots"].every((id) => AGENT_GUIDES.some((g) => g.id === id && g.sources.length > 0 && g.sources.every((s) => s.url.startsWith("https://")))));
+    check("agents: every guide that is not the maker's word says what is not confirmed", AGENT_GUIDES.every((g) => g.sources.some((s) => s.maker) || g.unsure !== null) && AGENT_GUIDES.filter((g) => g.id === "muse" || g.id === "instinct").every((g) => g.unsure !== null));
+    check("agents: the guides hold no key and no em dash, and keep the key out of the chat", !/ivk_|\u2014/.test(words) && /never into the chat/.test(words));
+    check("agents: the guides are folded under the setup message on a new key and on each live key", /<AgentGuides \/>/.test(maker) && /<AgentGuides \/>/.test(page));
+  }
+
+  // Tiers, and quiet hours kept by the agent, not by Invariant.
   const at = "2026-12-23T08:00:00.000Z";
   const item = (key: string, tone: "danger" | "warn" | "info", firedAt = at) => ({ id: `${key}@${firedAt}`, key, firedAt, clearedAt: null, tone, title: key, detail: "", href: "/notifications", figures: [], emailedAt: null, dismissedAt: null, notedAt: firedAt });
   const file = alertsFileSchema.parse({ version: 1, items: [item("breach:cap:MA", "danger"), item("earnings-report:ASML:2026-12-22:deck", "info"), item("econ:2026-12-24", "info")], updated: at });
@@ -640,14 +658,19 @@ async function agentChecks() {
   const now = new Date("2026-12-23T09:00:00.000Z");
   check("agents: an agent the person did not choose is due nothing", agentQueue(file, DEFAULT_NOTIFY, tensor, now).length === 0);
   const q = agentQueue(file, chosen, tensor, now);
-  check("agents: the chosen agent is offered every open alert, the most urgent first", q.length === 3 && q[0].tier === "critical" && q.every((d) => d.hold === null));
+  check("agents: the chosen agent is offered every open alert, the most urgent first", q.length === 3 && q[0].tier === "critical" && q.every((d) => d.heldUntil === null));
   check("agents: its tier leaves out what is under it", agentQueue(file, { ...chosen, agentTier: "high" }, tensor, now).length === 2);
-  const quiet = { from: "22:00", to: "07:00", zone: "Europe/Athens" };
-  check("agents: quiet hours run past midnight on the person's own clock", quietUntil(quiet, new Date("2026-12-23T03:00:00.000Z")) === "2026-12-23T05:00:00.000Z" && quietUntil(quiet, new Date("2026-12-23T12:00:00.000Z")) === null);
-  const night = agentQueue(file, { ...chosen, quiet }, tensor, new Date("2026-12-23T03:00:00.000Z"));
-  check("agents: in quiet hours only the critical goes; the rest wait until they end", night.filter((d) => !d.hold).map((d) => d.tier).join() === "critical" && night.filter((d) => d.hold).every((d) => d.hold!.until === "2026-12-23T05:00:00.000Z"));
-  const gates = [{ from: "2026-12-23T07:00:00.000Z", to: "2026-12-23T12:00:00.000Z", label: "Exam" }];
-  check("agents: an exam gate holds every tier, the critical too", agentQueue(file, { ...chosen, gates }, tensor, now).every((d) => d.hold?.why === "exam gate: Exam"));
+  check("agents: Invariant keeps no quiet hours or exam gates; a file that kept them still reads", !("quiet" in DEFAULT_NOTIFY) && !("gates" in DEFAULT_NOTIFY) && !("quiet" in preferencesSchema.parse({ ...DEFAULT_PREFERENCES, notify: { ...DEFAULT_NOTIFY, quiet: { from: "22:00", to: "07:00", zone: "Europe/Athens" }, gates: [] } }).notify));
+  {
+    const form = readFileSync("components/account/notify-form.tsx", "utf8");
+    check("agents: a saved alerts choice folds to its words with Change, and a save that works folds the form at once", /Change\s*<\/Button>/.test(form) && /setOpen\(false\)/.test(form) && /if \(!res\.error\)/.test(form) && /summary=\{notifyWords\(/.test(readFileSync("app/(app)/account/page.tsx", "utf8")));
+  }
+  check("agents: the form and the instructions ask the agent to keep quiet hours, not the person to type them", !/quietFrom|gateFrom|Exam gates/.test(readFileSync("components/account/notify-form.tsx", "utf8")) && /keeps no quiet hours/.test(AGENT_INSTRUCTIONS));
+  const held = markDelivered(file, [file.items[1].id], tensor, "whatsapp", now.toISOString(), "2026-12-23T14:00:00.000Z", holdLimit(now));
+  check("agents: an alert the agent holds for the person's quiet hours stays on its list, marked until when", held.marked.length === 1 && agentQueue(held.file, chosen, tensor, now).find((d) => d.item.id === file.items[1].id)?.heldUntil === "2026-12-23T14:00:00.000Z");
+  check("agents: a hold is kept at most sixteen hours ahead", markDelivered(file, [file.items[1].id], tensor, "whatsapp", now.toISOString(), "2026-12-30T00:00:00.000Z", holdLimit(now)).file.deliveries[0].heldUntil === "2026-12-24T01:00:00.000Z");
+  const sentAfter = markDelivered(held.file, [file.items[1].id], tensor, "whatsapp", "2026-12-23T14:05:00.000Z");
+  check("agents: confirming a held alert sent replaces the hold and takes it off the list", sentAfter.marked.length === 1 && sentAfter.file.deliveries.filter((d) => d.id === file.items[1].id).length === 1 && sentAfter.file.deliveries.every((d) => d.heldUntil === null) && agentQueue(sentAfter.file, chosen, tensor, now).every((d) => d.item.id !== file.items[1].id));
 
   // Delivery confirmed once, kept by the next check, never offered twice.
   const d1 = markDelivered(file, [file.items[0].id, "nope"], tensor, "WhatsApp", now.toISOString());
@@ -664,16 +687,17 @@ async function agentChecks() {
   check("agents: email off: after the grace, what the agent did not confirm goes by email, the delivered one not", emailCarries(cands, d1.file, off, "seen", now).map((i) => i.key).join() === "earnings-report:ASML:2026-12-22:deck,econ:2026-12-24");
   check("agents: email off: a stale, revoked or unknown agent is not waited for", emailCarries(cands, d1.file, off, "stale", new Date("2026-12-23T08:30:00.000Z")).length === 2 && healthOf(null, now) === "unknown" && healthOf({ revokedAt: at, lastUsedAt: at }, now) === "revoked" && healthOf({ revokedAt: null, lastUsedAt: "2026-12-22T00:00:00.000Z" }, now) === "stale");
   check("agents: email off with critical fallback: only a critical alert falls back", emailCarries(cands, file, { ...off, fallback: "critical" }, "seen", now).map((i) => i.key).join() === "breach:cap:MA");
-  check("agents: an exam gate holds the email fallback too", emailCarries(cands, file, { ...off, gates }, "stale", now).length === 0);
+  const heldReport = (c: typeof cands) => c.filter((i) => i.key.startsWith("earnings-report"));
+  check("agents: email off: a held alert waits for its time and the grace after it, not for the night", heldReport(emailCarries(cands, held.file, off, "seen", new Date("2026-12-23T14:30:00.000Z"))).length === 0 && heldReport(emailCarries(cands, held.file, off, "seen", new Date("2026-12-23T15:01:00.000Z"))).length === 1);
+  check("agents: email off: an agent that holds and then goes quiet is not waited for", heldReport(emailCarries(cands, held.file, off, "stale", new Date("2026-12-23T10:00:00.000Z"))).length === 1);
 
   // The setting: email stays the default; the agent only from the person's own live keys.
   check("agents: a file written before the setting reads as email alone", preferencesSchema.parse({ ...DEFAULT_PREFERENCES, notify: undefined }).notify.email === true && preferencesSchema.parse({ ...DEFAULT_PREFERENCES, notify: undefined }).notify.agent === null);
-  const form = { channel: "agent", agent: tensor, agentTier: "normal", fallback: "all", grace: "45", quietFrom: "", quietTo: "", zone: "Europe/Athens", gates: [] };
+  const form = { channel: "agent", agent: tensor, agentTier: "normal", fallback: "all", grace: "45" };
   const okForm = notifyFrom(form, [tensor]);
   check("agents: the form keeps an agent of the person's own, with email off only then", okForm.ok && !okForm.notify.email && okForm.notify.graceMinutes === 45 && !notifyFrom(form, []).ok && !notifyFrom({ ...form, agent: null }, [tensor]).ok);
   const emailOnly = notifyFrom({ ...form, channel: "email" }, [tensor]);
   check("agents: choosing email clears the agent", emailOnly.ok && emailOnly.notify.email && emailOnly.notify.agent === null);
-  check("agents: a gate must end after it starts", !notifyFrom({ ...form, gates: [{ from: "2027-01-02T10:00:00.000Z", to: "2027-01-02T09:00:00.000Z", label: "x" }] }, [tensor]).ok);
 
   // The tools, over the showcase with an agent calling.
   const problem = (e: unknown) => `problem: ${e instanceof Error ? e.message : "unknown"}`;
@@ -684,7 +708,8 @@ async function agentChecks() {
   };
   const agent = { id: tensor, name: "Tensor", origin: "https://app.example" };
   const marked: string[][] = [];
-  const agentSrc: McpSource = { ...source(), demo: false, agent, alerts: file, preferences: { ...DEFAULT_PREFERENCES, notify: chosen }, markDelivered: async (ids) => (marked.push(ids), { marked: ids, unknown: [], already: [] }) };
+  const holds: (string | null)[] = [];
+  const agentSrc: McpSource = { ...source(), demo: false, agent, alerts: file, preferences: { ...DEFAULT_PREFERENCES, notify: chosen }, markDelivered: async (ids, _c, hold) => (marked.push(ids), holds.push(hold), { marked: ids, unknown: [], already: [] }) };
   // Today on the fixed clock the checks were written for is not now, so the queue is read on alerts fired now.
   const fresh = alertsFileSchema.parse({ ...file, items: file.items.map((i) => ({ ...i, firedAt: new Date().toISOString(), id: `${i.key}@now` })) });
   const gn = await callOn({ ...agentSrc, alerts: fresh }, "get_notifications", {});
@@ -692,6 +717,9 @@ async function agentChecks() {
   check("agents: get_notifications says so when the person chose email alone", (await callOn({ ...agentSrc, preferences: DEFAULT_PREFERENCES }, "get_notifications", {})).text.includes("has not chosen you"));
   const md = await callOn(agentSrc, "mark_delivered", { ids: ["breach:cap:MA@now"], channel: "whatsapp" });
   check("agents: mark_delivered keeps the ids it was given and refuses an agent not chosen", !md.isError && marked.length === 1 && (await callOn({ ...agentSrc, preferences: DEFAULT_PREFERENCES }, "mark_delivered", { ids: ["x"] })).isError, md.text);
+  const mh = await callOn(agentSrc, "mark_delivered", { ids: ["econ:2026-12-24@now"], hold_until: new Date(Date.now() + 3_600_000).toISOString() });
+  check("agents: mark_delivered with hold_until holds; one already past is refused", !mh.isError && mh.text.startsWith("Holding 1") && holds[1] !== null && (await callOn(agentSrc, "mark_delivered", { ids: ["x"], hold_until: "2020-01-01T00:00:00Z" })).isError, mh.text);
+  check("agents: get_notifications asks the agent to keep the person's quiet hours", gn.text.includes("Invariant does not keep the person's quiet hours"));
   const writes: unknown[] = [];
   const noteSrc: McpSource = { ...agentSrc, writeThesis: async (w) => (writes.push(w), { pending: "figures" in w && !!w.figures, subject: "MA", parts: ["Charts and pictures"], changed: ["Evidence"], created: false, isNew: false, replaced: false }) as never };
   const nt = await callOn(noteSrc, "add_research_note", { kind: "stock", symbol: "MA", title: "Cross-border volumes", note: "Cross-border volumes grew 15% in the quarter.", links: [{ url: "https://investor.mastercard.com/q3", title: "Q3 release" }], images: [{ url: "https://example.org/chart.png", alt: "Volumes", source: "Q3 deck" }] });

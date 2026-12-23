@@ -5,14 +5,16 @@ import Link from "next/link";
 import { AgentKeyMaker } from "@/components/account/agent-key-maker";
 import { NotifyForm } from "@/components/account/notify-form";
 import { ActionForm } from "@/components/app/action-form";
+import { CopyButton } from "@/components/app/copy-button";
 import { ThemeChoice } from "@/components/customise/controls";
 import { ListLinkRow, ListRow, ListSection } from "@/components/ui/list";
 import { PageBody } from "@/components/ui/page-body";
 import { PageHeader } from "@/components/ui/page-header";
-import { AGENT_SCOPES, DEFAULT_SCOPES, keyStateWords, MAX_KEYS, OUTCOME_WORDS } from "@/lib/agent-keys";
+import { AGENT_SCOPES, agentSetupMessage, DEFAULT_SCOPES, keyStateWords, MAX_KEYS, OUTCOME_WORDS } from "@/lib/agent-keys";
 import { AGENT_STALE_HOURS, notifyWords } from "@/lib/agent-notify";
 import { PLAN_WORDS } from "@/lib/plans";
 import { localDay } from "@/lib/time";
+import { AgentGuides } from "@/components/account/agent-guides";
 import { getWorkspace } from "@/lib/workspace";
 
 import { changePasswordAction, deleteAccountAction, makeAgentKeyAction, revokeAgentKeyAction, setDonateAction, setImproveAction, setNotifyAction, signOutAction } from "./actions";
@@ -47,6 +49,7 @@ export default async function AccountPage() {
   const keysOn = !!keysRun?.agentKeysAvailable();
   const keys = keysOn ? await keysRun!.listAgentKeys(ws.operator.email).catch(() => null) : null;
   const live = (keys ?? []).filter((k) => !k.revokedAt);
+  const endpoint = keysOn ? `${(await import("@/lib/mcp-run")).originOf(await (await import("next/headers")).headers())}/api/mcp` : null;
   const calls = keysOn ? await Promise.all(live.map((k) => keysRun!.agentCalls(ws.operator.email, k.id).catch(() => []))) : [];
   const deliverers = live.filter((k) => k.scopes.includes("alerts:read") && k.scopes.includes("notifications:deliver"));
   const notify = ws.preferences.notify;
@@ -113,7 +116,7 @@ export default async function AccountPage() {
                 <p className="card px-4 py-4 text-subhead text-text-secondary">This deployment cannot keep agent keys: it needs its database and AUTH_SECRET.</p>
               ) : (
                 <div className="space-y-3">
-                  <p className="px-1 text-footnote text-text-secondary">A key lets an agent of yours, such as one on WhatsApp, read Invariant and do only what you tick, through the same server your own Claude uses. Each call it makes is listed here. Revoke a key and it stops at once.</p>
+                  <p className="px-1 text-footnote text-text-secondary">A key lets an agent of yours, such as one on WhatsApp, read Invariant and do only what you tick, through the same server your own Claude uses. Each call it makes is listed here. Revoke a key and it stops at once. A key is shown once, on the device that made it, and never again on any device: make it where you will paste it, on your phone for a phone agent. If you lost it before your agent took it, revoke it and make a new one.</p>
                   {keys === null ? <p className="px-1 text-footnote text-danger">Your keys could not be read just now.</p> : null}
                   {live.map((k, n) => (
                     <div key={k.id} className="card space-y-2 px-4 py-4">
@@ -128,6 +131,17 @@ export default async function AccountPage() {
                           </p>
                         </div>
                       </div>
+                      {endpoint ? (
+                        <details>
+                          <summary className="cursor-pointer text-footnote text-accent-text">Its setup message</summary>
+                          <div className="mt-2 space-y-2">
+                            <p className="text-footnote text-text-secondary">Send this to {k.name}; it sets itself up and asks you for the key through its own secure credentials. The key is not in it.</p>
+                            <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-[8px] bg-surface-2 px-3 py-2 font-mono text-footnote">{agentSetupMessage(k.name, endpoint, k.scopes)}</pre>
+                            <CopyButton text={agentSetupMessage(k.name, endpoint, k.scopes)} label="Copy the setup message" />
+                            <AgentGuides />
+                          </div>
+                        </details>
+                      ) : null}
                       {calls[n]?.length ? (
                         <details>
                           <summary className="cursor-pointer text-footnote text-accent-text">Its last {calls[n].length} calls</summary>
@@ -145,7 +159,7 @@ export default async function AccountPage() {
                       </ActionForm>
                     </div>
                   ))}
-                  <AgentKeyMaker action={makeAgentKeyAction} full={live.length >= MAX_KEYS} scopes={AGENT_SCOPES.map((x) => ({ id: x.id, title: x.title, words: x.words, writes: x.writes, ticked: (DEFAULT_SCOPES as readonly string[]).includes(x.id) }))} />
+                  <AgentKeyMaker action={makeAgentKeyAction} liveIds={keys === null ? null : live.map((k) => k.id)} full={live.length >= MAX_KEYS} scopes={AGENT_SCOPES.map((x) => ({ id: x.id, title: x.title, words: x.words, writes: x.writes, ticked: (DEFAULT_SCOPES as readonly string[]).includes(x.id) }))} />
                 </div>
               )}
             </section>
@@ -156,8 +170,7 @@ export default async function AccountPage() {
                 <p className="card px-4 py-4 text-subhead text-text-secondary">The demo sends nothing.</p>
               ) : (
                 <>
-                  <p className="mb-2 px-1 text-footnote text-text-secondary">{notifyWords(notify, live.find((k) => k.id === notify.agent)?.name ?? null)}</p>
-                  <NotifyForm action={setNotifyAction} notify={notify} agents={deliverers.map((k) => ({ id: k.id, name: k.name }))} />
+                  <NotifyForm action={setNotifyAction} notify={notify} agents={deliverers.map((k) => ({ id: k.id, name: k.name }))} summary={notifyWords(notify, live.find((k) => k.id === notify.agent)?.name ?? null)} agentName={live.find((k) => k.id === notify.agent)?.name ?? null} />
                 </>
               )}
             </section>

@@ -56,6 +56,12 @@ export const deliverySchema = z.object({
   /** The channel the agent says it used, in its own word (whatsapp). */
   channel: z.string().max(24),
   at: z.string(),
+  /**
+   * Set when the agent took the alert but holds it for the person's quiet
+   * hours, which the agent keeps and Invariant does not (Hamza, 23 Dec 2026):
+   * the instant it says it will send it. Null once it confirms it sent it.
+   */
+  heldUntil: z.string().max(40).nullable().default(null),
 });
 export type Delivery = z.infer<typeof deliverySchema>;
 
@@ -182,14 +188,19 @@ export function reconcile(prev: AlertsFile | null, current: readonly Notice[], n
 
 /**
  * Keeps an agent's word that it delivered these alerts (Hamza, 23 Dec 2026:
- * "mark notifications delivered"). Each id is one firing; an id the file
- * does not hold, or one this agent already confirmed, is returned apart and
- * changes nothing. Nothing else on the alert moves: it stays unread on
- * Notifications until the person reads it there.
+ * "mark notifications delivered"), or, with `heldUntil`, that it took them
+ * and holds them for the person's quiet hours until then. Each id is one
+ * firing; an id the file does not hold, or one this agent already confirmed
+ * sent, is returned apart and changes nothing. A hold is replaced by a later
+ * hold or by the delivery, and a hold past `maxHeld` is kept at `maxHeld`.
+ * Nothing else on the alert moves: it stays unread on Notifications until
+ * the person reads it there.
  */
-export function markDelivered(file: AlertsFile, ids: readonly string[], agent: string, channel: string, now: string): { file: AlertsFile; marked: string[]; unknown: string[]; already: string[] } {
+export function markDelivered(file: AlertsFile, ids: readonly string[], agent: string, channel: string, now: string, heldUntil: string | null = null, maxHeld: string | null = null): { file: AlertsFile; marked: string[]; unknown: string[]; already: string[] } {
   const byId = new Map(file.items.map((i) => [i.id, i]));
-  const done = new Set(file.deliveries.filter((d) => d.agent === agent).map((d) => d.id));
+  const mine = file.deliveries.filter((d) => d.agent === agent);
+  const sent = new Set(mine.filter((d) => d.heldUntil === null).map((d) => d.id));
+  const until = heldUntil && maxHeld && heldUntil > maxHeld ? maxHeld : heldUntil;
   const marked: string[] = [];
   const unknown: string[] = [];
   const already: string[] = [];
@@ -197,14 +208,16 @@ export function markDelivered(file: AlertsFile, ids: readonly string[], agent: s
   for (const id of new Set(ids)) {
     const item = byId.get(id);
     if (!item) unknown.push(id);
-    else if (done.has(id)) already.push(id);
+    else if (sent.has(id)) already.push(id);
     else {
       marked.push(id);
-      rows.push({ id, key: item.key, agent, channel: channel.trim().toLowerCase().slice(0, 24) || "agent", at: now });
+      rows.push({ id, key: item.key, agent, channel: channel.trim().toLowerCase().slice(0, 24) || "agent", at: now, heldUntil: until });
     }
   }
   if (!rows.length) return { file, marked, unknown, already };
-  return { file: { ...file, deliveries: [...file.deliveries, ...rows].slice(-MAX_DELIVERIES), updated: now }, marked, unknown, already };
+  const replaced = new Set(rows.map((r) => r.id));
+  const kept = file.deliveries.filter((d) => !(d.agent === agent && d.heldUntil !== null && replaced.has(d.id)));
+  return { file: { ...file, deliveries: [...kept, ...rows].slice(-MAX_DELIVERIES), updated: now }, marked, unknown, already };
 }
 
 /**

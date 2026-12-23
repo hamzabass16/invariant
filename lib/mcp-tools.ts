@@ -19,7 +19,7 @@
  */
 import { z } from "zod";
 
-import { agentQueue, notifyWords, TIER_WORDS } from "@/lib/agent-notify";
+import { agentQueue, MAX_HOLD_HOURS, notifyWords, TIER_WORDS } from "@/lib/agent-notify";
 import { AGENT_SCOPES, keyMayCall } from "@/lib/agent-keys";
 import { alertsView } from "@/lib/alerts";
 import { checksText, corpusOf, hitsText, holdingsText, RECIPE_SHAPE, runTasks, searchCorpus, tasksText, type Lesson } from "@/lib/analyst";
@@ -126,7 +126,7 @@ export type McpSource = {
    */
   agent: { id: string; name: string; origin: string } | null;
   /** Keeps the agent's word that it delivered these alerts; null in the demo or for no agent. */
-  markDelivered: ((ids: string[], channel: string) => Promise<{ marked: string[]; unknown: string[]; already: string[] }>) | null;
+  markDelivered: ((ids: string[], channel: string, holdUntil: string | null) => Promise<{ marked: string[]; unknown: string[]; already: string[] }>) | null;
   /** Sentences about files that could not be read or figures left out. */
   notes: string[];
   /** Reads a company's SEC filings as a table; null where filings are not read. */
@@ -787,11 +787,14 @@ export const MCP_TOOLS: readonly McpTool[] = [overview, holdings, methodology, c
 
 const linkOf = (src: McpSource, href: string) => (src.agent && href.startsWith("/") ? `${src.agent.origin}${href}` : href);
 
+/** What Invariant asks of the agent about the person's quiet hours, which it keeps itself (Hamza, 23 Dec 2026). */
+export const QUIET_HOURS_ASK = `Invariant does not keep the person's quiet hours: you do. If you do not know when they do not want to be messaged, ask them once in your own chat, and whether a critical alert may still reach them then. An alert that comes in their quiet hours: call mark_delivered with its id and hold_until, the time you will send it (at most ${MAX_HOLD_HOURS} hours ahead), so the email fallback waits for you; once you send it, call mark_delivered again without hold_until.`;
+
 const notificationsTool: McpTool = {
   name: "get_notifications",
   title: "Alerts due to you",
   description:
-    "The person's alerts that are yours to deliver now, under the choice they made on Account settings (How alerts reach you): each with its id, its tier (critical, high or normal), its title, detail and a link to it in Invariant, most urgent first; and those held back by their quiet hours or an exam gate, with until when. Send each one due to the person on your channel, then call mark_delivered with the ids you sent. An alert stays here until you confirm it. Alerts land on the file at the app's own checks (twice a day, after the US close and as results are read), so asking hourly is enough.",
+    `The person's alerts that are yours to deliver, under the choice they made on Account settings (How alerts reach you): each with its id, its tier (critical, high or normal), its title, detail and a link to it in Invariant, most urgent first, and apart those you hold for their quiet hours. Send each one due to the person on your channel, then call mark_delivered with the ids you sent. An alert stays here until you confirm it sent. ${QUIET_HOURS_ASK} Alerts land on the file at the app's own checks (twice a day, after the US close and as results are read), so asking hourly is enough.`,
   input: z.object({}),
   run: (src) => {
     if (!src.agent) throw new ToolProblem("get_notifications is for an agent the person connected with a key; their own Claude reads get_alerts.");
@@ -803,28 +806,36 @@ const notificationsTool: McpTool = {
       return lines.join("\n");
     }
     const queue = agentQueue(src.alerts, n, src.agent.id, now);
-    const due = queue.filter((d) => !d.hold);
-    const held = queue.filter((d) => d.hold);
+    const due = queue.filter((d) => !d.heldUntil);
+    const held = queue.filter((d) => d.heldUntil);
     const row = (d: (typeof queue)[number]) => `- id: ${d.item.id}\n  tier: ${d.tier}\n  ${d.item.title}${d.item.detail ? `. ${d.item.detail}` : ""}\n  ${linkOf(src, d.item.href)}`;
     lines.push(`Your tier: ${n.agentTier} and up. ${TIER_WORDS[n.agentTier]}.`);
     lines.push(due.length ? `Due now (${due.length}):` : "Nothing due now.", ...due.map(row));
-    if (held.length) lines.push(`Held back (${held.length}); deliver each once its time comes:`, ...held.map((d) => `${row(d)}\n  held until ${d.hold!.until.slice(0, 16)} UTC, ${d.hold!.why}`));
-    if (!n.email) lines.push(`Email is off: an alert you have not confirmed ${n.graceMinutes} minutes after it landed ${n.fallback === "critical" ? "goes by email if it is critical" : "goes by email"} at the next check.`);
+    if (held.length) lines.push(`You hold for their quiet hours (${held.length}); send each at its time, then confirm it:`, ...held.map((d) => `${row(d)}\n  you hold it until ${d.heldUntil!.slice(0, 16)} UTC`));
+    lines.push(QUIET_HOURS_ASK);
+    if (!n.email) lines.push(`Email is off: an alert you have not confirmed ${n.graceMinutes} minutes after it landed, or after the time you hold it to, ${n.fallback === "critical" ? "goes by email if it is critical" : "goes by email"} at the next check; if you are not heard from for six hours, it goes by email at once.`);
     return lines.join("\n");
   },
 };
 
 const markDeliveredTool: McpTool = {
   name: "mark_delivered",
-  title: "Confirm alerts delivered",
-  description: "Tells Invariant you delivered these alerts to the person, by the ids get_notifications gave, and on which channel (whatsapp, for one). They then leave your list, and the email fallback holds them back. Nothing else changes: the alerts stay on Notifications, unread until the person reads them there.",
-  input: z.object({ ids: z.array(z.string().min(1).max(260)).min(1).max(50), channel: z.string().trim().min(1).max(24).default("whatsapp").describe("The channel you delivered on, in a word.") }),
+  title: "Confirm alerts delivered or held",
+  description: `Tells Invariant you delivered these alerts to the person, by the ids get_notifications gave, and on which channel (whatsapp, for one). They then leave your list, and the email fallback holds them back. With hold_until, it says instead that you took them and hold them for the person's quiet hours until that time (at most ${MAX_HOLD_HOURS} hours ahead): they stay on your list marked held, and the email fallback waits for that time; confirm each again without hold_until once you send it. Nothing else changes: the alerts stay on Notifications, unread until the person reads them there.`,
+  input: z.object({
+    ids: z.array(z.string().min(1).max(260)).min(1).max(50),
+    channel: z.string().trim().min(1).max(24).default("whatsapp").describe("The channel you delivered on, in a word."),
+    hold_until: z.string().datetime({ offset: true }).optional().describe("Only when you hold these for the person's quiet hours: when you will send them, an ISO 8601 time."),
+  }),
   writes: true,
-  run: async (src, a: { ids: string[]; channel: string }) => {
+  run: async (src, a: { ids: string[]; channel: string; hold_until?: string }) => {
     if (!src.agent || !src.markDelivered) throw new ToolProblem("Only an agent the person connected with a key confirms deliveries; the demo keeps none.");
     if (src.preferences.notify.agent !== src.agent.id) throw new ToolProblem("The person has not chosen you to deliver alerts (Account settings, How alerts reach you), so there is nothing to confirm.");
-    const r = await src.markDelivered(a.ids, a.channel);
-    return [`Confirmed ${r.marked.length} delivered on ${a.channel}.`, ...(r.already.length ? [`Already confirmed before: ${r.already.length}.`] : []), ...(r.unknown.length ? [`Not on the person's alerts, so not kept: ${r.unknown.join("; ")}.`] : [])].join("\n");
+    const hold = a.hold_until ? new Date(a.hold_until) : null;
+    if (hold && hold.getTime() <= Date.now()) throw new ToolProblem("hold_until is already past: send the alerts and confirm them without it.");
+    const r = await src.markDelivered(a.ids, a.channel, hold ? hold.toISOString() : null);
+    const head = hold ? `Holding ${r.marked.length} for the person's quiet hours, until ${hold.toISOString().slice(0, 16)} UTC at most ${MAX_HOLD_HOURS} hours ahead; confirm each once sent.` : `Confirmed ${r.marked.length} delivered on ${a.channel}.`;
+    return [head, ...(r.already.length ? [`Already confirmed sent before: ${r.already.length}.`] : []), ...(r.unknown.length ? [`Not on the person's alerts, so not kept: ${r.unknown.join("; ")}.`] : [])].join("\n");
   },
 };
 

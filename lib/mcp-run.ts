@@ -16,6 +16,7 @@ import { studiesToWrite, writeStudySectionsInto, type StudyContext } from "@/lib
 import { keepWrittenResearchInto, researchToLayOut, writeResearchLayoutInto } from "@/lib/thesis-research-run";
 import { decisionFromWrite, decisionsFileSchema, DecisionWriteProblem, withDecision } from "@/lib/decisions";
 import { alertsFileSchema, markDelivered, unknownChecks, withBrokerChecks, type AlertsFile } from "@/lib/alerts";
+import { holdLimit } from "@/lib/agent-notify";
 import { agentFeedbackSchema, EMPTY_FEEDBACK, withRating } from "@/lib/agents";
 import { researchCacheSchema, type ResearchCache } from "@/lib/research-agent";
 import { thesisHunterFileSchema, type ThesisHunterFile } from "@/lib/thesis-hunter";
@@ -231,10 +232,11 @@ function sourceOf(ws: Workspace, reports: ReportsFile | null, vault: Vault | nul
     agent,
     markDelivered:
       vault && agent
-        ? async (ids, channel) => {
+        ? async (ids, channel, holdUntil) => {
             let out = { marked: [] as string[], unknown: [] as string[], already: [] as string[] };
             await keepAlerts(vault, (prev) => {
-              const r = markDelivered(prev ?? ws.alerts, ids, agent.id, channel, new Date().toISOString());
+              const now = new Date();
+              const r = markDelivered(prev ?? ws.alerts, ids, agent.id, channel, now.toISOString(), holdUntil, holdLimit(now));
               out = { marked: r.marked, unknown: r.unknown, already: r.already };
               return r.file;
             });

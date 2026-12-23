@@ -100,7 +100,7 @@ export async function setImproveAction(_prev: AccountState, form: FormData): Pro
 // ---------------------------------------------------------------------------
 // Agents and how alerts reach you (Hamza, 23 Dec 2026)
 
-export type KeyState = { error: string | null; token: string | null; name: string | null; endpoint: string | null };
+export type KeyState = { error: string | null; token: string | null; id: string | null; name: string | null; endpoint: string | null; setup: string | null };
 
 /**
  * Makes a key for one of the person's own agents (lib/agent-keys.ts), behind
@@ -108,10 +108,10 @@ export type KeyState = { error: string | null; token: string | null; name: strin
  * the key is returned once, to be shown once, and never kept.
  */
 export async function makeAgentKeyAction(_prev: KeyState, form: FormData): Promise<KeyState> {
-  const none = { token: null, name: null, endpoint: null };
+  const none = { token: null, id: null, name: null, endpoint: null, setup: null };
   const ws = await getWorkspace();
   if (ws.mode === "demo") return { error: "The demo makes no keys.", ...none };
-  const { agentNameSchema, scopesFrom } = await import("@/lib/agent-keys");
+  const { agentNameSchema, agentSetupMessage, scopesFrom } = await import("@/lib/agent-keys");
   const name = agentNameSchema.safeParse(String(form.get("name") ?? ""));
   if (!name.success) return { error: name.error.issues[0]?.message ?? "Name the agent.", ...none };
   const scopes = scopesFrom(form.getAll("scope").map(String));
@@ -125,7 +125,8 @@ export async function makeAgentKeyAction(_prev: KeyState, form: FormData): Promi
     const { makeAgentKey } = await import("@/lib/agent-keys-run");
     const made = await makeAgentKey({ email: ws.operator.email, provider: tokens?.provider ?? "google", refresh }, name.data, scopes);
     revalidatePath("/account");
-    return { error: null, token: made.token, name: made.row.name, endpoint: `${originOf(await headers())}/api/mcp` };
+    const endpoint = `${originOf(await headers())}/api/mcp`;
+    return { error: null, token: made.token, id: made.row.id, name: made.row.name, endpoint, setup: agentSetupMessage(made.row.name, endpoint, made.row.scopes) };
   } catch (e) {
     if (e instanceof SyncError) {
       console.error(`[account] ${e.logDetail ?? "failed"}`);
@@ -158,7 +159,7 @@ export async function revokeAgentKeyAction(_prev: AccountState, form: FormData):
 
 /**
  * How alerts reach the person (lib/agent-notify.ts): email, an agent, or
- * both, with the fallback, the tier, quiet hours and exam gates. Saved only
+ * both, with the fallback and the tier; quiet hours are the agent's. Saved only
  * when they press Save; nothing changes for anyone who does not.
  */
 export async function setNotifyAction(_prev: AccountState, form: FormData): Promise<AccountState> {
@@ -167,8 +168,7 @@ export async function setNotifyAction(_prev: AccountState, form: FormData): Prom
   const [{ notifyFrom }, { listAgentKeys }] = await Promise.all([import("@/lib/agent-notify"), import("@/lib/agent-keys-run")]);
   const live = (await listAgentKeys(ws.operator.email)).filter((k) => !k.revokedAt && k.scopes.includes("alerts:read") && k.scopes.includes("notifications:deliver")).map((k) => k.id);
   const text = (k: string) => String(form.get(k) ?? "").trim();
-  const gates = [0, 1, 2].map((n) => ({ from: text(`gateFrom${n}`), to: text(`gateTo${n}`), label: text(`gateLabel${n}`) }));
-  const read = notifyFrom({ channel: text("channel"), agent: text("agent") || null, agentTier: text("agentTier"), fallback: text("fallback"), grace: text("grace"), quietFrom: text("quietFrom"), quietTo: text("quietTo"), zone: text("zone"), gates }, live);
+  const read = notifyFrom({ channel: text("channel"), agent: text("agent") || null, agentTier: text("agentTier"), fallback: text("fallback"), grace: text("grace") }, live);
   if (!read.ok) return { error: read.why };
   try {
     await savePreferences({ ...ws.preferences, notify: read.notify, updated: new Date().toISOString() });

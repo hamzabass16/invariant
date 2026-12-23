@@ -194,10 +194,38 @@ export function keyStateWords(k: Pick<AgentKeyRow, "lastUsedAt" | "revokedAt">, 
   return hours <= staleHours ? "Connected" : `Last seen ${k.lastUsedAt.slice(0, 10)}`;
 }
 
+/**
+ * The message the person sends their agent once a key is made, so the
+ * agent sets itself up (Hamza, 23 Dec 2026: "ready a prompt ... that I can
+ * send to my agents ... and they can set it up themselves"; the user does
+ * the least, the agent the most). It never holds the key: a chat keeps its
+ * history, so the agent is told to ask for the key through its own
+ * credential box, and the key is copied on its own.
+ */
+export function agentSetupMessage(name: string, endpoint: string, scopes: readonly string[]): string {
+  const has = (s: AgentScope) => scopes.includes(s);
+  const delivers = has("alerts:read") && has("notifications:deliver");
+  const steps = [
+    `Add my Invariant portfolio app as a remote MCP server (Streamable HTTP) at ${endpoint}`,
+    "It signs in with an API key in the header Authorization: Bearer <key> (or X-API-Key: <key>). Ask me for the key through your secure credentials prompt, not in this chat, and keep it there.",
+    "Test it: call get_overview and tell me in one line that you are connected, without any amounts.",
+    ...(delivers
+      ? [
+          "Every hour, call get_notifications. Send me each alert it lists as due, in a short message with its link, then call mark_delivered with the ids you sent and your channel.",
+          "Invariant keeps no quiet hours: you keep mine. If you do not know when I do not want messages, ask me once, and whether a critical alert may still reach me then. An alert that lands in them: call mark_delivered with its id and hold_until, the time you will send it, then confirm it again once you have sent it.",
+          "Alerts are yours to deliver only once I choose you under Account settings, How alerts reach you; until then get_notifications says nothing is due, and email goes on as now.",
+        ]
+      : []),
+    ...(has("research:write") ? ["You may add a research note to a thesis already on file with add_research_note, only when I ask, with its links."] : []),
+    "Every number you pass on must come from a tool. Nothing here places, changes or cancels an order, and you give no advice to buy or sell.",
+  ];
+  return [`${name}, please connect yourself to Invariant, my portfolio app, and set it up:`, ...steps.map((x, i) => `${i + 1}. ${x}`)].join("\n");
+}
+
 /** What the server says to an agent on initialize, beside the person's Claude's own instructions. */
 export const AGENT_INSTRUCTIONS = [
   "Invariant: one person's own portfolio, read through a key they made for you. Each call is logged on their Account settings, and they can revoke the key there at any time.",
   "Only the tools your key's scopes allow are listed; the rest refuse. Every number you pass on must come from a tool; never estimate.",
-  "To deliver their alerts: call get_notifications (hourly is enough; alerts land at the app's checks), send each one due to the person on your channel, then call mark_delivered with the ids you sent and your channel. An alert you do not confirm within their grace falls back to email if they turned email off. Respect what get_notifications holds back (quiet hours, exam gates): it says until when.",
+  "To deliver their alerts: call get_notifications (hourly is enough; alerts land at the app's checks), send each one due to the person on your channel, then call mark_delivered with the ids you sent and your channel. An alert you do not confirm within their grace falls back to email if they turned email off. Invariant keeps no quiet hours: you keep the person's. If you do not know them, ask the person once in your own chat. An alert that lands in them: call mark_delivered with hold_until, the time you will send it, so the email fallback waits; confirm it again once sent.",
   "add_research_note adds a note with its links to a thesis already on file, at once; a picture waits for the person to approve it. Write plainly; no advice to buy or sell; nothing here places, changes or cancels an order.",
 ].join("\n");
