@@ -9,15 +9,17 @@ const GAP_TRACK_PCT = 40;
 /**
  * Today's price as a dot and the fair value as a tick, with an arrow from the
  * one to the other (Hamza, 1 Dec 2026: "a line or an arrow"): blue while the
- * price is under the fair value, red while over. Decoration; the words beside
- * it say the same.
+ * price is under the fair value, red while over; with `overIsGain` (an average
+ * price paid) blue while over and red while under. Decoration; the words
+ * beside it say the same.
  */
-export function GapTrack({ pct, className }: { pct: number; className?: string }) {
+export function GapTrack({ pct, overIsGain = false, className }: { pct: number; overIsGain?: boolean; className?: string }) {
   const tick = 62;
   const reach = 36;
   const x = tick + (Math.max(-GAP_TRACK_PCT, Math.min(GAP_TRACK_PCT, pct)) / GAP_TRACK_PCT) * reach;
   const under = pct < 0;
-  const colour = under ? "var(--move-up)" : "var(--move-down)";
+  // Against an average price paid, over it is a gain, so the move colours read the usual way round.
+  const colour = under !== overIsGain ? "var(--move-up)" : "var(--move-down)";
   const head = under ? tick - 4 : tick + 4;
   const near = Math.abs(x - tick) < 7;
   return (

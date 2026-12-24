@@ -1,5 +1,10 @@
 # Changelog
 
+## 24 Dec 2026 (average price on the Dashboard's holdings)
+
+- The Dashboard's holdings table, under Overview, now reads Holding, Price, Day, Market value, Avg price, Your fair value and Weight, largest weight first. Avg price is what you paid per share, with today's price against it in percent and money and a line from the price to it, blue while the price is over your average and red while under. Your fair value shows its gap the same way, in the same cell.
+- Total return is gone from Overview, since the gap to your average price says the same; it stays on the Performance tab as Since bought.
+
 ## 23 Dec 2026 (approve or deny a thesis proposal by telling your Claude)
 
 - When your Claude proposes a change to a thesis, you can now tell it to approve or deny the proposal, or keep only some parts, and it is done in Invariant at once, as Keep and Delete on the Theses screen do. Your Claude shows you what the proposal changes first and quotes your words with the decision.

@@ -289,7 +289,11 @@ price or payment code is added), and the public face is the demo.
   1 Dec 2026: Your fair value, the base per share, and Price against it,
   `fair`, `fairGapPct` and `fairGapMoney` on the row, the price over the base,
   negative while under it, with `GapTrack`'s line from the price to the
-  fair value, blue under and red over; `gridFair`'s `gapPct` the same); net
+  fair value, blue under and red over; `gridFair`'s `gapPct` the same;
+  Hamza, 24 Dec 2026: Overview reads Holding, Price, Day, Market value, Avg
+  price, Your fair value, Weight, the largest weight first, no Total return,
+  each gap in its own cell, the average's `avg` and `avgGapPct` with the
+  unrealized money, its line `overIsGain`, blue over and red under); net
   worth and the day tile are then not drawn again under it. One with a figure over the market
   indicators is Markets' own (`marketSections`; the screen is named Macro, Hamza,
   19 Oct 2026, the first section's name under its title), so the Dashboard leaves it out while Markets is on (Hamza,

@@ -21,7 +21,6 @@ const sign = (n: number) => (n > 0 ? "+" : n < 0 ? "-" : "");
 const signedMoney = (n: number, ccy: string) => `${sign(Math.round(n))}${money(Math.abs(n), ccy)}`;
 const signedPct = (n: number, d = 2) => `${sign(Number(n.toFixed(d)))}${Math.abs(n).toFixed(d)}%`;
 const tone = (n: number | null, d = 2) => (n === null || Number(n.toFixed(d)) === 0 ? "text-text-secondary" : n > 0 ? "text-[color:var(--move-up)]" : "text-[color:var(--move-down)]");
-const gapWords = (n: number) => (Number(n.toFixed(1)) === 0 ? "price at it" : `price ${Math.abs(n).toFixed(1)}% ${n < 0 ? "under" : "over"} it`);
 const bookGapWords = (n: number) => (Number(n.toFixed(1)) === 0 ? "Your book is at your fair values" : `Your book is ${Math.abs(n).toFixed(1)}% ${n < 0 ? "under" : "over"} your fair values`);
 const priceText = (n: number | null, ccy: string, base: string) => (n === null ? DASH : `${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${ccy === base ? "" : ` ${ccy}`}`);
 
@@ -195,15 +194,15 @@ export function PortfolioGrid({ positions, extras, allocation, ccy, worthRange, 
             <caption className="sr-only">{`Your holdings, ${GRID_TAB_LABEL[tab]}`}</caption>
             <thead>
               <tr className="border-b border-hairline text-text-secondary">
-                <th scope="col" className="sticky left-0 z-[1] bg-[var(--bg)] px-1 py-1.5 text-left font-normal">Company</th>
+                <th scope="col" className="sticky left-0 z-[1] bg-[var(--bg)] px-1 py-1.5 text-left font-normal">Holding</th>
                 {tab === "overview" ? (
                   <>
-                    <th scope="col" className="px-1 py-1.5 text-right font-normal">Value · weight</th>
                     <th scope="col" className="px-1 py-1.5 text-right font-normal">Price</th>
-                    <th scope="col" className="px-1 py-1.5 text-right font-normal">Today</th>
-                    <th scope="col" className="px-1 py-1.5 text-right font-normal">Total return</th>
+                    <th scope="col" className="px-1 py-1.5 text-right font-normal">Day</th>
+                    <th scope="col" className="px-1 py-1.5 text-right font-normal">Market value</th>
+                    <th scope="col" className="px-1 py-1.5 text-right font-normal">Avg price</th>
                     <th scope="col" className="px-1 py-1.5 text-right font-normal">Your fair value</th>
-                    <th scope="col" className="py-1.5 pl-3 pr-1 text-left font-normal">Price against it</th>
+                    <th scope="col" className="px-1 py-1.5 text-right font-normal">Weight</th>
                   </>
                 ) : (
                   GRID_COLUMNS[tab].map((c) => (
@@ -225,34 +224,31 @@ export function PortfolioGrid({ positions, extras, allocation, ccy, worthRange, 
                   </th>
                   {tab === "overview" ? (
                     <>
-                      <td className="data px-1 py-1.5 text-right">
-                        {money(r.value, ccy)}
-                        <span className="block text-caption text-text-tertiary">{`${r.weight.toFixed(1)}%`}</span>
-                      </td>
                       <td className="data px-1 py-1.5 text-right">{priceText(r.price, r.currency, ccy)}</td>
                       <td className="data px-1 py-1.5 text-right">
                         <Move value={r.dayPct} kind="pct" ccy={ccy} />
                         <span className="block text-caption">{r.dayPnl === null ? DASH : <Move value={r.dayPnl} kind="money" ccy={ccy} />}</span>
                       </td>
+                      <td className="data px-1 py-1.5 text-right">{money(r.value, ccy)}</td>
                       <td className="data px-1 py-1.5 text-right">
-                        <Move value={r.totalPct} kind="pct" ccy={ccy} />
-                        <span className="block text-caption">{r.totalPnl === null ? DASH : <Move value={r.totalPnl} kind="money" ccy={ccy} />}</span>
-                      </td>
-                      <td className="data px-1 py-1.5 text-right">
-                        {r.fair === null ? DASH : priceText(r.fair, r.currency, ccy)}
-                        <span className="block text-caption text-text-tertiary">{r.fair === null ? "" : "base case"}</span>
-                      </td>
-                      <td className="py-1.5 pl-3 pr-1 text-left">
-                        {r.fairGapPct === null || r.fairGapMoney === null ? (
-                          DASH
-                        ) : (
+                        {r.avg === null ? DASH : priceText(r.avg, r.currency, ccy)}
+                        {r.avgGapPct === null ? null : (
                           <>
-                            <span className={cn("data block", gapTone(r.fairGapPct))}>{`${signedPct(r.fairGapPct, 1)} · ${signedMoney(r.fairGapMoney, ccy)}`}</span>
-                            <GapTrack pct={r.fairGapPct} className="my-0.5 block" />
-                            <span className="block text-caption text-text-tertiary">{gapWords(r.fairGapPct)}</span>
+                            <span className={cn("block text-caption", tone(r.avgGapPct, 1))}>{r.totalPnl === null ? signedPct(r.avgGapPct, 1) : `${signedPct(r.avgGapPct, 1)} · ${signedMoney(r.totalPnl, ccy)}`}</span>
+                            <GapTrack pct={r.avgGapPct} overIsGain className="my-0.5 ml-auto block" />
                           </>
                         )}
                       </td>
+                      <td className="data px-1 py-1.5 text-right">
+                        {r.fair === null ? DASH : priceText(r.fair, r.currency, ccy)}
+                        {r.fairGapPct === null || r.fairGapMoney === null ? null : (
+                          <>
+                            <span className={cn("block text-caption", gapTone(r.fairGapPct))}>{`${signedPct(r.fairGapPct, 1)} · ${signedMoney(r.fairGapMoney, ccy)}`}</span>
+                            <GapTrack pct={r.fairGapPct} className="my-0.5 ml-auto block" />
+                          </>
+                        )}
+                      </td>
+                      <td className="data px-1 py-1.5 text-right">{`${r.weight.toFixed(1)}%`}</td>
                     </>
                   ) : (
                     GRID_COLUMNS[tab].map((c) => (
@@ -267,7 +263,7 @@ export function PortfolioGrid({ positions, extras, allocation, ccy, worthRange, 
           </table>
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-footnote">
-          <span className="text-text-tertiary">{tab === "valuation" || tab === "fundamentals" ? "From the filings; Fwd P/E is the analysts' where read, else the filings' carried a year. A dash is a figure not read." : "Your fair value is the base case of your own valuation. The line runs from today's price (the dot) to it (the tick): blue while the price is under it, red while over."}</span>
+          <span className="text-text-tertiary">{tab === "valuation" || tab === "fundamentals" ? "From the filings; Fwd P/E is the analysts' where read, else the filings' carried a year. A dash is a figure not read." : "Avg price is what you paid per share; your fair value is the base case of your own valuation. Under each, today's price against it in percent and money, and a line from the price (the dot) to it (the tick), blue where that is in your favour: over your average, under your fair value."}</span>
           <span className="flex gap-3">
             {rows.length > GRID_ROWS_SHOWN ? (
               <button type="button" onClick={() => setAll((v) => !v)} className="text-accent-text">

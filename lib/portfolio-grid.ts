@@ -46,6 +46,10 @@ export type GridRow = {
   totalPnl: number | null;
   /** The unrealized gain as points of net worth. */
   totalPts: number | null;
+  /** What was paid per share on average, in the price's currency; null where a lot carries no cost. */
+  avg: number | null;
+  /** The price against that average, in percent: +20 is 20% over it, −5 is 5% under (Hamza, 24 Dec 2026); null without both. The money is `totalPnl`. */
+  avgGapPct: number | null;
   /** The person's fair value per share: the base of their own valuation, in the price's currency; null without one. */
   fair: number | null;
   /** The price against that fair value, in percent: −20 is 20% under it, +5 is 5% over (Hamza, 1 Dec 2026); null without both. */
@@ -116,8 +120,9 @@ export function cellOf(r: GridRow, id: string): number | null {
 }
 
 /**
- * The positions as grid rows, the largest first: weights of net worth, the
- * day and the gain as points of the book, the gap to the person's base where
+ * The positions as grid rows, the largest weight first: weights of net worth,
+ * the day and the gain as points of the book, the price against what was paid
+ * per share on average, the gap to the person's base where
  * the price and the base are in one currency (the base is kept per share in
  * the price's own), and the filings' fields. A holding with no extra keeps
  * its position and reads nothing else.
@@ -130,6 +135,7 @@ export function gridRows(p: Pick<Positions, "rows" | "total">, extras: Record<st
       const x = extras[r.symbol.toUpperCase()] ?? null;
       const base = x?.own?.base ?? null;
       const fair = base && base > 0 && r.last && r.last > 0 ? base : null;
+      const avg = r.avgPrice && r.avgPrice > 0 && r.last && r.last > 0 ? r.avgPrice : null;
       return {
         symbol: r.symbol,
         name: r.name,
@@ -147,13 +153,15 @@ export function gridRows(p: Pick<Positions, "rows" | "total">, extras: Record<st
         totalPct: r.sinceBoughtPct,
         totalPnl: r.unrealizedPnl,
         totalPts: pts(r.unrealizedPnl),
+        avg,
+        avgGapPct: avg === null || !r.last ? null : round((r.last / avg - 1) * 100),
         fair,
         fairGapPct: fair === null || !r.last ? null : round((r.last / fair - 1) * 100),
         fairGapMoney: fair === null || !r.last ? null : round(r.value - (r.value * fair) / r.last),
         fields: x?.fields ?? {},
       };
     })
-    .sort((a, b) => b.value - a.value);
+    .sort((a, b) => b.weight - a.weight || b.value - a.value);
 }
 
 /** The day's largest contributors and detractors by money, each way at most `n`; a flat or unread day is in neither. */
