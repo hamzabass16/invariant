@@ -363,7 +363,7 @@ const FAMILY_STEPS: Record<Family, string[]> = {
 /** How a recipe is written, for the analyst's prompt and for the MCP server's describe_recipes. */
 export const RECIPE_SHAPE: readonly string[] = [
   "A recipe for compute_figures is a JSON object: { id, label, unit (money|pct|ratio|count|days|number), view (tile for one number; bars, line, donut or table with a grouping), by? (a grouping), expr }. expr is one of:",
-  '  { "op": "measure", "of": M } · { "op": "ratio", "num": M, "den": M } · { "op": "growth", "now": M, "before": M } · { "op": "difference", "a": M, "b": M } · { "op": "scaled", "of": M, "by": number } · { "op": "series", "stat", "of": "nav" or a benchmark symbol, "vs"?: benchmark for beta, "period" }',
+  '  { "op": "measure", "of": M } · { "op": "ratio", "num": M, "den": M } · { "op": "growth", "now": M, "before": M } · { "op": "difference", "a": M, "b": M } · { "op": "scaled", "of": M, "by": number } · { "op": "series", "stat", "of": "nav", "holdings" (for avg_correlation and first_component_share) or a benchmark symbol, "vs"?: benchmark for beta, "period" }',
   '  where M is { "measure": sum|count|avg|min|max, "over": holdings|transactions|lookthrough, "field"?: a field of that object, "where"?: [{ "field", "is", "value" }], "window"?: { "kind", "months"? } (transactions only), "whole"?: true, "top"?: N, "abs"?: true }.',
   'Example: {"id":"weight-by-symbol","label":"Weight by holding","unit":"pct","view":"bars","by":"symbol","expr":{"op":"ratio","num":{"measure":"sum","over":"holdings","field":"value"},"den":{"measure":"sum","over":"holdings","field":"value","whole":true}}}',
 ];

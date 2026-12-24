@@ -182,7 +182,7 @@ export function termsOf(f: Figure): MeasureSpec[] {
 export function fieldsRead(f: Figure): FieldId[] {
   const out = new Set<FieldId>();
   if (f.expr.op === "series") {
-    out.add(f.expr.of === "nav" ? "nav_series" : "benchmark_series");
+    out.add(f.expr.of === "nav" ? "nav_series" : f.expr.of === "holdings" ? "holding_closes" : "benchmark_series");
     if (f.expr.vs) out.add(f.expr.vs === "nav" ? "nav_series" : "benchmark_series");
     return [...out];
   }

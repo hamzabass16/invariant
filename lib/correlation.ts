@@ -135,6 +135,101 @@ export function correlationMatrix(series: readonly MatrixSeries[], to: string, w
 }
 
 /**
+ * How the holdings move together as one book, over the sessions from `from`
+ * to `to`: the average correlation of every pair of holdings and the share of
+ * their joint movement the first principal component explains (its eigenvalue
+ * over the number of holdings, as a percentage), both from daily returns. The
+ * calendar is the densest holding's sessions, the last one on or before
+ * `from` kept as the base. A holding with fewer than MIN_RETURNS returns on it
+ * is left out and named; the first component reads only holdings whose every
+ * pair has a coefficient, the one missing most dropped first. Null where
+ * fewer than two holdings can be read.
+ */
+export type CoMovement = { average: number | null; firstShare: number | null; holdings: number; sessions: number; left: { symbol: string; why: string }[] };
+
+export function coMovement(series: readonly MatrixSeries[], from: string, to: string): CoMovement {
+  const left: { symbol: string; why: string }[] = [];
+  const usable = series
+    .filter((s) => s.kind === "holding")
+    .map((s) => ({ ...s, c: clean(s.points, to) }))
+    .filter((s) => {
+      if (s.c.dates.length >= 2) return true;
+      left.push({ symbol: s.symbol, why: "no daily closes" });
+      return false;
+    });
+  const none: CoMovement = { average: null, firstShare: null, holdings: 0, sessions: 0, left };
+  if (usable.length < 2) return none;
+  const anchor = [...usable].sort((a, b) => b.c.dates.filter((d) => d > from).length - a.c.dates.filter((d) => d > from).length)[0];
+  const base = anchor.c.dates.filter((d) => d <= from).at(-1);
+  const calendar = anchor.c.dates.filter((d) => d > from || d === base);
+  if (calendar.length < MIN_RETURNS + 1) return { ...none, sessions: Math.max(0, calendar.length - 1) };
+  const kept: { symbol: string; r: (number | null)[] }[] = [];
+  for (const s of usable) {
+    const r = returnsOn(calendar, s.c);
+    const have = r.filter((v) => v !== null).length;
+    if (have >= MIN_RETURNS) kept.push({ symbol: s.symbol, r });
+    else left.push({ symbol: s.symbol, why: have ? `closes on only ${have} of the ${calendar.length - 1} sessions` : "no closes in the period" });
+  }
+  if (kept.length < 2) return { ...none, sessions: calendar.length - 1 };
+  const r = kept.map((a, i) => kept.map((b, j) => (i === j ? 1 : pairR(a.r, b.r))));
+  const pairs: number[] = [];
+  for (let i = 0; i < kept.length; i += 1) for (let j = i + 1; j < kept.length; j += 1) if (r[i][j] !== null) pairs.push(r[i][j] as number);
+  // The first component needs a whole matrix: drop the holding missing the most pairs until none is missing.
+  let rows = kept.map((_, i) => i);
+  for (;;) {
+    const missing = rows.map((i) => rows.filter((j) => r[i][j] === null).length);
+    const worst = Math.max(...missing);
+    if (worst === 0) break;
+    rows = rows.filter((_, k) => k !== missing.indexOf(worst));
+  }
+  const whole = rows.map((i) => rows.map((j) => r[i][j] as number));
+  return {
+    average: pairs.length ? pairs.reduce((s, v) => s + v, 0) / pairs.length : null,
+    firstShare: whole.length >= 2 ? (largestEigenvalue(whole) / whole.length) * 100 : null,
+    holdings: kept.length,
+    sessions: calendar.length - 1,
+    left,
+  };
+}
+
+/**
+ * The largest eigenvalue of a symmetric matrix, by Jacobi's rotations: every
+ * eigenvalue is found, so a pair moving against each other (whose largest
+ * component is not the one along an even mix) is read right.
+ */
+export function largestEigenvalue(m: readonly (readonly number[])[]): number {
+  const n = m.length;
+  const a = m.map((row) => [...row]);
+  for (let sweep = 0; sweep < 100; sweep += 1) {
+    let off = 0;
+    for (let p = 0; p < n; p += 1) for (let q = p + 1; q < n; q += 1) off += a[p][q] ** 2;
+    if (off < 1e-20) break;
+    for (let p = 0; p < n; p += 1) {
+      for (let q = p + 1; q < n; q += 1) {
+        if (Math.abs(a[p][q]) < 1e-15) continue;
+        const theta = (a[q][q] - a[p][p]) / (2 * a[p][q]);
+        const t = Math.sign(theta || 1) / (Math.abs(theta) + Math.sqrt(theta * theta + 1));
+        const c = 1 / Math.sqrt(t * t + 1);
+        const s = t * c;
+        for (let k = 0; k < n; k += 1) {
+          const akp = a[k][p];
+          const akq = a[k][q];
+          a[k][p] = c * akp - s * akq;
+          a[k][q] = s * akp + c * akq;
+        }
+        for (let k = 0; k < n; k += 1) {
+          const apk = a[p][k];
+          const aqk = a[q][k];
+          a[p][k] = c * apk - s * aqk;
+          a[q][k] = s * apk + c * aqk;
+        }
+      }
+    }
+  }
+  return Math.max(...a.map((row, i) => row[i]));
+}
+
+/**
  * The series the matrix reads from a book: the listed holdings' closes in the
  * order given, then each benchmark's, from the book's own series or the
  * market feed, whichever is daily (more points); a weekly benchmark in a

@@ -20,6 +20,14 @@
 - When you change How alerts reach you, the agent you chose tells you the new setting in its own chat the next time it checks Invariant, then confirms it. Account settings says under your choice whether it has, and when. Saving the same choice again keeps the confirmation; any change asks again. Confirming changes nothing about how alerts reach you.
 - On Agents, Enter in the agent's name moves to the boxes instead of making the key; only Make the key makes it. A key you revoke while it is still shown is put away at once and the form comes back, and Done, it is copied puts a shown key away.
 
+## 21 Dec 2026 (how your holdings move together, in your methodology)
+
+- A methodology can now ask how the listed holdings move together over any period, from their daily closes: the average correlation between every pair of holdings, and the share of their joint movement one common factor explains (the first principal component). The first is near 1 when the holdings move as one; the second is high when one bet drives the book, and reads a holding that moves against the rest as part of that bet. A holding without closes is left out; with no closes yet the figure says it waits for them. A methodology that names them in its words is drafted with them; a figure of your own can pick them on Customise, with Of set to holdings.
+
+## 21 Dec 2026 (FCF conversion on the last fiscal year, and the working-capital swing)
+
+- Two company figures from the filings: FCF conversion on the latest full fiscal year alone, beside the trailing twelve months', and the working-capital swing, the size of the change in operating working capital over the last year as a share of net income. A methodology can now say that FCF conversion must also pass on the last fiscal year when working capital swung by more than a set share of net income, since a build or release of working capital can make the trailing figure read high or low for that reason. Where a figure cannot be read, the company's page says why.
+
 ## 19 Dec 2026 (your Recap comes to you, and every year stays)
 
 - From 1 December to the end of January, the Dashboard opens with "Your 2026 Recap is ready" and Notifications carries the same, each opening the year's story. Both go once you open that year's Recap, on any device. It is not emailed.

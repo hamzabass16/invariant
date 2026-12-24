@@ -10,6 +10,7 @@
  */
 import { z } from "zod";
 
+import { coMovement, matrixSeries } from "@/lib/correlation";
 import { fundLookThrough } from "@/lib/exposure";
 import type { Holding } from "@/lib/holdings";
 import {
@@ -20,6 +21,7 @@ import {
   FIELD_IDS,
   FIELDS,
   FILTER_OPS,
+  LISTED_FOR_DAY,
   MEASURABLE,
   MEASURES,
   PERIOD_WORDS,
@@ -105,7 +107,7 @@ export type MeasureSpec = z.infer<typeof measureSchema>;
 export const seriesExprSchema = z.object({
   op: z.literal("series"),
   stat: z.enum(SERIES_STATS),
-  of: z.string().min(1).max(20).default("nav").describe("nav for the account's own value, or a benchmark symbol such as SPY."),
+  of: z.string().min(1).max(20).default("nav").describe("nav for the account's own value, holdings for the listed holdings' closes together, or a benchmark symbol such as SPY."),
   vs: z.string().min(1).max(20).optional().describe("The benchmark for beta, tracking error and the information ratio."),
   period: z.enum(PERIODS).default("1y"),
 });
@@ -113,6 +115,8 @@ export type SeriesExpr = z.infer<typeof seriesExprSchema>;
 export const SERIES_BY_DATE: readonly SeriesStat[] = ["growth_of_100", "drawdown"];
 /** The statistics read against a benchmark, named by vs. */
 export const SERIES_AGAINST: readonly SeriesStat[] = ["beta", "tracking_error", "information_ratio"];
+/** The statistics read from the listed holdings' closes together, named by of: holdings. */
+export const SERIES_OF_HOLDINGS: readonly SeriesStat[] = ["avg_correlation", "first_component_share"];
 
 /** A figure's arithmetic: one measure, two combined, or a statistic of a time series. */
 export const exprSchema = z.discriminatedUnion("op", [
@@ -121,7 +125,7 @@ export const exprSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("growth"), now: measureSchema, before: measureSchema }).describe("(now - before) / before; with unit pct, as a percentage."),
   z.object({ op: z.literal("difference"), a: measureSchema, b: measureSchema }),
   z.object({ op: z.literal("scaled"), of: measureSchema, by: z.number() }).describe("The measure times a constant."),
-  seriesExprSchema.describe("A statistic of the account's value series or a benchmark's: return, drawdown, beta, tracking error, information ratio, growth of 100."),
+  seriesExprSchema.describe("A statistic of the account's value series or a benchmark's: return, drawdown, beta, tracking error, information ratio, growth of 100; or of the listed holdings' closes together: their average correlation and the first component's share."),
 ]);
 export type Expr = z.infer<typeof exprSchema>;
 
@@ -141,6 +145,7 @@ export const figureSchema = z
   .superRefine((f, ctx) => {
     const byDate = f.expr.op === "series" && SERIES_BY_DATE.includes(f.expr.stat);
     if (f.expr.op === "series" && SERIES_AGAINST.includes(f.expr.stat) && !f.expr.vs) ctx.addIssue({ code: "custom", message: `${f.expr.stat} needs vs: a benchmark symbol.` });
+    if (f.expr.op === "series" && SERIES_OF_HOLDINGS.includes(f.expr.stat) !== (f.expr.of === "holdings")) ctx.addIssue({ code: "custom", message: SERIES_OF_HOLDINGS.includes(f.expr.stat) ? `${f.expr.stat} reads the holdings together: set of to holdings.` : "of: holdings goes only with avg_correlation or first_component_share." });
     if (byDate && f.by !== "date") ctx.addIssue({ code: "custom", message: `${f.expr.op === "series" ? f.expr.stat : ""} is a series by day: set by to date.` });
     if (!byDate && f.by === "date") ctx.addIssue({ code: "custom", message: "by: date only goes with growth_of_100 or drawdown." });
   });
@@ -387,7 +392,24 @@ function perYear(points: SeriesPoint[]): number {
   return gap <= 2 ? 252 : gap <= 8 ? 52 : 12;
 }
 
+/**
+ * How the listed holdings move together over the period, from their daily
+ * closes: the average pairwise correlation or the first component's share.
+ * With no closes laid on the book it says it waits for them (they come from
+ * the price feed, so nothing is asked of the person); with fewer than two
+ * holdings' closes on the period there is no figure.
+ */
+function holdingsStat(expr: SeriesExpr, ctx: EvalCtx): Result {
+  const listed = [...new Set(ctx.book.holdings.filter((h) => LISTED_FOR_DAY.has(h.assetClass) && h.symbol).map((h) => h.symbol))];
+  const series = matrixSeries(ctx.book, listed, []);
+  const first = series.flatMap((s) => s.points.map((p) => p.date)).sort()[0] ?? ctx.today;
+  if (!series.some((s) => s.points.length)) return { kind: "scalar", value: null, needs: [{ field: "holding_closes", label: FIELDS.holding_closes.label, inputs: inputsFor("holding_closes") }] };
+  const co = coMovement(series, periodStart(expr.period, ctx.today, first), ctx.today);
+  return { kind: "scalar", value: expr.stat === "avg_correlation" ? co.average : co.firstShare, needs: [] };
+}
+
 function seriesStat(expr: SeriesExpr, ctx: EvalCtx, inputs: readonly InputId[]): Result {
+  if (SERIES_OF_HOLDINGS.includes(expr.stat)) return holdingsStat(expr, ctx);
   const needs: Needs[] = [];
   // A series the book already carries counts as supplied, whatever the input catalogue says: a
   // benchmark that arrived with the broker's own file is read; one that did not is asked for.
@@ -466,6 +488,9 @@ function seriesStat(expr: SeriesExpr, ctx: EvalCtx, inputs: readonly InputId[]):
       if (expr.stat === "tracking_error") return { kind: "scalar", value: sd * Math.sqrt(per) * 100, needs };
       return { kind: "scalar", value: sd === 0 ? null : (mean / sd) * Math.sqrt(per), needs };
     }
+    case "avg_correlation":
+    case "first_component_share":
+      return holdingsStat(expr, ctx);
     case "sortino": {
       // Mean return over the root mean square of the falls, both a year (Sortino and Price, 1994; the target 0).
       const r = returns(pts);
@@ -699,7 +724,7 @@ export function exprWords(e: Expr): string {
     case "scaled":
       return `${measureWords(e.of)} times ${e.by}`;
     case "series": {
-      const what = e.of === "nav" ? "the account's value" : e.of;
+      const what = e.of === "nav" ? "the account's value" : e.of === "holdings" ? "the holdings" : e.of;
       const words: Record<SeriesStat, string> = {
         return: `return of ${what}`,
         max_drawdown: `worst fall of ${what}`,
@@ -709,6 +734,8 @@ export function exprWords(e: Expr): string {
         tracking_error: `tracking error of ${what} against ${e.vs}`,
         information_ratio: `information ratio of ${what} against ${e.vs}`,
         sortino: `Sortino ratio of ${what}`,
+        avg_correlation: `average correlation between ${what}`,
+        first_component_share: `share of ${what}' movement one factor explains`,
         growth_of_100: `growth of 100 in ${what}`,
         drawdown: `drawdown of ${what}`,
       };

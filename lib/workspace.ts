@@ -11,7 +11,7 @@ import { after } from "next/server";
 import { cache } from "react";
 import { z } from "zod";
 
-import { composeBook } from "@/lib/compose-book";
+import { composeBook, listedTickers } from "@/lib/compose-book";
 import { EMPTY_MACRO, macroReportsFileSchema, type MacroReportsFile } from "@/lib/macro-report";
 import { calendarFoundSchema, EMPTY_FOUND, type CalendarFound } from "@/lib/calendar-agent";
 import { analystFileSchema, demoThread, EMPTY_ANALYST, type AnalystFile } from "@/lib/analyst";
@@ -23,10 +23,10 @@ import { bookSchema, keepHistory, type Book } from "@/lib/holdings";
 import { forwardingFileSchema, type ForwardingFile } from "@/lib/inbox";
 import { inboxTag } from "@/lib/inbox-tag";
 import { adoptMethodology, isLibraryId, LIBRARY_IDS, libraryEntry } from "@/lib/library";
-import { EMPTY_MARKETS, withMarkets, type Markets } from "@/lib/markets";
-import { loadEarnings, loadMarkets, withPublishedFundDays } from "@/lib/markets-feed";
+import { EMPTY_MARKETS, withCloses, withMarkets, type Markets } from "@/lib/markets";
+import { loadCloses, loadEarnings, loadMarkets, withPublishedFundDays } from "@/lib/markets-feed";
 import { EMPTY_EARNINGS, earningsFileSchema, earningsNotices, earningsSubjects, entriesFor, reportNotices, symbolKey, type EarningsFile } from "@/lib/earnings";
-import { methodologySchema, without, type Methodology } from "@/lib/methodology";
+import { fieldsRead, methodologySchema, without, type Methodology } from "@/lib/methodology";
 import { applyRecords, DEFAULT_PREFERENCES, EMPTY_RECORDS, preferencesSchema, recordsSchema, type Preferences, type Records } from "@/lib/preferences";
 import { defaultPortfolios, lensView, portfoliosFileSchema, withNewAccounts, type Portfolio, type PortfoliosFile } from "@/lib/portfolios";
 import { hostedAvailable } from "@/lib/hosted-model";
@@ -262,6 +262,17 @@ async function withFeed(book: Book | null, m: Methodology | null, feed: Promise<
 }
 
 /**
+ * The listed holdings' daily closes, laid on the book only when a figure of
+ * the methodology reads them (how the holdings move together), so no other
+ * methodology's pages wait on the price feed for them.
+ */
+async function withHoldingCloses(book: Book | null, m: Methodology | null): Promise<Book | null> {
+  if (!book || !m?.figures.some((f) => fieldsRead(f).includes("holding_closes"))) return book;
+  const tickers = listedTickers(book);
+  return tickers.length ? withCloses(book, await loadCloses(tickers.join(","), localDay())) : book;
+}
+
+/**
  * The showcase's own records: each holding's (its valuation, triggers, kill
  * signals and levels, kept on the holding in the snapshot) and the
  * watchlist's (showcase.records.json, fictional), as a records file holds both.
@@ -331,9 +342,12 @@ async function demoRaw(operator: Operator, preset?: { cookie: z.infer<typeof dem
     return { ...kept, entries: [...ownDecisions.entries, ...kept.entries.filter((e) => !own.has(e.id))] };
   })() : ownDecisions;
   const feed = startFeed();
-  const book = showcase
-    ? setup ? composeBook(readSample("showcase.book.json", bookSchema), { records, filings, research, markets: await feed, methodology: setup.methodology }) : null
-    : await withFeed(setup ? applyRecords(bookForInputs(sampleBook(setup.profile), setup.inputs), records) : null, setup?.methodology ?? null, feed);
+  const book = await withHoldingCloses(
+    showcase
+      ? setup ? composeBook(readSample("showcase.book.json", bookSchema), { records, filings, research, markets: await feed, methodology: setup.methodology }) : null
+      : await withFeed(setup ? applyRecords(bookForInputs(sampleBook(setup.profile), setup.inputs), records) : null, setup?.methodology ?? null, feed),
+    setup?.methodology ?? null,
+  );
   const propertyWatch = setup?.inputs.includes("property") && setup.profile === "family_office" ? readSample("dad.property_watch.json", propertyWatchSchema) : null;
   return [{
     mode: "demo",
@@ -460,7 +474,7 @@ async function driveRaw(operator: Operator, given?: Vault): Promise<[Parameters<
     const laid = { book: laidBrokers.book, notes: [...laidStatements.notes, ...laidBrokers.notes] };
     // A fund named only by its ISIN takes its day's move from its published price (lib/fund-prices.ts), asked while the feed is awaited
     const [rawBook, markets] = await Promise.all([laid.book ? withPublishedFundDays(laid.book) : laid.book, feed]);
-    const book = composeBook(rawBook, { records, filings, research, markets, methodology: setup?.methodology ?? null });
+    const book = await withHoldingCloses(composeBook(rawBook, { records, filings, research, markets, methodology: setup?.methodology ?? null }), setup?.methodology ?? null);
     // Timings only, never a figure or a name: what a slow page spent on the vault and on the market feed.
     const slowest = fileMs.sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, ms]) => `${k} ${ms}`).join(", ");
     console.info(`[workspace] vault ${readMs} ms (sign-in ${openMs} ms; slowest ${slowest}), feed wait ${Date.now() - started - readMs} ms`);

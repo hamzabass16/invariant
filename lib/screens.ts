@@ -147,7 +147,7 @@ export function benchmarksOf(m: Methodology | null): string[] {
   const out: string[] = [];
   for (const f of m?.figures ?? []) {
     if (f.expr.op !== "series") continue;
-    for (const s of [f.expr.of, f.expr.vs]) if (s && s !== "nav" && !out.includes(s)) out.push(s);
+    for (const s of [f.expr.of, f.expr.vs]) if (s && s !== "nav" && s !== "holdings" && !out.includes(s)) out.push(s);
   }
   return out;
 }

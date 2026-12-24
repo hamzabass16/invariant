@@ -172,6 +172,8 @@ export const FIELDS = {
   gross_margin_pct: f("holdings", "Gross margin", "pct", "none", "Gross profit over revenue, trailing twelve months; for an IFRS filer with no cost of sales or gross profit line, revenue less the cost of inventories recognised as an expense, said in the notes."),
   operating_leverage: f("holdings", "Operating leverage", "ratio", "none", "Operating income growth over revenue growth."),
   fcf_conversion: f("holdings", "FCF conversion", "ratio", "none", "Free cash flow (cash from operations less purchases of property, equipment and intangibles) over net income, trailing twelve months."),
+  fcf_conversion_fy: f("holdings", "FCF conversion, last fiscal year", "ratio", "none", "Free cash flow (cash from operations less purchases of property, equipment and intangibles) over net income, for the latest full fiscal year alone; none when net income was not positive. A second reading for when a working-capital swing distorts the trailing twelve months; see working_capital_swing_pct."),
+  working_capital_swing_pct: f("holdings", "Working-capital swing", "pct", "none", "The size of the change, either way, in operating working capital (current assets less cash and short-term securities, less current liabilities other than short-term debt) from a year before the latest balance to it, as a percentage of net income over the trailing twelve months; none when net income was not positive. Large when a build or release of working capital moves cash from operations away from earnings, so FCF conversion over the trailing period reads high or low for that reason."),
   fcf_conversion_operating: f("holdings", "FCF conversion on operating income", "ratio", "none", "Free cash flow over operating income after a 21% tax, for when non-operating gains or losses distort net income; see nonoperating_share_of_net_income_pct."),
   nonoperating_share_of_net_income_pct: f("holdings", "Non-operating share of net income", "pct", "none", "Non-operating income or expense, in absolute terms, over net income, trailing twelve months; zero when the filings report no non-operating line."),
   loans_to_equity: f("holdings", "Loans receivable to equity", "ratio", "none", "Loans and financing receivables over equity at the latest balance sheet date; zero when the filings report no loan book. Above one, cash flow is a lender's, not a converter's."),
@@ -226,6 +228,7 @@ export const FIELDS = {
   // Time series, read by the series operation (returns, drawdowns, betas), never by a measure.
   nav_series: f("series", "Account value by day", "series", BROKERS, "The account's value by day in base currency, from the broker's own report. Returns and drawdowns come from it."),
   benchmark_series: f("series", "Benchmark prices", "series", "none", "A benchmark's price by day. SPY, QQQ, VIX, GOLD and the other market indicators come from the feed when the methodology names them; any other symbol needs a source."),
+  holding_closes: f("series", "Holdings' daily closes", "series", "feed", "Each listed holding's close by day, in its own currency, from the price feed. How the holdings move together comes from them."),
 } satisfies Record<string, FieldDef>;
 export type FieldId = keyof typeof FIELDS;
 export const FIELD_IDS = Object.keys(FIELDS) as FieldId[];
@@ -265,6 +268,8 @@ export const FUNDAMENTAL_FIELDS = [
   "gross_margin_pct",
   "operating_leverage",
   "fcf_conversion",
+  "fcf_conversion_fy",
+  "working_capital_swing_pct",
   "interest_cover",
   "altman_z",
   "market_cap",
@@ -594,7 +599,7 @@ export type Unit = (typeof UNITS)[number];
 // ---------------------------------------------------------------------------
 // Series statistics: read from the book's time series by the series operation
 
-export const SERIES_STATS = ["return", "max_drawdown", "high_water_gap", "volatility", "beta", "tracking_error", "information_ratio", "sortino", "growth_of_100", "drawdown"] as const;
+export const SERIES_STATS = ["return", "max_drawdown", "high_water_gap", "volatility", "beta", "tracking_error", "information_ratio", "sortino", "avg_correlation", "first_component_share", "growth_of_100", "drawdown"] as const;
 export type SeriesStat = (typeof SERIES_STATS)[number];
 export const SERIES_STAT_ABOUT: Record<SeriesStat, string> = {
   return: "Change in value over the period, as a percentage (unit pct). One number.",
@@ -605,6 +610,8 @@ export const SERIES_STAT_ABOUT: Record<SeriesStat, string> = {
   tracking_error: "Annualised standard deviation of the return less the benchmark's, session by session on the days both carry, as a percentage (unit pct); needs vs. How far the series strays from the benchmark, either way. One number.",
   information_ratio: "The yearly return over the benchmark's, on the days both carry, over the tracking error (unit ratio); needs vs. The excess return per unit of straying from the benchmark: above zero when it beat the benchmark. One number.",
   sortino: "The yearly return over the downside deviation, the spread of the falls alone (unit ratio, the risk-free rate taken as 0): return per unit of loss, so swings up cost nothing. One number.",
+  avg_correlation: "The average correlation of daily returns between every pair of listed holdings over the period, from their closes (unit ratio, -1 to 1); of: holdings. Near 1 when the holdings move as one, near 0 when they move apart. One number.",
+  first_component_share: "The share of the listed holdings' joint movement that one common factor explains: the first principal component's eigenvalue over the number of holdings, from the correlations of their daily returns over the period, as a percentage (unit pct); of: holdings. High when one bet drives the book. One number.",
   growth_of_100: "What 100 at the start of the period grew to, by day (unit number); a series, so by: date and a line view.",
   drawdown: "Fall from the running peak, by day, as a percentage (unit pct); a series, so by: date and a line view.",
 };
@@ -1025,7 +1032,7 @@ export function describeOntology(): string {
     "Measures (over holdings, transactions, lookthrough or markets; add top: N to keep only the N rows with the largest field value, e.g. the top five holdings; add abs: true to measure size regardless of sign, e.g. fees recorded as negative amounts):",
     list(MEASURES, MEASURE_ABOUT),
     "Market indicators: a figure over markets is a measure (max or avg) of market_level, or of a change or range field, filtered on market_symbol eq one symbol (VIX, US10Y, US2Y, US10Y2Y, GOLD, SILVER, GOLDSILVER, DXY, WTI, SPY, QQQ, SPXEY, DJI, COMP, RUT, DM, DMXUS, EM, FTSE, DAX, N225, NIFTY, SSEC, DJT, XHB, US3M, US5Y, US30Y, US10Y3M, RECPROB, FEDBS, EFFR, SOFR, MORT30, CPIYOY, UNRATE, SENTIMENT, FEARGREED, TAXREC). A level the document watches (VIX above 30, the curve below 0) is a rule of severity watch on that figure. A document's macro or market section becomes a figures section of these, with from: its section; the Macro screen then names that section under its title. An indicator the feed does not offer is a gap, not a figure.",
-    "Series statistics (expr { op: \"series\", stat, of: \"nav\" or a benchmark symbol, vs?: a benchmark symbol for beta, period }), read from the time series object; nav_series comes from the broker, benchmark_series from the market feed for SPY, QQQ and the other indicators above, and from no input for any other symbol:",
+    "Series statistics (expr { op: \"series\", stat, of: \"nav\", \"holdings\" or a benchmark symbol, vs?: a benchmark symbol for beta, period }), read from the time series object; nav_series comes from the broker, holding_closes (of: holdings, for avg_correlation and first_component_share) and benchmark_series from the market feed for SPY, QQQ and the other indicators above, and from no input for any other symbol:",
     list(SERIES_STATS, SERIES_STAT_ABOUT),
     `Periods: ${PERIODS.join(", ")}.`,
     "Windows (transactions only):",

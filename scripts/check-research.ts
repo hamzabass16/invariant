@@ -122,7 +122,7 @@ check("dividend yield", near(v.dividend_yield_pct, 0.8), String(v.dividend_yield
 check("payout ratio", near(v.payout_ratio_pct, 19.231), String(v.payout_ratio_pct));
 check("five-year dividend growth", near(v.dividend_growth_5y_pct, 9.856), String(v.dividend_growth_5y_pct));
 check("years of raises", v.dividend_years_raised === 5, String(v.dividend_years_raised));
-check("the only notes say which unreported lines were read as none", f.notes.length === 4 && f.notes.every((n) => /read as none|no goodwill|^altman_z: current assets/.test(n)), f.notes.join("; "));
+check("the only notes say which unreported lines were read as none", f.notes.length === 5 && f.notes.every((n) => /read as none|no goodwill|^altman_z: current assets|^working_capital_swing_pct: current assets/.test(n)), f.notes.join("; "));
 const noPrice = fundamentalsOf(t, null);
 check("without a price the P/E is null with a reason", noPrice.values.pe_ratio === null && noPrice.notes.some((n) => /pe_ratio.*price/.test(n)), noPrice.notes.join("; "));
 const thin = factsTable({ cik: 1, entityName: "Thin Co", facts: { "us-gaap": { Revenues: { units: { USD: [{ end: "2025-12-31", val: 10, frame: "CY2025" }] } } } } });
@@ -227,6 +227,38 @@ check("market value: the price times the shares on the cover page, in US dollars
 check("a filer in another currency has no market value, and says why", zF.values.market_cap === null && zF.notes.some((n) => /^market_cap: the price is in EUR and the filings in EUR/.test(n)), zF.notes.filter((n) => n.startsWith("market_cap")).join("; "));
 check("a price in dollars on filings in another currency (an ADR) has no market value", fundamentalsOf(withBalance, 30, "USD", 1.1).values.market_cap === null);
 check("with no price there is no market value", noPrice.values.market_cap === null && noPrice.notes.some((n) => /^market_cap: no price/.test(n)));
+// FCF conversion on the last fiscal year and the working-capital swing (self-fix gap:5b5b030335f56207).
+check("FCF conversion on the last fiscal year alone: FY2025's 295m less 40m over 188.8m", near(v.fcf_conversion_fy, 1.3506, 0.001), String(v.fcf_conversion_fy));
+check("a filer reporting no current assets has no working-capital swing, and says why", v.working_capital_swing_pct === null && f.notes.some((n) => /^working_capital_swing_pct: current assets/.test(n)));
+{
+  const atYearEnd = (name: string, vals: Record<string, number>) => ({ [name]: { units: { USD: Object.entries(vals).map(([y, val]) => ({ end: `${y}-12-31`, val, fy: Number(y), fp: "FY", form: "10-K", filed: `${Number(y) + 1}-02-10` })) } } });
+  const yearly = (name: string, vals: Record<string, number>) => fy(name, vals, "USD");
+  const swingCo = (net2025: number, debt: Record<string, number>) =>
+    factsTable({
+      cik: 21,
+      entityName: "Swing Co (fictional)",
+      facts: {
+        "us-gaap": {
+          ...yearly("Revenues", { 2024: 1000e6, 2025: 1100e6 }),
+          ...yearly("NetIncomeLoss", { 2024: 100e6, 2025: net2025 }),
+          ...yearly("NetCashProvidedByUsedInOperatingActivities", { 2024: 150e6, 2025: 90e6 }),
+          ...yearly("PaymentsToAcquirePropertyPlantAndEquipment", { 2024: 30e6, 2025: 30e6 }),
+          ...atYearEnd("AssetsCurrent", { 2024: 500e6, 2025: 700e6 }),
+          ...atYearEnd("LiabilitiesCurrent", { 2024: 300e6, 2025: 330e6 }),
+          ...atYearEnd("CashAndCashEquivalentsAtCarryingValue", { 2024: 100e6, 2025: 150e6 }),
+          ...atYearEnd("DebtCurrent", debt),
+        },
+      },
+    });
+  // Operating working capital: (500 - 100) - (300 - 20) = 120 at the end of 2024, (700 - 150) - (330 - 50) = 270 at the end of 2025; 150 of 200 net income.
+  const swung = fundamentalsOf(swingCo(200e6, { 2024: 20e6, 2025: 50e6 }));
+  check("the working-capital swing: the change in operating working capital over a year, as a share of net income", near(swung.values.working_capital_swing_pct, 75), String(swung.values.working_capital_swing_pct));
+  check("the last fiscal year's FCF conversion reads the swing year's cash: (90 - 30) over 200", near(swung.values.fcf_conversion_fy, 0.3), String(swung.values.fcf_conversion_fy));
+  const uneven = fundamentalsOf(swingCo(200e6, { 2025: 50e6 }));
+  check("a line reported at one balance and not the other is no swing, and says why", uneven.values.working_capital_swing_pct === null && uneven.notes.some((n) => /^working_capital_swing_pct: short-term debt is reported at one/i.test(n)), uneven.notes.filter((n) => n.startsWith("working_capital")).join("; "));
+  const loss = fundamentalsOf(swingCo(-20e6, { 2024: 20e6, 2025: 50e6 }));
+  check("with a loss there is no swing share and no last-year conversion, each saying why", loss.values.working_capital_swing_pct === null && loss.values.fcf_conversion_fy === null && loss.notes.some((n) => /^fcf_conversion_fy: net income for the last fiscal year is not positive/.test(n)), loss.notes.filter((n) => /^(fcf_conversion_fy|working_capital)/.test(n)).join("; "));
+}
 // A company that moved from "Revenues" to the newer concept keeps every year, and a Jan-ending fiscal year lands in the year it mostly covers.
 const moved = factsTable({
   cik: 3,

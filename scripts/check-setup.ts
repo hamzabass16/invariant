@@ -12,6 +12,7 @@ import { z } from "zod";
 
 import { bookSchema, type Book } from "../lib/holdings";
 import { navIndex } from "../lib/performance";
+import { benchmarksOf } from "../lib/screens";
 import { classWaiting, computeFigure, contextFor, dashboardFor, draftSchema, evaluate, fieldsRead, findingCounts, graph, methodologySchema, starter, without, type Methodology } from "../lib/methodology";
 import { FIELD_IDS, FIELDS, describeOntology, evalCtx, fieldAvailable } from "../lib/ontology";
 import { applyRecords, dashboardWith, DEFAULT_PREFERENCES, moveNav, orderNav } from "../lib/preferences";
@@ -235,6 +236,41 @@ check("tracking error and the information ratio need a benchmark", !figureSchema
 check("the information ratio waits for a benchmark the book lacks, naming it", (() => { const r = computeExpr({ op: "series", stat: "information_ratio", of: "nav", vs: "QQQ", period: "1y" }, "ratio", ctxInd, BOTH); return r.kind === "scalar" && r.value === null && r.needs.some((n) => n.label.includes("QQQ")); })());
 check("the information ratio reads in words", exprWords({ op: "series", stat: "information_ratio", of: "nav", vs: "SPY", period: "1y" }) === "information ratio of the account's value against SPY over the last year");
 check("the ontology describes tracking error and the information ratio", describeOntology().includes("tracking_error") && describeOntology().includes("information_ratio"));
+// How the listed holdings move together: average pairwise correlation and the first component's share (self-fix gap:4acd5dc422470045).
+const coDays = Array.from({ length: 41 }, (_, i) => new Date(Date.parse(`${today}T00:00:00Z`) - (40 - i) * 86_400_000).toISOString().slice(0, 10));
+const pathOf = (moves: (i: number) => number) => {
+  let value = 100;
+  return coDays.map((date, i) => {
+    if (i > 0) value *= 1 + moves(i);
+    return { date, value };
+  });
+};
+const zig = (i: number) => (i % 2 ? 0.01 : -0.01);
+const zag = (i: number) => (Math.floor((i - 1) / 2) % 2 ? -0.01 : 0.01);
+const coBook = (closes: Record<string, { date: string; value: number }[]>) => {
+  const seed = ctxInd.book.holdings[0];
+  const holdings = ["AAA", "BBB", "CCC"].map((symbol, i) => ({ ...seed, id: `co-${i}`, symbol, assetClass: "equity" as const }));
+  return { ...ctxInd, book: { ...ctxInd.book, holdings, series: { ...ctxInd.book.series!, holdings: closes } } };
+};
+const coStat = (stat: "avg_correlation" | "first_component_share", closes: Record<string, { date: string; value: number }[]>) => {
+  const r = computeExpr({ op: "series", stat, of: "holdings", period: "3m" }, stat === "avg_correlation" ? "ratio" : "pct", coBook(closes), BOTH);
+  return r.kind === "scalar" ? r : null;
+};
+const together = { AAA: pathOf(zig), BBB: pathOf(zig) };
+check("two holdings moving as one correlate fully, one factor explaining all of it", near(coStat("avg_correlation", together)?.value ?? null, 1, 1e-9) && near(coStat("first_component_share", together)?.value ?? null, 100, 1e-6));
+const apart = { AAA: pathOf(zig), BBB: pathOf(zag) };
+check("two holdings moving apart do not correlate, one factor explaining half", near(coStat("avg_correlation", apart)?.value ?? null, 0, 1e-9) && near(coStat("first_component_share", apart)?.value ?? null, 50, 1e-6), String(coStat("first_component_share", apart)?.value));
+// AAA and BBB together, CCC against both: the pairs average -1/3, yet one factor (long two, short one) explains all of it.
+const against = { AAA: pathOf(zig), BBB: pathOf(zig), CCC: pathOf((i) => -zig(i)) };
+check("a holding moving against the rest pulls the average down, the first component still reads it", near(coStat("avg_correlation", against)?.value ?? null, -1 / 3, 1e-9) && near(coStat("first_component_share", against)?.value ?? null, 100, 1e-6), String(coStat("first_component_share", against)?.value));
+check("a holding with no closes is left out, not counted", near(coStat("avg_correlation", { AAA: pathOf(zig), BBB: pathOf(zag), CCC: [] })?.value ?? null, 0, 1e-9));
+check("one holding's closes alone give no figure", coStat("avg_correlation", { AAA: pathOf(zig) })?.value === null);
+check("with no closes laid on the book the figure waits for them, naming them", (() => { const r = coStat("first_component_share", {}); return r?.value === null && !!r?.needs.some((n) => n.field === "holding_closes" && n.inputs === null); })());
+check("the holdings' statistics need of: holdings, and of: holdings goes only with them", !figureSchema.safeParse({ id: "x", label: "x", unit: "ratio", view: "tile", expr: { op: "series", stat: "avg_correlation", of: "nav", period: "1y" } }).success && !figureSchema.safeParse({ id: "x", label: "x", unit: "pct", view: "tile", expr: { op: "series", stat: "return", of: "holdings", period: "1y" } }).success && figureSchema.safeParse({ id: "x", label: "x", unit: "pct", view: "tile", expr: { op: "series", stat: "first_component_share", of: "holdings", period: "1y" } }).success);
+check("a figure over the holdings together reads their closes, not a benchmark", same(fieldsRead(figureSchema.parse({ id: "x", label: "x", unit: "ratio", view: "tile", expr: { op: "series", stat: "avg_correlation", of: "holdings", period: "1y" } })), ["holding_closes"]));
+check("of: holdings is never asked of the market feed as a benchmark", (() => { const m = methodologySchema.parse({ ...mInd, figures: [...mInd.figures, { id: "co", label: "x", unit: "ratio", view: "tile", expr: { op: "series", stat: "avg_correlation", of: "holdings", period: "1y" } }] }); return !benchmarksOf(m).includes("holdings"); })());
+check("the average correlation reads in words", exprWords({ op: "series", stat: "avg_correlation", of: "holdings", period: "1y" }) === "average correlation between the holdings over the last year");
+check("the ontology describes the holdings' statistics", describeOntology().includes("avg_correlation") && describeOntology().includes("first_component_share") && describeOntology().includes("holding_closes"));
 const betaQqq = computeExpr({ op: "series", stat: "beta", of: "nav", vs: "QQQ", period: "1y" }, "ratio", ctxInd, BOTH);
 check("beta against a benchmark the book lacks waits, naming it", betaQqq.kind === "scalar" && betaQqq.value === null && betaQqq.needs.some((n) => n.field === "benchmark_series" && n.inputs === null && n.label.includes("QQQ")));
 check("a series figure reads the series fields", same(fieldsRead(fig(mInd, "beta-spy")), ["nav_series", "benchmark_series"]));
@@ -257,6 +293,17 @@ check("a by-day series needs by: date", !figureSchema.safeParse({ id: "x", label
 check("beta needs a benchmark", !figureSchema.safeParse({ id: "x", label: "x", unit: "ratio", view: "tile", expr: { op: "series", stat: "beta", of: "nav", period: "1y" } }).success);
 check("top needs a field", !figureSchema.safeParse({ id: "x", label: "x", unit: "count", view: "tile", expr: { op: "measure", of: { measure: "count", over: "holdings", where: [], top: 5 } } }).success);
 check("the ontology describes series statistics and top", describeOntology().includes("growth_of_100") && describeOntology().includes("top: N"));
+// FCF conversion must also pass on the last fiscal year when working capital swings by more than a fifth of net income (self-fix gap:5b5b030335f56207).
+check("the ontology names the last fiscal year's FCF conversion and the working-capital swing", describeOntology().includes("fcf_conversion_fy") && describeOntology().includes("working_capital_swing_pct") && FIELDS.working_capital_swing_pct.object === "holdings");
+{
+  const backed = classSchema.parse({ id: "backed", label: "Cash-backed", minimumShare: 100, criteria: [{ field: "fcf_conversion", is: "gte", value: 1 }, { field: "fcf_conversion_fy", is: "gte", value: 1, given: [{ field: "working_capital_swing_pct", is: "gt", value: 20 }] }] });
+  const ctxWc = contextFor(dani, today, null);
+  const at = (swing: number | null, fyConv: number | null) => ({ ...dani.holdings[0], fundamentals: { ...(dani.holdings[0].fundamentals ?? {}), fcf_conversion: 1.2, fcf_conversion_fy: fyConv, working_capital_swing_pct: swing } });
+  const calm = classTest(backed, at(10, 0.5), ctxWc);
+  const swungWeak = classTest(backed, at(40, 0.5), ctxWc);
+  const swungStrong = classTest(backed, at(40, 1.1), ctxWc);
+  check("with a small swing the last year is not read; with a large one it must pass too", calm.holds && !swungWeak.holds && swungStrong.holds, `${calm.holds} ${swungWeak.holds} ${swungStrong.holds}`);
+}
 // A class can test the company's market value, in US dollars (self-fix gap:17388dd0a9b41933).
 check("the ontology names the company's market value in US dollars", describeOntology().includes("market_cap") && FIELDS.market_cap.object === "holdings" && FIELDS.market_cap.label.includes("US dollars"));
 {
