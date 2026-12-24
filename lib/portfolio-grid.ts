@@ -48,7 +48,7 @@ export type GridRow = {
   totalPts: number | null;
   /** What was paid per share on average, in the price's currency; null where a lot carries no cost. */
   avg: number | null;
-  /** The price against that average, in percent: +20 is 20% over it, −5 is 5% under (Hamza, 24 Dec 2026); null without both. The money is `totalPnl`. */
+  /** The gain on what was paid, in percent: +20 is 20% over it, −5 is 5% under (Hamza, 24 Dec 2026); null without both. In the base, like its money `totalPnl`, so a share in another currency counts that currency's move since it was bought; the price against `avg` only where there is no cost in the base. */
   avgGapPct: number | null;
   /** The person's fair value per share: the base of their own valuation, in the price's currency; null without one. */
   fair: number | null;
@@ -120,6 +120,19 @@ export function cellOf(r: GridRow, id: string): number | null {
 }
 
 /**
+ * How far the holding stands from what was paid, on the basis of the money
+ * beside it: the unrealized gain over the cost in the base, so a share
+ * bought in another currency counts that currency's move since the day it
+ * was bought, as the money does. With no cost in the base there is no money
+ * to set it against, and the price against the average paid is the reading
+ * (Hamza, 24 Dec 2026: one basis for the percent and the money).
+ */
+function avgGap(r: Pick<PositionRow, "last" | "cost" | "unrealizedPnl">, avg: number): number {
+  if (r.cost !== null && r.cost !== 0 && r.unrealizedPnl !== null) return round((r.unrealizedPnl / Math.abs(r.cost)) * 100);
+  return round((r.last! / avg - 1) * 100);
+}
+
+/**
  * The positions as grid rows, the largest weight first: weights of net worth,
  * the day and the gain as points of the book, the price against what was paid
  * per share on average, the gap to the person's base where
@@ -154,7 +167,7 @@ export function gridRows(p: Pick<Positions, "rows" | "total">, extras: Record<st
         totalPnl: r.unrealizedPnl,
         totalPts: pts(r.unrealizedPnl),
         avg,
-        avgGapPct: avg === null || !r.last ? null : round((r.last / avg - 1) * 100),
+        avgGapPct: avg === null || !r.last ? null : avgGap(r, avg),
         fair,
         fairGapPct: fair === null || !r.last ? null : round((r.last / fair - 1) * 100),
         fairGapMoney: fair === null || !r.last ? null : round(r.value - (r.value * fair) / r.last),

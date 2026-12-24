@@ -683,7 +683,8 @@ export function livePositions<R extends PositionRowLike, P extends PositionsLike
       dayPct,
       dayPnl: Math.round(value * (1 - q.prevClose / q.price) * 100) / 100,
       unrealizedPnl: r.cost === null ? null : Math.round((value - r.cost) * 100) / 100,
-      sinceBoughtPct: r.avgPrice && r.avgPrice > 0 ? Math.round((q.price / r.avgPrice - 1) * 1e6) / 1e4 : grow(r.sinceBoughtPct),
+      // On the gain's own basis, the cost in the base, so the percent and the money never disagree on a share in another currency.
+      sinceBoughtPct: r.cost !== null && r.cost !== 0 ? Math.round(((value - r.cost) / Math.abs(r.cost)) * 1e6) / 1e4 : r.avgPrice && r.avgPrice > 0 ? Math.round((q.price / r.avgPrice - 1) * 1e6) / 1e4 : grow(r.sinceBoughtPct),
       ytdPct: grow(r.ytdPct),
       sixMonthPct: grow(r.sixMonthPct),
     };

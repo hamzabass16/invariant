@@ -1,5 +1,10 @@
 # Changelog
 
+## 24 Dec 2026 (average price percent for shares in another currency)
+
+- On the Dashboard's holdings table, the percent under Avg price is now your gain in your base currency, the same basis as the money beside it. For a share priced in another currency it counts that currency's move since you bought, so the percent and the money can no longer point opposite ways; hover the percent to see that note. Shares in your base currency read as before.
+- In market hours, the gain since bought on Holdings stays on the same basis at live prices.
+
 ## 24 Dec 2026 (average price on the Dashboard's holdings)
 
 - The Dashboard's holdings table, under Overview, now reads Holding, Price, Day, Market value, Avg price, Your fair value and Weight, largest weight first. Avg price is what you paid per share, with today's price against it in percent and money and a line from the price to it, blue while the price is over your average and red while under. Your fair value shows its gap the same way, in the same cell.

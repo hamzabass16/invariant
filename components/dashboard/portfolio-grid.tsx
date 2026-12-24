@@ -234,7 +234,7 @@ export function PortfolioGrid({ positions, extras, allocation, ccy, worthRange, 
                         {r.avg === null ? DASH : priceText(r.avg, r.currency, ccy)}
                         {r.avgGapPct === null ? null : (
                           <>
-                            <span className={cn("block text-caption", tone(r.avgGapPct, 1))}>{r.totalPnl === null ? signedPct(r.avgGapPct, 1) : `${signedPct(r.avgGapPct, 1)} · ${signedMoney(r.totalPnl, ccy)}`}</span>
+                            <span className={cn("block text-caption", tone(r.avgGapPct, 1))} title={r.currency !== ccy && r.totalPnl !== null ? `In ${ccy}, with the ${r.currency} move since you bought` : undefined}>{r.totalPnl === null ? signedPct(r.avgGapPct, 1) : `${signedPct(r.avgGapPct, 1)} · ${signedMoney(r.totalPnl, ccy)}`}</span>
                             <GapTrack pct={r.avgGapPct} overIsGain className="my-0.5 ml-auto block" />
                           </>
                         )}
