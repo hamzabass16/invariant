@@ -14,7 +14,7 @@ verdict cites the section of your rules it came from. It never trades.
 
 [Try the demo](https://portfolio-os-demo.vercel.app/try) · [Run your own](#run-your-own) · [How it works](#how-it-works) · [Data sources](#data-sources-and-their-terms)
 
-![The Dashboard: the verdict line, the year against SPY and QQQ, and the book in one grid](docs/screenshots/dashboard.png)
+![Methodology: every rule checked with its section cited](docs/screenshots/methodology.png)
 
 > Not investment advice. Invariant tells you what your own rules say about
 > your own portfolio. You decide.
@@ -49,7 +49,7 @@ you do to it.
 <table>
   <tr>
     <td><img src="docs/screenshots/holdings.png" alt="Holdings: composition, positions, fair value and the value map"></td>
-    <td><img src="docs/screenshots/methodology.png" alt="Methodology: every rule checked with its section cited"></td>
+    <td><img src="docs/screenshots/dashboard.png" alt="The Dashboard: the verdict line, the year against SPY and QQQ, and the book in one grid"></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/company.png" alt="A company page: key figures, financials and segments from the filings"></td>
@@ -132,13 +132,14 @@ every decision and its date, is in [`AGENTS.md`](AGENTS.md);
 hold the architecture and its decision records.
 
 **Stack:** Next.js 16 (App Router, server actions), React 19, TypeScript,
-Tailwind CSS 4, Auth.js, Neon Postgres, the Claude API with LangChain for the
-analyst's agent loop, react-pdf, Web Push, deployed on Vercel.
+Tailwind CSS 4, Auth.js, Neon Postgres, the Claude API, react-pdf, Web Push,
+deployed on Vercel.
 
 ## Try the demo
 
-The public demo runs the same app on a frozen, anonymised portfolio with a
-guided tour. It never signs anyone in, never touches Drive and never calls a
+The public demo runs the same app on a frozen snapshot of a real portfolio,
+anonymised and with every amount scaled, with a guided tour. It never signs
+anyone in, never touches Drive and never calls a
 model: [portfolio-os-demo.vercel.app/try](https://portfolio-os-demo.vercel.app/try).
 
 To run it locally (Node 22 or later):
@@ -256,7 +257,10 @@ person pastes their own read-only IBKR Flex token, their own free SnapTrade
 Personal key and their own eToro read keys on Setup, and they are kept in that
 person's own vault. The SEC asks every automated client for a contact address;
 each person types theirs on Setup, and the deployment's reads use
-`SEC_CONTACT`.
+`SEC_CONTACT`. SnapTrade describes its free Personal key as for developers
+using SnapTrade with their own brokerage accounts, and points apps that connect
+accounts for other people to its [commercial pricing](https://snaptrade.com/pricing),
+so check those terms before you offer that connection to other people.
 
 ## Development
 
@@ -285,10 +289,20 @@ pipeline and has a judge name what the ontology cannot say yet, on a key in
 ### How it was built
 
 Invariant was designed by one person and written with
-[Claude Code](https://claude.com/claude-code) over about 200 pull requests.
+[Claude Code](https://claude.com/claude-code) over more than 200 pull requests
+in a private working repository. This one receives the merged changes, which
+is why its history is short.
 [`AGENTS.md`](AGENTS.md) is the brief every coding session reads: the rules,
 the conventions and every product decision with its date. It is kept in the
 repository as it was used, so you can see how the app was specified.
+It is long. Three entries give the idea; search the file for:
+
+- "Three hard rules": what the code may never do, and how the build checks it.
+- "The analyst plans; the app computes": why the model never does arithmetic.
+- "Lawful sources on the beta": which data an app may show other people.
+
+Questions and bug reports are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Licence
 
