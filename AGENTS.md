@@ -1007,6 +1007,19 @@ price or payment code is added), and the public face is the demo.
   it finds on the web. The person's own Claude may still
   write a thesis through `write_thesis`, and `get_results_to_read` says what
   it could read.
+- **A chart is drawn alone, with no Chart / Table switch** (Hamza, 25 Dec
+  2026: "just stick with the chart ... remove those toggles, those
+  options ... throughout the app"). `ChartFrame` in
+  `components/charts/frame.tsx` draws the title, the legend and the chart;
+  its `table` is kept in a clipped `sr-only` box for a screen reader and
+  never drawn. A table that holds figures its chart does not show keeps a
+  folded Table row under the chart, never a switch (Hamza, 25 Dec 2026:
+  "Keep rows"): the income flow (`foldTable` on `ChartFrame`: the margins
+  and growth its compact phone drawing leaves out), the value map (the PEG
+  and both growth bases), credit stress (interest cover) and the
+  Evaluation's bars. The Screener's Table is one of its views, not a
+  chart's table, and stays.
+  `npm run check:screens`.
 - **Lists of things are grids** (Hamza, 19 Oct 2026; drawn as one ruled grid,
   not cards, since 11 Nov 2026: "no cards ... no layers"): `ListSection
   grid` lays its rows out as cells, one to a row on a phone, two from 640px,
@@ -1965,7 +1978,7 @@ price or payment code is added), and the public face is the demo.
   narrower than `FLOW_MIN_WIDTH`, down to `FLOW_COMPACT_WIDTH`, a phone's
   card, it is drawn compact, names wrapped and values alone) that the report's page (`flowSvg`), its PDF,
   the app's `IncomeFlowChart` (`components/charts/income-flow.tsx`, the
-  `--flow-*` tokens, a table view) all draw. A company's quarter and twelve
+  `--flow-*` tokens, a folded Table row) all draw. A company's quarter and twelve
   months come from the facts (`flowFromFacts`, kept on the filings entry's
   `flows` by the filings read and `publicCompanyEntry`), else the series it
   keeps (`flowFromSeries`), with the segments of the period
@@ -2092,7 +2105,7 @@ price or payment code is added), and the public face is the demo.
   at least three (`deliveredGrowth`). The line is a PEG of 1, a reference
   and never a verdict; the axes reach 60% and 50x at least (`mapAxes`), a
   point past them grows them; labels are placed clear of each other
-  (`placeLabels`); a table view, and each company it cannot place named
+  (`placeLabels`); a folded Table row, and each company it cannot place named
   with what it lacks. `npm run check:theses`.
 - **Performance reads its figures through the methodology, on request**
   (Hamza, 23 Oct 2026: beside alpha, TWR and the rest, what each means in
@@ -2882,7 +2895,7 @@ price or payment code is added), and the public face is the demo.
   `lib/theses.ts`, at most `MAX_FIGURES`): a chart is labels and up to
   `MAX_FIGURE_SERIES` series of numbers the app draws itself (a line on
   dates, else bars; `FigureGrid` in `components/theses/figure-grid.tsx`,
-  with a table view), a picture a public https address (`publicImageUrl`)
+  with a table for a screen reader), a picture a public https address (`publicImageUrl`)
   drawn with no referrer, each with its source; one with the same title is
   replaced, `removeFigures` takes them off, and the person removes one on
   the page (`removeFigureAction`); slot `thesis_figures`; a symbol not held and not recorded gets a record, so it

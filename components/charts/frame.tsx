@@ -78,9 +78,11 @@ export function formatter(kind: Format): (v: number) => string {
 }
 
 /**
- * The chrome every chart shares: a title, the legend (always present for two
- * or more series), and a Chart / Table toggle so every value is reachable
- * without hovering or seeing colour. The chart itself is the child.
+ * The chrome every chart shares: a title and the legend (always present for
+ * two or more series), then the chart, the child. There is no Chart / Table
+ * switch (Hamza, 25 Dec 2026: "just stick with the chart ... remove those
+ * toggles"); the table is kept for a screen reader alone, in a clipped box,
+ * so every value is still reachable without hovering or seeing colour.
  */
 export function ChartFrame({
   title,
@@ -89,56 +91,42 @@ export function ChartFrame({
   table,
   children,
   className,
-  defaultView = "chart",
   badge,
   after,
   controls,
+  foldTable,
 }: {
   title: string;
   /** How fresh the figures are (components/ui/freshness.tsx), beside the title. */
   badge?: React.ReactNode;
   subtitle?: React.ReactNode;
   legend?: LegendItem[];
+  /** The chart's figures as a table, read by a screen reader and never drawn. */
   table: React.ReactNode;
   children: React.ReactNode;
   className?: string;
-  defaultView?: "chart" | "table";
-  /** Drawn under the chart or its table alike, inside the same card. */
+  /** Drawn under the chart, inside the same card. */
   after?: React.ReactNode;
-  /** Drawn over the chart or its table alike: a switch both views follow. */
+  /** Drawn over the chart: a switch it follows. */
   controls?: React.ReactNode;
+  /**
+   * Draw the table as a folded Table row under the chart, for a chart whose
+   * table holds figures the chart does not show (Hamza, 25 Dec 2026: "Keep
+   * rows"). Never a switch: the chart always stays.
+   */
+  foldTable?: boolean;
 }) {
-  const [view, setView] = React.useState<"chart" | "table">(defaultView);
   const id = React.useId();
   return (
     <section className={cn("card px-4 py-3", className)} aria-labelledby={`${id}-title`}>
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0">
-          <h3 id={`${id}-title`} className="section-header flex flex-wrap items-center gap-x-2 gap-y-1">
-            {title}
-            {badge}
-          </h3>
-          {subtitle ? <p className="mt-0.5 text-footnote text-text-secondary">{subtitle}</p> : null}
-        </div>
-        <div className="inline-flex rounded-[8px] bg-surface-2 p-0.5" role="tablist" aria-label={`${title}: chart or table`}>
-          {(["chart", "table"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              role="tab"
-              aria-selected={view === v}
-              onClick={() => setView(v)}
-              className={cn(
-                "h-8 min-w-[3.5rem] rounded-[6px] px-2.5 text-caption font-medium capitalize",
-                view === v ? "bg-surface text-text" : "text-text-secondary",
-              )}
-            >
-              {v}
-            </button>
-          ))}
-        </div>
+      <div className="min-w-0">
+        <h3 id={`${id}-title`} className="section-header flex flex-wrap items-center gap-x-2 gap-y-1">
+          {title}
+          {badge}
+        </h3>
+        {subtitle ? <p className="mt-0.5 text-footnote text-text-secondary">{subtitle}</p> : null}
       </div>
-      {legend && legend.length > 1 && view === "chart" ? (
+      {legend && legend.length > 1 ? (
         <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-footnote text-text-secondary" aria-label="Legend">
           {legend.map((l) => (
             <li key={l.label} className="flex items-center gap-1.5">
@@ -153,13 +141,26 @@ export function ChartFrame({
         </ul>
       ) : null}
       {controls ? <div className="mt-3">{controls}</div> : null}
-      <div className="mt-3">{view === "chart" ? children : <div className="overflow-x-auto">{table}</div>}</div>
+      <div className="mt-3">{children}</div>
+      {foldTable ? (
+        <details className="group mt-3 border-t border-hairline">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-2.5 text-subhead text-accent-text marker:hidden [&::-webkit-details-marker]:hidden">
+            <span>Table</span>
+            <span className="text-caption text-text-tertiary group-open:hidden">Open</span>
+            <span className="hidden text-caption text-text-tertiary group-open:inline">Close</span>
+          </summary>
+          <div className="overflow-x-auto pb-2">{table}</div>
+        </details>
+      ) : (
+        // A table will not shrink to sr-only's one pixel and would widen the page, so it sits in a clipped box.
+        <div className="sr-only">{table}</div>
+      )}
       {after}
     </section>
   );
 }
 
-/** A compact data table for a chart's table view. Figures are mono and right-aligned. */
+/** A chart's figures as a table, for a screen reader. Figures are mono and right-aligned. */
 export function ChartTable({ head, rows, caption }: { head: React.ReactNode[]; rows: React.ReactNode[][]; caption: string }) {
   return (
     <table className="w-full text-footnote">

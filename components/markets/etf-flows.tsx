@@ -25,8 +25,8 @@ function Total({ label, value, ink }: { label: string; value: string; ink: strin
  * Where the money in the largest US ETFs went over the window (lib/etf-flows.ts):
  * the buckets that lost money and the new money on the left, the buckets
  * that gained it on the right, each ribbon a source's share spread in
- * proportion. Hovering a ribbon or a bucket names it; the table view lists
- * every bucket with its funds. Narrow, the labels lose their tickers.
+ * proportion. Hovering a ribbon or a bucket names it; a screen reader reads
+ * every bucket with its funds as a table. Narrow, the labels lose their tickers.
  */
 export function EtfFlowsCard({ flows, badge }: { flows: EtfFlows; badge?: React.ReactNode }) {
   const { ref, width } = useWidth<HTMLDivElement>(720);

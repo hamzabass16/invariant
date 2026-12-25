@@ -98,7 +98,7 @@ function Drawing({ curves, w, h, className }: { curves: Curve[]; w: number; h: n
  * The US Treasury curve from three months to thirty years, now against a
  * month and a year ago: one axis in percent, the maturities spaced as their
  * labels (not by years, so the short end is legible), a dot at every
- * reading, a direct label at the long end and a table view.
+ * reading, a direct label at the long end and a table for a screen reader.
  */
 export function CurveChart({ series, badge }: { series: Record<string, MarketPoint[]>; badge?: React.ReactNode }) {
   const curves = curvesFrom(series);

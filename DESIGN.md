@@ -68,7 +68,7 @@ dot.
 Chart series have their own hues (`--series-*`, `--arch-*`), validated against
 both surfaces for lightness, chroma, colour-vision separation and 3:1
 contrast. Identity never rides on colour alone: every chart has a legend,
-direct labels and a table view.
+direct labels and a table a screen reader reads (no Chart / Table switch is drawn; Hamza, 25 Dec 2026), with a folded Table row only where the table holds figures the chart does not show.
 
 A day's move is diverging, never categorical: `--move-up` (blue) and
 `--move-down` (red) mixed into the neutral `--move-mid`, full strength at
@@ -131,7 +131,7 @@ Short, decisive, eased out. Nothing bounces, nothing loops.
 | `Button` | `components/ui/button.tsx` | primary, secondary, danger, ghost; sm, md, lg; loading, disabled |
 | `StatusPill` | `components/ui/status.tsx` | ok, warn, danger, info, neutral |
 | `EmptyState` | `components/ui/empty-state.tsx` | icon, title, one instruction, one action |
-| `ChartFrame` | `components/charts/frame.tsx` | chart or table, legend, direct labels |
+| `ChartFrame` | `components/charts/frame.tsx` | the chart alone (no table switch), legend, direct labels, a table for a screen reader, or a folded Table row with `foldTable` |
 | `TopBar`, `TabBar` | `components/app/` | on the ground with one hairline; current is text plus a 2px platinum underline; a count is ink on platinum |
 | `BackButton` | `components/ui/back-button.tsx` | above the title of a page two levels deep (`isDetailPath` in `lib/back.ts`); back through the tab's history when the app opened the page, else `backFallback` |
 | `RuleBand` | `components/dashboard/rule-band.tsx` | kept, breach, outside, by hand, waiting; per rule, or grouped by state past the width each rule needs |

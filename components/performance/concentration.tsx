@@ -30,7 +30,7 @@ function EffectiveDots({ held, effective }: { held: number; effective: number })
  * Concentration as a picture: net worth as one strip, each holding a segment
  * by weight, the three largest strongest; the effective number of holdings
  * against the number held; and what the figures say in plain sentences.
- * The table view lists every weight with its running total.
+ * A screen reader reads every weight with its running total as a table.
  */
 export function ConcentrationCard({ weights: all, badge }: { weights: readonly Weight[]; badge?: React.ReactNode }) {
   const weights = all.filter((w) => w.weight > 0);

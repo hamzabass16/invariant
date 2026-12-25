@@ -1055,6 +1055,14 @@ for (const width of [240, 311, 343, 480, 560, 900]) {
   check("the grid has four tabs, each past Overview with six columns, and the Dashboard draws it as a slot", GRID_TABS.length === 4 && Object.values(GRID_COLUMNS).every((c) => c.length === 6) && SCREENS.today.slots.includes("portfolio_grid") && !!SLOTS.portfolio_grid);
   const pg = readFileSync("components/dashboard/portfolio-grid.tsx", "utf8");
   check("the grid is live from the Dashboard's own read, every chart has its table, and it sends or keeps nothing", /livePositions\(positions, quotes, at\)/.test(pg) && /<caption className="sr-only">Share of net worth/.test(pg) && !/fetch\(|usePoll|localStorage/.test(pg) && /grid=\{grid\}/.test(readFileSync("app/(app)/page.tsx", "utf8")));
+  {
+    const frame = readFileSync("components/charts/frame.tsx", "utf8");
+    const folds = ["components/holdings/value-map.tsx", "components/markets/credit-stress.tsx", "components/methodology/evaluation.tsx", "components/charts/income-flow.tsx"].map((f) => readFileSync(f, "utf8"));
+    check(
+      "a chart is drawn alone, with no Chart / Table switch, its table kept for a screen reader; the four tables holding figures the chart does not show keep a folded Table row (Hamza, 25 Dec 2026)",
+      !/role="tablist"/.test(frame) && !/"chart" \| "table"/.test(frame) && /<div className="sr-only">\{table\}<\/div>/.test(frame) && /foldTable \?/.test(frame) && folds.slice(0, 3).every((f) => /<span>Table<\/span>|>Table<\/summary>/.test(f)) && /\bfoldTable\b/.test(folds[3]),
+    );
+  }
 }
 
 if (failed) {

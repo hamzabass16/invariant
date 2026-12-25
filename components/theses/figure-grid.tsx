@@ -18,7 +18,7 @@ const SERIES_HUES = ["var(--series-hcmp)", "var(--series-spy)", "var(--series-qq
 /**
  * A thesis's charts and pictures (Hamza, 20 Oct 2026), each a card: a chart
  * the app draws from the figures Claude gave (one axis, a legend for two or
- * more series, a table view), or a picture drawn from its own host with no
+ * more series, a table for a screen reader), or a picture drawn from its own host with no
  * referrer; the caption, the source with its page, who added it, and a
  * Remove for the person.
  */

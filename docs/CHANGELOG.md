@@ -1,5 +1,9 @@
 # Changelog
 
+## 25 Dec 2026 (charts without a table switch)
+
+- Every chart now shows the chart alone: the Chart and Table switch at the top right of each chart is gone. A folded Table row stays under the four charts whose table holds figures the chart does not show: the income flow (its margins and growth, which a phone's drawing leaves out), the value map, credit stress and the Evaluation's bars. On the S&P 500 heat map, pressing any company, however small, still names it with its move. A screen reader still reads each chart's figures as a table.
+
 ## 25 Dec 2026 (the S&P 500 heat map on a phone)
 
 - On a phone, the heat map of the S&P 500 now opens with the five companies that rose most and the five that fell most that session, each with its ticker and its move, in the map's own colours, with a ring on any you hold. Pressing one opens its sector on the map with that company marked.

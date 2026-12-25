@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
  * series moved together, gilt where they moved apart, the surface at zero;
  * the coefficient in every cell, so colour is never the only carrier. The
  * benchmarks close the rows and columns behind a rule. Wide books scroll
- * inside the card, never the page. The table view lists every pair.
+ * inside the card, never the page. A screen reader reads every pair as a table.
  */
 export function CorrelationMatrixChart({
   matrix,

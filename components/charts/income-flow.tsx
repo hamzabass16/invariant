@@ -45,7 +45,7 @@ export type FlowView = { key: string; word: string; flow: IncomeFlow; notes?: re
  * gross profit and the cost of revenue, operating income and the expenses,
  * net income and the rest. A switch between the views given (a quarter, the
  * twelve months); narrower than the full layout (a phone), it is drawn
- * compact, names and values alone, and the table view carries every figure.
+ * compact, names and values alone, and its folded Table row gives every figure, margins and growth included.
  */
 export function IncomeFlowChart({
   title,
@@ -73,6 +73,7 @@ export function IncomeFlowChart({
       title={title}
       badge={badge}
       subtitle={subtitle}
+      foldTable
       table={
         <ChartTable
           caption={`${title}, ${f.label}`}

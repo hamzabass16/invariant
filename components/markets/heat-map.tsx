@@ -138,7 +138,7 @@ function PhoneMovers({ day, held, onPick }: { day: MarketDay; held: Set<string>;
  * when no value could be read) and coloured by its move in the last closed
  * session: blue up, red down, grey at no move, full colour at three percent.
  * The ticker and the move are printed on every tile with room for them;
- * hovering or tapping any tile names it, and the table view lists all of them.
+ * hovering or tapping any tile names it, the smallest unlabelled ones too, and a screen reader reads all of them as a table.
  * A phone gets a taller drawing of the same map, so it fits the card, with the
  * day's largest risers and fallers named over it. Pressing a sector opens it
  * across the whole map, its companies large enough for their tickers, and All
@@ -191,8 +191,9 @@ export function HeatMap({ day, held, badge, live = false, drivers = [], title = 
           </p>
         </div>
       ) : null}
-      <p className="data mb-2 min-h-[1.25rem] truncate text-footnote text-text-secondary" aria-live="polite">
-        {shown ? `${shown.symbol} · ${shown.name ?? ""} · ${shown.subIndustry ?? shown.sector} · ${signedPct(shown.changePct)} · close ${shown.close.toFixed(2)}, before ${shown.prevClose.toFixed(2)} · ${capWords(shown.cap)}` : zoomed ? "Point at or tap a company for its move." : "Press a sector to zoom in on it."}
+      {/* The move comes right after the ticker and the line wraps on a phone, so a tapped company is never cut before its move. */}
+      <p className="data mb-2 min-h-[1.25rem] text-footnote text-text-secondary sm:truncate" aria-live="polite">
+        {shown ? `${shown.symbol} ${signedPct(shown.changePct)} · ${shown.name ?? ""} · ${shown.subIndustry ?? shown.sector} · close ${shown.close.toFixed(2)}, before ${shown.prevClose.toFixed(2)} · ${capWords(shown.cap)}` : zoomed ? "Point at or tap a company for its move." : "Press a sector to zoom in on it."}
       </p>
       {layouts.map((shape) => (
         <svg key={shape.key} viewBox={`0 0 ${shape.w} ${shape.h}`} className={`${shape.className} w-full`} role="img" aria-label={`Heat map of ${zoomed ? `${zoomed.moves.length} ${subject} in ${zoomed.sector}` : `${day.moves.length} ${subject} by sector`} for the session of ${day.session}`} onPointerLeave={() => setHover(null)}>
