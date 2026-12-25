@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { MarketPoint } from "@/lib/markets";
 import { SECTORS } from "@/lib/sectors";
+import { squarify, type Placed, type Rect } from "@/lib/treemap";
 
 /**
  * The last US session, read once it has closed: how every S&P 500 company
@@ -239,6 +240,35 @@ export function sectorsOf(day: MarketDay | null): SectorDay[] {
       return { sector: sector as SectorDay["sector"], weight, changePct: Math.round(changePct * 100) / 100, up: moves.filter((m) => m.changePct > 0).length, down: moves.filter((m) => m.changePct < 0).length, moves: [...moves].sort((a, b) => size(b) - size(a) || a.symbol.localeCompare(b.symbol)) };
     })
     .sort((a, b) => b.weight - a.weight || a.sector.localeCompare(b.sector));
+}
+
+/** The height of a sector's name and move over its companies on the heat map, in the drawing's units. */
+export const SECTOR_HEADER = 18;
+
+/** How a heat-map tile is labelled: its ticker from 30 by 16 units, its move under it when there is room for both; the font in the drawing's units. */
+export function tileLabel(w: number, h: number): { fs: number; ticker: boolean; move: boolean } {
+  const fs = Math.max(9, Math.min(26, w / 4.4, h / 2.6));
+  const ticker = w >= 30 && h >= 16;
+  return { fs, ticker, move: ticker && h >= fs * 2.4 && w >= fs * 3.4 };
+}
+
+export type HeatSector = Placed<SectorDay> & { showHeader: boolean; tiles: Placed<DayMove>[] };
+
+/**
+ * The heat map laid out in a box: every sector by its weight, each with its
+ * companies inside it, a header over a sector with room for one. Zoomed on a
+ * sector (Hamza, 25 Dec 2026: on a phone the map was too small to read a
+ * ticker), that sector alone fills the box, so its companies are large enough
+ * to carry their tickers; its name is then said over the map, not in it.
+ */
+export function heatLayout(sectors: readonly SectorDay[], size: (m: DayMove) => number, box: Rect, zoom: string | null = null): HeatSector[] {
+  const shown = zoom ? sectors.filter((s) => s.sector === zoom) : sectors;
+  return squarify(shown, (s) => s.weight, box).map((s) => {
+    const showHeader = !zoom && s.h > 46 && s.w > 70;
+    const top = showHeader ? SECTOR_HEADER : 1;
+    const inner = { x: s.x + 1, y: s.y + top, w: s.w - 2, h: s.h - top - 1 };
+    return { ...s, showHeader, tiles: squarify(s.item.moves, size, inner) };
+  });
 }
 
 /** How many companies rose, fell and did not move that session: the line under the heat map's title. */

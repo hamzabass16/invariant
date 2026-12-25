@@ -1,5 +1,10 @@
 # Changelog
 
+## 25 Dec 2026 (the S&P 500 heat map on a phone)
+
+- On a phone, the heat map of the S&P 500 now opens with the five companies that rose most and the five that fell most that session, each with its ticker and its move, in the map's own colours, with a ring on any you hold. Pressing one opens its sector on the map with that company marked.
+- Pressing a sector opens it across the whole map, so every company in it is large enough to carry its ticker and move; All sectors goes back. This works on a laptop too, where pointing at a company still names it.
+
 ## 24 Dec 2026 (average price percent for shares in another currency)
 
 - On the Dashboard's holdings table, the percent under Avg price is now your gain in your base currency, the same basis as the money beside it. For a share priced in another currency it counts that currency's move since you bought, so the percent and the money can no longer point opposite ways; hover the percent to see that note. Shares in your base currency read as before.

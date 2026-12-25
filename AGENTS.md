@@ -351,7 +351,10 @@ price or payment code is added), and the public face is the demo.
   `lib/market-day.ts`, every holding in view at a floor of its own,
   `inViewSize` in `lib/treemap.ts`, the list folded under it), the S&P 500 heat map
   with what drove the S&P 500 and QQQ inside its card as tiles (`HeatMap`
-  takes `drivers`; the drivers card stands alone only without the map;
+  takes `drivers`; on a phone the five that rose and fell most by their
+  own move named over it, `PhoneMovers` on `movers`, each opening its
+  sector; pressing a sector lays it alone across the map, `heatLayout` and
+  `tileLabel` in `lib/market-day.ts`, All sectors back; Hamza, 25 Dec 2026; the drivers card stands alone only without the map;
   Hamza, 19 Oct 2026), the movers (`BookNow` in
   `components/live/live.tsx`; After the close and What happened left for
   At the Close on 18 Oct 2026). Each session card keeps

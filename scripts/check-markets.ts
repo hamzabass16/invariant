@@ -34,7 +34,7 @@ import { bookSchema, type Book, type Holding } from "../lib/holdings";
 import { adoptMethodology, libraryEntry } from "../lib/library";
 import { composeBook, listedTickers } from "../lib/compose-book";
 import { correlationMatrix, describeR, matrixSeries, MIN_RETURNS, pearson } from "../lib/correlation";
-import { bookDay, breadth, closedBy, closeInstant, completeDay, indexDrivers, marketDaySchema, moveOn, movers, newslettersSince, parseNasdaqCaps, parseYahooIntraday, sectorsOf, sessionOf } from "../lib/market-day";
+import { bookDay, breadth, closedBy, closeInstant, completeDay, heatLayout, indexDrivers, marketDaySchema, moveOn, movers, newslettersSince, parseNasdaqCaps, parseYahooIntraday, sectorsOf, sessionOf, tileLabel } from "../lib/market-day";
 import { inViewSize, squarify } from "../lib/treemap";
 import { asClosed, closedOn, freshness } from "../lib/freshness";
 import { agoText, CLOSED_AGO_MINUTES, countdownText, indexNow, isTradingHours, lastSession, liveBook, liveSession, marketCountdown, nextOpen, sinceClose, liveSubjects, parseYahooQuote, parseYahooSpark, quoteIsCurrent, type LiveSubject } from "../lib/live";
@@ -413,6 +413,15 @@ check("the sample's derived indicators agree with their parts", near(sample.rows
   check("the fictional session validates: real names, invented moves, four indices", day.moves.length > 80 && day.indices.length === 4 && /fictional/.test(day.source) && day.sizeBy === "cap");
   const { gainers, losers } = movers(day);
   check("the movers are the ten that rose most and the ten that fell most, in order", gainers.length === 10 && losers.length === 10 && gainers.every((g, i) => i === 0 || g.changePct <= gainers[i - 1].changePct) && losers.every((l, i) => i === 0 || l.changePct >= losers[i - 1].changePct) && gainers[0].changePct === Math.max(...day.moves.map((m) => m.changePct)));
+  const fiveEach = movers(day, 5);
+  check("a phone names the five that rose most and the five that fell most by their own move", fiveEach.gainers.length === 5 && fiveEach.losers.length === 5 && fiveEach.gainers.every((g, i) => g.symbol === gainers[i].symbol) && fiveEach.losers.every((l, i) => l.symbol === losers[i].symbol));
+  // 24 Dec 2026's shape: no market values read, so 500-odd equal tiles, 83 of them in the largest sector, on the phone's 420 by 760 drawing.
+  const crowd = marketDaySchema.parse({ ...day, sizeBy: "equal", moves: Array.from({ length: 503 }, (_, i) => ({ ...day.moves[i % day.moves.length], symbol: `T${i}`, sector: i < 83 ? "Industrials" : day.moves[i % day.moves.length].sector === "Industrials" ? "Financials" : day.moves[i % day.moves.length].sector })) });
+  const phone = { x: 0, y: 0, w: 420, h: 760 };
+  const whole = heatLayout(sectorsOf(crowd), () => 1, phone);
+  const opened = heatLayout(sectorsOf(crowd), () => 1, phone, "Industrials");
+  check("on a phone the whole map of equal tiles is too small for a ticker, which is why it zooms", whole.flatMap((s) => s.tiles).filter((t) => tileLabel(t.w, t.h).ticker).length < 25, String(whole.flatMap((s) => s.tiles).filter((t) => tileLabel(t.w, t.h).ticker).length));
+  check("a sector opened on a phone fills the map, every company in it with its ticker and its move, and no header of its own", opened.length === 1 && opened[0].tiles.length === 83 && !opened[0].showHeader && opened[0].tiles.every((t) => tileLabel(t.w, t.h).ticker && tileLabel(t.w, t.h).move) && near(opened[0].w * opened[0].h, 420 * 760, 1));
   const sectors = sectorsOf(day);
   check("the sectors are weighted by market value, largest first, and hold every company once", sectors[0].sector === "Information Technology" && sectors.reduce((n, s) => n + s.moves.length, 0) === day.moves.length && sectors.every((s, i) => i === 0 || s.weight <= sectors[i - 1].weight));
   const drivers = indexDrivers(day);

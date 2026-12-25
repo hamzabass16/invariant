@@ -4,8 +4,7 @@ import * as React from "react";
 
 import { ChartFrame, ChartTable } from "@/components/charts/frame";
 import { MovePill } from "@/components/markets/session";
-import { capWords, MOVE_FULL_AT, moveFill, moveInk, sectorsOf, signedPct, signedPts, topDrivers, type DayMove, type Driver, type IndexDrivers, type MarketDay } from "@/lib/market-day";
-import { squarify } from "@/lib/treemap";
+import { capWords, heatLayout, MOVE_FULL_AT, moveFill, moveInk, movers, sectorsOf, signedPct, signedPts, tileLabel, topDrivers, type DayMove, type Driver, type IndexDrivers, type MarketDay } from "@/lib/market-day";
 
 /** A wide drawing for a laptop, a tall one for a phone, so the map fits the card's width and never scrolls. */
 const SHAPES = [
@@ -13,7 +12,8 @@ const SHAPES = [
   { key: "tall", w: 420, h: 760, className: "block sm:hidden" },
 ] as const;
 const FULL_AT = MOVE_FULL_AT;
-const HEADER = 18;
+/** How many risers and fallers a phone sees named over the map. */
+const PHONE_MOVERS = 5;
 const fill = moveFill;
 /** A sector's header: its name and move when both fit, else the name alone, cut short when even that does not; never a number cut in half. */
 const headerText = (sector: string, pct: number, w: number) => {
@@ -91,32 +91,83 @@ function DriversUnderMap({ list, held }: { list: IndexDrivers[]; held: Set<strin
   );
 }
 
+/** One of the day's largest movers as a tile in the map's colours: its ticker and move; a ring when it is held. Pressing it opens its sector on the map. */
+function MoverButton({ m, held, onPick }: { m: DayMove; held: boolean; onPick: (m: DayMove) => void }) {
+  return (
+    <li>
+      <button type="button" onClick={() => onPick(m)} className={`flex w-full min-w-0 items-baseline justify-between gap-2 rounded-[8px] px-2.5 py-1.5 text-left ${held ? "ring-2 ring-[var(--text)]" : ""}`} style={{ background: fill(m.changePct), color: ink(m.changePct) }} title={`${m.symbol}${m.name ? ` · ${m.name}` : ""}${held ? " · held" : ""}`}>
+        <span className="data truncate text-subhead font-semibold">{m.symbol}</span>
+        <span className="data shrink-0 text-footnote font-semibold">{signedPct(m.changePct)}</span>
+      </button>
+    </li>
+  );
+}
+
+/**
+ * The session's largest risers and fallers by their own move, named over the
+ * map on a phone (Hamza, 25 Dec 2026: "should be able to see the tickers of
+ * the largest movers of the index that day"), where the full map is too small
+ * to print a ticker. Each opens its sector on the map, picked.
+ */
+function PhoneMovers({ day, held, onPick }: { day: MarketDay; held: Set<string>; onPick: (m: DayMove) => void }) {
+  const { gainers, losers } = movers(day, PHONE_MOVERS);
+  const column = (title: string, list: DayMove[]) => (
+    <div className="min-w-0">
+      <p className="mb-1 text-caption font-semibold uppercase tracking-wide text-text-secondary">{title}</p>
+      {list.length ? (
+        <ol className="flex flex-col gap-1">
+          {list.map((m) => (
+            <MoverButton key={m.symbol} m={m} held={held.has(m.symbol.toUpperCase())} onPick={onPick} />
+          ))}
+        </ol>
+      ) : (
+        <p className="text-footnote text-text-secondary">None.</p>
+      )}
+    </div>
+  );
+  return (
+    <div className="mb-3 grid grid-cols-2 gap-2 sm:hidden">
+      {column("Rose most", gainers)}
+      {column("Fell most", losers)}
+    </div>
+  );
+}
+
 /**
  * Every S&P 500 company in its GICS sector, sized by market value (or alike
  * when no value could be read) and coloured by its move in the last closed
  * session: blue up, red down, grey at no move, full colour at three percent.
  * The ticker and the move are printed on every tile with room for them;
- * hovering any tile names it, and the table view lists all of them. A phone gets
- * a taller drawing of the same map, so it fits the card. Given the index
- * drivers, it carries them under the map as tiles in the same colours.
+ * hovering or tapping any tile names it, and the table view lists all of them.
+ * A phone gets a taller drawing of the same map, so it fits the card, with the
+ * day's largest risers and fallers named over it. Pressing a sector opens it
+ * across the whole map, its companies large enough for their tickers, and All
+ * sectors goes back. Given the index drivers, it carries them under the map as
+ * tiles in the same colours.
  */
 export function HeatMap({ day, held, badge, live = false, drivers = [], title = "Heat map of the S&P 500", subject = "S&P 500 companies", footer }: { day: MarketDay; held: string[]; badge?: React.ReactNode; live?: boolean; drivers?: IndexDrivers[]; title?: string; subject?: string; footer?: React.ReactNode }) {
   const [hover, setHover] = React.useState<DayMove | null>(null);
+  // The sector opened across the map and the company tapped, by name, so a live read every minute keeps them.
+  const [zoom, setZoom] = React.useState<string | null>(null);
+  const [pickedSymbol, setPickedSymbol] = React.useState<string | null>(null);
   const mine = React.useMemo(() => new Set(held.map((s) => s.toUpperCase())), [held]);
   const sectors = React.useMemo(() => sectorsOf(day), [day]);
+  const zoomed = zoom ? (sectors.find((s) => s.sector === zoom) ?? null) : null;
+  const picked = pickedSymbol ? (day.moves.find((m) => m.symbol === pickedSymbol) ?? null) : null;
   const size = React.useCallback((m: DayMove) => (day.sizeBy === "cap" && m.cap ? m.cap : 1), [day.sizeBy]);
-  const layouts = React.useMemo(
-    () =>
-      SHAPES.map((shape) => ({
-        ...shape,
-        sectors: squarify(sectors, (s) => s.weight, { x: 0, y: 0, w: shape.w, h: shape.h }).map((s) => {
-          const showHeader = s.h > 46 && s.w > 70;
-          const inner = { x: s.x + 1, y: s.y + (showHeader ? HEADER : 1), w: s.w - 2, h: s.h - (showHeader ? HEADER : 1) - 1 };
-          return { ...s, showHeader, tiles: squarify(s.item.moves, size, inner) };
-        }),
-      })),
-    [sectors, size],
-  );
+  const layouts = React.useMemo(() => SHAPES.map((shape) => ({ ...shape, sectors: heatLayout(sectors, size, { x: 0, y: 0, w: shape.w, h: shape.h }, zoomed?.sector ?? null) })), [sectors, size, zoomed]);
+  const shown = hover ?? picked;
+  const openSector = (sector: string) => setZoom(sector);
+  const pickMover = (m: DayMove) => {
+    setHover(null);
+    setZoom(m.sector);
+    setPickedSymbol(m.symbol);
+  };
+  const allSectors = () => {
+    setHover(null);
+    setZoom(null);
+    setPickedSymbol(null);
+  };
   const rows = sectors.flatMap((s) => s.moves.map((m) => [m.symbol, m.name ?? "", s.sector, signedPct(m.changePct), m.close.toFixed(2), capWords(m.cap)]));
 
   // The S&P 500's own day, public: stealth leaves its market values and closes (Hamza, 7 Nov 2026).
@@ -129,13 +180,32 @@ export function HeatMap({ day, held, badge, live = false, drivers = [], title = 
       after={drivers.length ? <DriversUnderMap list={drivers} held={mine} /> : footer ?? null}
       table={<ChartTable caption={`Every one of the ${subject}' moves in the session of ${day.session}`} head={["Company", "Name", "Sector", "Move", "Close", "Market value"]} rows={rows} />}
     >
+      <PhoneMovers day={day} held={mine} onPick={pickMover} />
+      {zoomed ? (
+        <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <button type="button" onClick={allSectors} className="rounded-[8px] bg-surface-2 px-2.5 py-1 text-footnote font-semibold text-text">
+            ← All sectors
+          </button>
+          <p className="data text-footnote font-semibold text-text-secondary">
+            {zoomed.sector.toUpperCase()} {signedPct(zoomed.changePct)} · {zoomed.up} up, {zoomed.down} down
+          </p>
+        </div>
+      ) : null}
       <p className="data mb-2 min-h-[1.25rem] truncate text-footnote text-text-secondary" aria-live="polite">
-        {hover ? `${hover.symbol} · ${hover.name ?? ""} · ${hover.subIndustry ?? hover.sector} · ${signedPct(hover.changePct)} · close ${hover.close.toFixed(2)}, before ${hover.prevClose.toFixed(2)} · ${capWords(hover.cap)}` : "Point at a company for its move, close and market value."}
+        {shown ? `${shown.symbol} · ${shown.name ?? ""} · ${shown.subIndustry ?? shown.sector} · ${signedPct(shown.changePct)} · close ${shown.close.toFixed(2)}, before ${shown.prevClose.toFixed(2)} · ${capWords(shown.cap)}` : zoomed ? "Point at or tap a company for its move." : "Press a sector to zoom in on it."}
       </p>
       {layouts.map((shape) => (
-        <svg key={shape.key} viewBox={`0 0 ${shape.w} ${shape.h}`} className={`${shape.className} w-full`} role="img" aria-label={`Heat map of ${day.moves.length} ${subject} by sector for the session of ${day.session}`} onPointerLeave={() => setHover(null)}>
+        <svg key={shape.key} viewBox={`0 0 ${shape.w} ${shape.h}`} className={`${shape.className} w-full`} role="img" aria-label={`Heat map of ${zoomed ? `${zoomed.moves.length} ${subject} in ${zoomed.sector}` : `${day.moves.length} ${subject} by sector`} for the session of ${day.session}`} onPointerLeave={() => setHover(null)}>
           {shape.sectors.map((s) => (
-            <g key={s.item.sector}>
+            <g
+              key={s.item.sector}
+              className={zoomed ? undefined : "cursor-zoom-in"}
+              onClick={zoomed ? undefined : () => openSector(s.item.sector)}
+              onKeyDown={zoomed ? undefined : (e) => (e.key === "Enter" || e.key === " " ? (e.preventDefault(), openSector(s.item.sector)) : undefined)}
+              tabIndex={zoomed ? undefined : 0}
+              role={zoomed ? undefined : "button"}
+              aria-label={zoomed ? undefined : `Open ${s.item.sector}, ${signedPct(s.item.changePct)}, ${s.item.moves.length} companies`}
+            >
               <rect x={s.x} y={s.y} width={s.w} height={s.h} fill="var(--surface)" />
               {s.showHeader ? (
                 <text x={s.x + 4} y={s.y + 13} className="data" fontSize={11} fontWeight={600} fill="var(--text-secondary)">
@@ -144,15 +214,15 @@ export function HeatMap({ day, held, badge, live = false, drivers = [], title = 
               ) : null}
               {s.tiles.map((t) => {
                 const m = t.item;
-                const fs = Math.max(9, Math.min(26, t.w / 4.4, t.h / 2.6));
-                const showTicker = t.w >= 30 && t.h >= 16;
-                const showMove = showTicker && t.h >= fs * 2.4 && t.w >= fs * 3.4;
+                const { fs, ticker: showTicker, move: showMove } = tileLabel(t.w, t.h);
                 const isHeld = mine.has(m.symbol);
+                const isPicked = picked?.symbol === m.symbol;
                 return (
-                  <g key={m.symbol} onPointerEnter={() => setHover(m)}>
+                  <g key={m.symbol} onPointerEnter={() => setHover(m)} onClick={() => setPickedSymbol(m.symbol)}>
                     <rect x={t.x + 1} y={t.y + 1} width={Math.max(0, t.w - 2)} height={Math.max(0, t.h - 2)} rx={2} fill={fill(m.changePct)} stroke={isHeld ? "var(--text)" : "none"} strokeWidth={isHeld ? 2 : 0}>
                       <title>{`${m.symbol} ${signedPct(m.changePct)}`}</title>
                     </rect>
+                    {isPicked ? <rect x={t.x + 3.5} y={t.y + 3.5} width={Math.max(0, t.w - 7)} height={Math.max(0, t.h - 7)} rx={2} fill="none" stroke="var(--text)" strokeWidth={2} strokeDasharray="4 3" pointerEvents="none" /> : null}
                     {showTicker ? (
                       <text x={t.x + t.w / 2} y={t.y + t.h / 2 + (showMove ? -fs * 0.15 : fs * 0.35)} textAnchor="middle" className="data" fontSize={fs} fontWeight={600} fill={ink(m.changePct)} pointerEvents="none">
                         {m.symbol}
