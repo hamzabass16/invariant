@@ -16,7 +16,7 @@ import { EMPTY_THESIS_WRITES, thesisWritesFileSchema, type ThesisWritesFile } fr
 import { decideThesisWriteInto, editEvidenceInto, proposeThesisWriteInto } from "@/lib/theses-run";
 import { studiesToWrite, writeStudySectionsInto, type StudyContext } from "@/lib/study-run";
 import { keepWrittenResearchInto, researchToLayOut, writeResearchLayoutInto } from "@/lib/thesis-research-run";
-import { decisionFromWrite, decisionsFileSchema, DecisionWriteProblem, withDecision } from "@/lib/decisions";
+import { decisionFromAgent, decisionFromWrite, decisionsFileSchema, DecisionWriteProblem, withDecision, type Decision, type DecisionsFile } from "@/lib/decisions";
 import { alertsFileSchema, markDelivered, unknownChecks, withBrokerChecks, type AlertsFile } from "@/lib/alerts";
 import { holdLimit } from "@/lib/agent-notify";
 import { agentFeedbackSchema, EMPTY_FEEDBACK, withRating } from "@/lib/agents";
@@ -126,6 +126,21 @@ function sourceOf(ws: Workspace, reports: ReportsFile | null, vault: Vault | nul
   const demo = vault === null;
   const held = new Set((ws.fullBook?.holdings ?? []).map((h) => h.symbol.toUpperCase()));
   const study = vault ? studyContextOf(ws) : null;
+  // The one path that files a Decision Log entry: the person's own Claude's record_decision and an agent's log_decision.
+  const fileDecision = vault
+    ? async (make: (file: DecisionsFile | null, today: string, now: string) => Decision): Promise<Decision> => {
+        const now = new Date().toISOString();
+        const file = await vault.readJson("decisions", decisionsFileSchema);
+        try {
+          const entry = make(file, localDay(), now);
+          await vault.writeJson("decisions", withDecision(file, entry, now));
+          return entry;
+        } catch (e) {
+          if (e instanceof DecisionWriteProblem) throw new SyncError(e.message, "decision refused");
+          throw e;
+        }
+      }
+    : null;
   return {
     today: localDay(),
     demo,
@@ -172,20 +187,7 @@ function sourceOf(ws: Workspace, reports: ReportsFile | null, vault: Vault | nul
           return { replaced: waiting ? waiting.source.title || waiting.name : null };
         }
       : null,
-    recordDecision: vault
-      ? async (w) => {
-          const now = new Date().toISOString();
-          const file = await vault.readJson("decisions", decisionsFileSchema);
-          try {
-            const entry = decisionFromWrite(file, w, localDay(), now);
-            await vault.writeJson("decisions", withDecision(file, entry, now));
-            return entry;
-          } catch (e) {
-            if (e instanceof DecisionWriteProblem) throw new SyncError(e.message, "decision refused");
-            throw e;
-          }
-        }
-      : null,
+    recordDecision: fileDecision ? (w) => fileDecision((file, today, now) => decisionFromWrite(file, w, today, now)) : null,
     researchCache: agents.researchCache,
     hunter: agents.hunter,
     feedback: agents.feedback,
@@ -265,6 +267,8 @@ function sourceOf(ws: Workspace, reports: ReportsFile | null, vault: Vault | nul
             return r;
           }
         : null,
+    // An entry the person said yes to in their agent's own chat (Hamza, 27 Dec 2026): marked as the agent's, their yes kept beside it.
+    logDecision: fileDecision && agent ? (w) => fileDecision((file, today, now) => decisionFromAgent(file, w, agent.name, today, now)) : null,
     notes: [ws.error, ...ws.statementNotes].filter((x): x is string => !!x),
     edgar: demo ? null : edgarFor(ws.preferences.edgarContact),
   };

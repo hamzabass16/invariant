@@ -40,11 +40,13 @@ function Entry({ d }: { d: Decision }) {
             {d.action ? <StatusPill tone="ok">{outcomeWords(d.action)}</StatusPill> : null}
             {d.via === "claude" ? <span className="text-caption text-text-tertiary">Written by your Claude</span> : null}
             {d.via === "app" ? <span className="text-caption text-text-tertiary">Filed by the app from your trigger</span> : null}
+            {d.via === "agent" ? <span className="text-caption text-text-tertiary">Filed by {d.agent ?? "your agent"} with your yes</span> : null}
           </div>
           <p className="mt-1 text-body font-medium">{d.title}</p>
         </summary>
         <div className="mt-3 space-y-2 text-subhead">
           {paragraphs.length ? paragraphs.map((p, i) => <p key={i}>{p}</p>) : <p className="text-text-tertiary">No text.</p>}
+          {d.via === "agent" && d.approved ? <p className="text-footnote text-text-secondary">Your yes to {d.agent ?? "your agent"}: “{d.approved}”</p> : null}
           <div className="flex flex-wrap items-center gap-3 pt-2">
             {d.symbol ? (
               <Link href={`/holdings/${encodeURIComponent(d.symbol)}` as Route} className="text-subhead text-accent-text">

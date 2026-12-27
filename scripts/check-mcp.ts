@@ -61,7 +61,7 @@ import { setupSchema } from "../lib/setup";
 import { EMPTY_STATEMENTS } from "../lib/statements";
 import { evidenceChangedIn, thesesFileSchema, ThesisWriteProblem, writeThesis, type ThesisWrite } from "../lib/theses";
 import { brokerNotices, unknownChecks, withBrokerChecks, BROKER_PREFIX } from "../lib/alerts";
-import { decisionFromWrite, DecisionWriteProblem, EMPTY_DECISIONS } from "../lib/decisions";
+import { decisionFromAgent, decisionFromWrite, DecisionWriteProblem, EMPTY_DECISIONS, withDecision } from "../lib/decisions";
 import { chosenWrite, claudeWriteHref, DECIDED_SHOWN_DAYS, decidedSince, decidedWords, evidenceOnly, outcomeOf, partsOf, partViews, thesisWritesFileSchema, withDecidedWrite, withoutPendingWrite, withPendingWrite } from "../lib/thesis-writes";
 import { checkSections, unprintedFigures, writableStudies } from "../lib/study-writes";
 import { studySchema } from "../lib/research";
@@ -199,6 +199,7 @@ const source = (portfolios: PortfoliosFile = defaultPortfolios(book)): McpSource
   agent: null,
   markDelivered: null,
   confirmSetting: null,
+  logDecision: null,
   notes: [],
   edgar: null,
 });
@@ -787,4 +788,28 @@ async function agentChecks() {
   const w0 = writes[0] as { evidence?: { source: string; kind: string; summary: string } };
   check("agents: a research note is evidence at once under the agent's name, with its links; a picture waits for the person", !nt.isError && writes.length === 2 && w0.evidence?.source === "Tensor: Cross-border volumes" && w0.evidence.kind === "note" && w0.evidence.summary.includes("https://investor.mastercard.com/q3") && /wait on the thesis/.test(nt.text), nt.text);
   check("agents: a note on a company not on file, or a link that is not https, is refused", (await callOn(noteSrc, "add_research_note", { kind: "stock", symbol: "ZZZZ", title: "x", note: "x" })).isError && (await callOn(noteSrc, "add_research_note", { kind: "stock", symbol: "MA", title: "x", note: "x", links: [{ url: "http://x.org", title: "x" }] })).isError);
+
+  // Decision Log entries the person said yes to in the agent's own chat (Hamza, 27 Dec 2026: Tensor files each unlogged sale with him).
+  {
+    check("agents: log_decision is offered with decisions:write alone, never by default or with another scope; record_decision stays the person's own Claude's", keyMayCall(["decisions:write"], "log_decision") && !keyMayCall(DEFAULT_SCOPES, "log_decision") && !keyMayCall(["research:write", "notifications:deliver"], "log_decision") && !keyMayCall(["decisions:write"], "record_decision") && !agentTools(AGENT_SCOPES.map((sc) => sc.id)).some((t) => t.name === "record_decision"));
+    const filed: unknown[] = [];
+    let log = EMPTY_DECISIONS;
+    const today = "2026-12-27";
+    const logSrc: McpSource = { ...agentSrc, logDecision: async (w) => { const d = decisionFromAgent(log, w, agent.name, today, `${today}T22:00:00.000Z`); log = withDecision(log, d, `${today}T22:00:00.000Z`); filed.push(d); return d; } };
+    const entry = { kind: "trade", symbol: "nvo", date: "2026-11-05", title: "Sold Novo Nordisk", text: "Sold the position: the thesis on obesity volumes failed after two guidance cuts." };
+    const noYes = await callOn(logSrc, "log_decision", entry);
+    check("agents: log_decision without the person's yes is refused and files nothing", noYes.isError && filed.length === 0, noYes.text);
+    const ld = await callOn(logSrc, "log_decision", { ...entry, approved: "yes, log it" });
+    const d = filed[0] as Decision | undefined;
+    check("agents: the entry is filed in the person's words, marked as the agent's, with their yes kept beside it", !ld.isError && !!d && d.via === "agent" && d.agent === "Tensor" && d.approved === "yes, log it" && d.symbol === "NVO" && d.kind === "trade" && d.date === "2026-11-05" && log.entries.length === 1 && ld.text.includes("filed by Tensor"), ld.text);
+    const ahead = await callOn(logSrc, "log_decision", { ...entry, date: "2027-01-05", approved: "yes" });
+    check("agents: an entry dated in the days to come is refused", ahead.isError && filed.length === 1, ahead.text);
+    check("agents: the demo and the person's own Claude file nothing through log_decision", (await callOn(agentSrc, "log_decision", { ...entry, approved: "yes" })).isError && (await callOn({ ...logSrc, agent: null }, "log_decision", { ...entry, approved: "yes" })).isError);
+    let refused = false;
+    try { decisionFromAgent(null, { ...entry, kind: "trade", approved: "yes" }, "Tensor", "2026-11-01", "2026-11-01T00:00:00.000Z"); } catch (e) { refused = e instanceof DecisionWriteProblem; }
+    check("agents: decisionFromAgent refuses a day after today as the connector's own write does", refused);
+    const withLog = agentSetupMessage("Tensor", "https://app.example/api/mcp", ["portfolio:read", "decisions:write"]);
+    check("agents: the setup message and the instructions ask the agent to show the entry and file it only after the person's yes", withLog.includes("log_decision") && /only after I say yes/.test(withLog) && !agentSetupMessage("Tensor", "https://app.example/api/mcp", ["portfolio:read"]).includes("log_decision") && AGENT_INSTRUCTIONS.includes("log_decision"));
+    check("agents: the Decision Log screen marks an agent's entry and shows the person's yes", /d\.via === "agent"/.test(readFileSync("app/(app)/decisions/page.tsx", "utf8")) && /d\.approved/.test(readFileSync("app/(app)/decisions/page.tsx", "utf8")));
+  }
 }

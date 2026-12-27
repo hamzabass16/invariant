@@ -12,11 +12,15 @@
  * own deployment, its own AUTH_SECRET and its own registry), can be opened
  * with it. The tools a scope does not name are not listed and refuse.
  *
- * Least privilege: the three reads by default, the two writes only when
- * ticked. No scope offers the tools that change the person's own words or
- * rules (write_thesis, decide_thesis_proposal, edit_evidence, propose_methodology, record_decision,
- * rate_finding, write_study, report_price_checks, propose_newsletter_senders):
- * those stay with their own Claude through the connector's sign-in.
+ * Least privilege: the three reads by default, the writes only when ticked.
+ * No scope offers the tools that change the person's own words or rules
+ * (write_thesis, decide_thesis_proposal, edit_evidence, propose_methodology,
+ * record_decision, rate_finding, write_study, report_price_checks,
+ * propose_newsletter_senders): those stay with their own Claude through the
+ * connector's sign-in. A Decision Log entry is the one exception (Hamza,
+ * 27 Dec 2026: Tensor files each unlogged sale with him on WhatsApp): the
+ * agent-only log_decision, under decisions:write, files an entry in the
+ * person's words that quotes their yes, marked as the agent's.
  *
  * Pure: the key's shape, its hash and its seal. lib/agent-keys-run.ts keeps
  * them, the calls and the revocations.
@@ -59,6 +63,13 @@ export const AGENT_SCOPES = [
     title: "Confirm alerts delivered",
     words: "Marks the alerts it delivered to you, so they do not reach you twice and the email fallback holds back, and confirms it told you when you change how alerts reach you. Reads and dismisses nothing.",
     tools: ["mark_delivered", "confirm_setting"],
+    writes: true,
+  },
+  {
+    id: "decisions:write",
+    title: "File Decision Log entries you approve",
+    words: "Files an entry in your Decision Log, in your words, only after you said yes to it in the agent's own chat, quoting that yes; marked as filed by the agent, for you to edit or remove. Never changes a holding, a rule or an order.",
+    tools: ["log_decision"],
     writes: true,
   },
 ] as const;
@@ -218,6 +229,7 @@ export function agentSetupMessage(name: string, endpoint: string, scopes: readon
         ]
       : []),
     ...(has("research:write") ? ["You may add a research note to a thesis already on file with add_research_note, only when I ask, with its links."] : []),
+    ...(has("decisions:write") ? ["You may file an entry in my Decision Log with log_decision, one at a time: show me the entry first, and file it only after I say yes to that entry in our chat, quoting my yes as I wrote it. get_todo lists the sales with no entry yet."] : []),
     "Every number you pass on must come from a tool. Nothing here places, changes or cancels an order, and you give no advice to buy or sell.",
   ];
   return [`${name}, please connect yourself to Invariant, my portfolio app, and set it up:`, ...steps.map((x, i) => `${i + 1}. ${x}`)].join("\n");
@@ -229,4 +241,5 @@ export const AGENT_INSTRUCTIONS = [
   "Only the tools your key's scopes allow are listed; the rest refuse. Every number you pass on must come from a tool; never estimate.",
   "To deliver their alerts: call get_notifications (hourly is enough; alerts land at the app's checks), send each one due to the person on your channel, then call mark_delivered with the ids you sent and your channel. An alert you do not confirm within their grace falls back to email if they turned email off. Invariant keeps no quiet hours: you keep the person's. If you do not know them, ask the person once in your own chat. An alert that lands in them: call mark_delivered with hold_until, the time you will send it, so the email fallback waits; confirm it again once sent. When get_notifications says the person changed how alerts reach them, tell them in one line in your own chat what it now is, then call confirm_setting with the version it gives.",
   "add_research_note adds a note with its links to a thesis already on file, at once; a picture waits for the person to approve it. Write plainly; no advice to buy or sell; nothing here places, changes or cancels an order.",
+  "log_decision files an entry in the person's Decision Log only after they said yes to that entry in your own chat: show them the kind, the symbol, the date, the title and the reason in their words first, then file it with their yes quoted as they wrote it. Never file a decision they did not make or a reason they did not give.",
 ].join("\n");

@@ -963,17 +963,25 @@ price or payment code is added), and the public face is the demo.
   person's vault alone and no other deployment's (a family office copy has
   its own secret and registry); at most `MAX_KEYS` live. `AGENT_SCOPES`:
   `portfolio:read`, `theses:read` and `alerts:read` by default,
-  `research:write` and `notifications:deliver` when ticked; no scope offers
-  a tool that changes the person's words or rules. `/api/mcp` takes it as
+  `research:write`, `notifications:deliver` and `decisions:write` when
+  ticked; no scope offers a tool that changes the person's words or rules. `/api/mcp` takes it as
   `Authorization: Bearer ivk_...` or `X-API-Key` (`keyFromHeaders`,
   `agentPost`): `checkAgentKey` (a minute in memory, revoked refuses after
   it), `mayConnect`, `CALLS_PER_MINUTE` and `CALLS_PER_DAY` on `rate_limits`,
   the scopes' tools alone (`agentTools`), each call kept in `agent_key_calls`
-  (tool, time, outcome; `CALLS_KEEP_DAYS`). Four tools are a key's alone
+  (tool, time, outcome; `CALLS_KEEP_DAYS`). Five tools are a key's alone
   (`AGENT_ONLY_TOOLS`): `get_notifications`, `mark_delivered` (the alerts
-  file's `deliveries`, `markDelivered` in `lib/alerts.ts`), `confirm_setting` and
+  file's `deliveries`, `markDelivered` in `lib/alerts.ts`), `confirm_setting`,
   `add_research_note` (an evidence entry under the agent's name at once, its
-  pictures a proposal). How alerts reach the person (`notify` in the
+  pictures a proposal) and `log_decision` (Hamza, 27 Dec 2026: Tensor files
+  each unlogged sale with him on WhatsApp; under `decisions:write`): one
+  Decision Log entry in the person's words, filed only after their yes to it
+  in the agent's own chat, quoted in `approved` (`agentDecisionWriteSchema`,
+  `decisionFromAgent` in `lib/decisions.ts`, `via: "agent"` with the agent's
+  name), drawn on the Decision Log as filed by the agent with that yes, and
+  written through the same one path as `record_decision` (`fileDecision` in
+  `lib/mcp-run.ts`); `record_decision` itself stays the person's own
+  Claude's. How alerts reach the person (`notify` in the
   preferences, `lib/notify-setting.ts`, `lib/agent-notify.ts`): email, the
   default and unchanged; both; or an agent with email as the fallback
   (`emailCarries` in the alerts check: what the agent did not confirm within

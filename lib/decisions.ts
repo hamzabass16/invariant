@@ -52,9 +52,14 @@ export const decisionSchema = z.object({
    * Who wrote it: the person, their own Claude through the connector
    * (record_decision, Hamza, 9 Nov 2026), or the app itself, for a trade
    * made on one of the person's triggers (Hamza, 11 Dec 2026); an edit of
-   * the app's entry makes it theirs.
+   * the app's entry makes it theirs. Or an agent they made a key for, with
+   * their yes to the entry in its own chat (log_decision; Hamza, 27 Dec 2026).
    */
-  via: z.enum(["you", "claude", "app"]).optional(),
+  via: z.enum(["you", "claude", "app", "agent"]).optional(),
+  /** The agent's name, as the person named its key, when via is agent. */
+  agent: z.string().max(60).optional(),
+  /** The person's yes to this entry, as they wrote it in the agent's chat, when via is agent. */
+  approved: z.string().max(300).optional(),
 });
 export type Decision = z.infer<typeof decisionSchema>;
 
@@ -144,4 +149,19 @@ export function outcomeWords(a: DecisionAction): string {
   const by = a.by ? ` ${a.outcome === "probation" ? "until" : "by"} ${a.by}` : "";
   if (a.outcome === "trim") return `Trim${a.targetPct !== null ? ` to ${a.targetPct}%` : ""}${by}`;
   return `${OUTCOME_LABEL[a.outcome]}${by}`;
+}
+
+// ---------------------------------------------------------------------------
+// Filed by the person's own agent with their yes (log_decision, Hamza, 27 Dec 2026)
+
+/** What an agent files: the same entry as the person's Claude, and the person's yes to it in the agent's chat. */
+export const agentDecisionWriteSchema = decisionWriteSchema.extend({
+  approved: z.string().trim().min(1).max(300).describe("The person's yes to this entry, word for word as they wrote it in your chat after you showed them the entry."),
+});
+export type AgentDecisionWrite = z.infer<typeof agentDecisionWriteSchema>;
+
+/** The entry an agent files, marked as its own with the person's yes; a day to come is refused. */
+export function decisionFromAgent(file: DecisionsFile | null, w: AgentDecisionWrite, agent: string, today: string, now: string): Decision {
+  const entry = decisionFromWrite(file, w, today, now);
+  return decisionSchema.parse({ ...entry, via: "agent", agent: agent.trim().slice(0, 60) || "Your agent", approved: w.approved.trim() });
 }

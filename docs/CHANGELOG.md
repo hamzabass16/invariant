@@ -1,5 +1,10 @@
 # Changelog
 
+## 27 Dec 2026 (your agent can file Decision Log entries you approve)
+
+- A new permission for an agent's key, File Decision Log entries you approve, lets your own agent (Tensor on WhatsApp, for one) file an entry in your Decision Log with the new log_decision tool. It shows you the entry first and files it only after you say yes to it in its own chat, quoting your yes. It is off unless you tick it when you make a key; a key made before has no such permission, so make a new one with it ticked and revoke the old one.
+- On the Decision Log, such an entry reads "Filed by" and the agent's name, with your yes under its text. You can edit or remove it like any other entry. Your own Claude still files entries with record_decision as before.
+
 ## 25 Dec 2026 (charts without a table switch)
 
 - Every chart now shows the chart alone: the Chart and Table switch at the top right of each chart is gone. A folded Table row stays under the four charts whose table holds figures the chart does not show: the income flow (its margins and growth, which a phone's drawing leaves out), the value map, credit stress and the Evaluation's bars. On the S&P 500 heat map, pressing any company, however small, still names it with its move. A screen reader still reads each chart's figures as a table.

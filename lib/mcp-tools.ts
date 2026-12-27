@@ -24,7 +24,7 @@ import { confirmedNow, versionOf, type Notify } from "@/lib/notify-setting";
 import { AGENT_SCOPES, keyMayCall } from "@/lib/agent-keys";
 import { alertsView } from "@/lib/alerts";
 import { checksText, corpusOf, hitsText, holdingsText, RECIPE_SHAPE, runTasks, searchCorpus, tasksText, type Lesson } from "@/lib/analyst";
-import { decisionWriteSchema, sortedDecisions, outcomeWords, type Decision, type DecisionsFile, type DecisionWrite } from "@/lib/decisions";
+import { agentDecisionWriteSchema, decisionWriteSchema, sortedDecisions, outcomeWords, type AgentDecisionWrite, type Decision, type DecisionsFile, type DecisionWrite } from "@/lib/decisions";
 import { VERDICTS, WRONG_LABEL, WRONG_REASONS, ratingFor, type AgentFeedback, type Verdict, type WrongReason } from "@/lib/agents";
 import type { ResearchCache } from "@/lib/research-agent";
 import type { ThesisHunterFile } from "@/lib/thesis-hunter";
@@ -139,6 +139,8 @@ export type McpSource = {
   markDelivered: ((ids: string[], channel: string, holdUntil: string | null) => Promise<{ marked: string[]; unknown: string[]; already: string[] }>) | null;
   /** Keeps the agent's word that it told the person how alerts reach them now, at this version of the setting; null in the demo or for no agent. */
   confirmSetting: ((version: string) => Promise<{ ok: true } | { ok: false; why: string }>) | null;
+  /** Files a Decision Log entry the person said yes to in the agent's chat, marked as the agent's with that yes; null in the demo or for no agent. */
+  logDecision: ((w: AgentDecisionWrite) => Promise<Decision>) | null;
   /** Sentences about files that could not be read or figures left out. */
   notes: string[];
   /** Reads a company's SEC filings as a table; null where filings are not read. */
@@ -945,6 +947,23 @@ const confirmSettingTool: McpTool = {
   },
 };
 
+const logDecisionTool: McpTool = {
+  name: "log_decision",
+  title: "File an approved Decision Log entry",
+  description:
+    "Files one entry in the person's Decision Log, after they said yes to that entry in your own chat. First show them the entry as it will be filed: the kind, the symbol, the date, the title and the reason in their words. File it only once they say yes to it, and give their yes in approved, word for word as they wrote it. The entry is marked as filed by you, with their yes beside it, on the Decision Log screen, where they can edit or remove it. One entry a call. Never file a decision they did not make, a reason they did not give, or a trade they have not made; a date to come is refused. get_todo lists the sales that still have no entry, and get_decision_log what is filed.",
+  input: agentDecisionWriteSchema,
+  writes: true,
+  run: async (src, a: AgentDecisionWrite) => {
+    if (!src.agent || !src.logDecision) throw new ToolProblem("Only an agent the person connected with a key files entries here; the demo keeps none, and their own Claude uses record_decision.");
+    const d = await src.logDecision(a);
+    return [
+      `Filed in the Decision Log: ${d.date} · ${d.kind}${d.symbol ? ` · ${d.symbol}` : ""} · ${d.title}.`,
+      `It is on the Decision Log screen in Invariant, marked as filed by ${src.agent.name} with the person's yes beside it, for them to edit or remove. Nothing else was changed.`,
+    ].join("\n");
+  },
+};
+
 /** At most this many links and pictures on one note. */
 const NOTE_LINKS = 8;
 const NOTE_IMAGES = 4;
@@ -1003,7 +1022,7 @@ const researchNoteTool: McpTool = {
 };
 
 /** Tools only a key is offered: they are not on the connector's list for the person's own Claude. */
-export const AGENT_ONLY_TOOLS: readonly McpTool[] = [notificationsTool, markDeliveredTool, confirmSettingTool, researchNoteTool];
+export const AGENT_ONLY_TOOLS: readonly McpTool[] = [notificationsTool, markDeliveredTool, confirmSettingTool, researchNoteTool, logDecisionTool];
 
 /** The tools a key with these scopes is offered: the connector's and the agents' own, each only where a scope names it. */
 export function agentTools(scopes: readonly string[]): McpTool[] {
