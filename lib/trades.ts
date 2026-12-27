@@ -38,9 +38,48 @@ export type Fill = {
   /** Commission and tax paid on the fill, base currency, as costs; absent when the statement did not carry them. */
   commission?: number;
   tax?: number;
+  /** A sale of shares that came in a spin-off and were never bought: the company they came with ("" when the statement does not name it). */
+  spunOffFrom?: string;
 };
 
 const EPS = 1e-6;
+
+/**
+ * The sales of shares that came in a spin-off rather than a purchase (Hamza,
+ * 27 Dec 2026: "I didn't voluntarily own that company ... That should
+ * probably be caught"), keyed SYMBOL:DATE, each with the company the shares
+ * came with ("" when unnamed). A sale counts when its symbol arrived by
+ * spin-off in the same account on or before it and was never bought before
+ * it; once shares of it are bought, a sale is an ordinary one.
+ */
+export function spinoffSales(transactions: readonly Transaction[]): Map<string, string> {
+  const received = new Map<string, { date: string; parent: string }>();
+  const firstBuy = new Map<string, string>();
+  for (const t of transactions) {
+    const key = `${t.account}|${t.symbol.trim().toUpperCase()}`;
+    if (t.kind === "spinoff") {
+      const got = received.get(key);
+      if (!got || t.date < got.date) received.set(key, { date: t.date, parent: t.parent ?? "" });
+    }
+    if (sideOf(t) === "buy" && t.quantity !== 0 && (!firstBuy.has(key) || t.date < firstBuy.get(key)!)) firstBuy.set(key, t.date);
+  }
+  const out = new Map<string, string>();
+  if (!received.size) return out;
+  for (const t of transactions) {
+    if (sideOf(t) !== "sell" || t.quantity === 0) continue;
+    const symbol = t.symbol.trim().toUpperCase();
+    const key = `${t.account}|${symbol}`;
+    const from = received.get(key);
+    const bought = firstBuy.get(key);
+    if (from && from.date <= t.date && !(bought && bought <= t.date)) out.set(`${symbol}:${t.date}`, from.parent);
+  }
+  return out;
+}
+
+/** "the SPGI spin-off", or "a spin-off" when the statement does not name the company. */
+export function spinoffWords(parent: string): string {
+  return parent ? `the ${parent} spin-off` : "a spin-off";
+}
 
 function sideOf(t: Transaction): Side | null {
   if (t.kind === "buy") return "buy";
@@ -75,6 +114,7 @@ function realizedBase(t: Transaction, amount: number, book: Book): number | null
 /** The ledger's fills in date order (ties keep the statement's order); fills nothing can convert are left out. */
 export function fillsOf(book: Book): Fill[] {
   const out: { fill: Fill; i: number }[] = [];
+  const spunOff = spinoffSales(book.transactions);
   book.transactions.forEach((t, i) => {
     const side = sideOf(t);
     if (!side) return;
@@ -85,7 +125,8 @@ export function fillsOf(book: Book): Fill[] {
     const realized = side === "sell" && t.realized !== undefined ? realizedBase(t, amount, book) : null;
     const commission = t.commission === undefined ? null : atFillRate(t.commission, t, amount, book);
     const tax = t.tax === undefined ? null : atFillRate(t.tax, t, amount, book);
-    out.push({ i, fill: { date: t.date, symbol: t.symbol, side, quantity, price: t.price, amount, account: t.account, currency: t.currency, ...(realized !== null ? { realized } : {}), ...(commission !== null ? { commission } : {}), ...(tax !== null ? { tax } : {}) } });
+    const parent = side === "sell" ? spunOff.get(`${t.symbol.trim().toUpperCase()}:${t.date}`) : undefined;
+    out.push({ i, fill: { date: t.date, symbol: t.symbol, side, quantity, price: t.price, amount, account: t.account, currency: t.currency, ...(realized !== null ? { realized } : {}), ...(commission !== null ? { commission } : {}), ...(tax !== null ? { tax } : {}), ...(parent !== undefined ? { spunOffFrom: parent } : {}) } });
   });
   return out.sort((a, b) => a.fill.date.localeCompare(b.fill.date) || a.i - b.i).map((x) => x.fill);
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 27 Dec 2026 (shares from a spin-off)
+
+- Shares that arrive in a spin-off are now read from the IBKR statement as received, not bought, with the company they came with. Selling them no longer asks "Is there a reason?" on Notifications and no longer puts "Log the sale" on the to-do list; Notifications says instead that you received them, and later that you sold them, from that spin-off. On Trades the sale carries a Spin-off mark in place of No entry. Such a sale is also left out of the reasoned-trade score, the planned-trade share and the sale post-mortems. Once you buy shares of the same company, its sales are ordinary ones again.
+- This needs the Corporate Actions section ticked in your IBKR Flex query (Select All); the Flex guide on Setup now lists it. The next morning's refresh then reads the spin-offs of the past year.
+- On a company's Trades page, a lot sold with no buy in the ledger now shows the cost IBKR gives it and says its gain is IBKR's, where it used to say the cost was unknown beside the gain it showed. Shares from a spin-off name the company they came from.
+
 ## 27 Dec 2026 (your agent can file Decision Log entries you approve)
 
 - A new permission for an agent's key, File Decision Log entries you approve, lets your own agent (Tensor on WhatsApp, for one) file an entry in your Decision Log with the new log_decision tool. It shows you the entry first and files it only after you say yes to it in its own chat, quoting your yes. It is off unless you tick it when you make a key; a key made before has no such permission, so make a new one with it ticked and revoke the old one.

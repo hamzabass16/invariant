@@ -383,7 +383,15 @@ price or payment code is added), and the public face is the demo.
   as a suggestion, never a switch. A new trade in the broker's ledger
   asks for its reason on Notifications (`tradeNotices` in `lib/alerts.ts`,
   keyed `trade:`); the answer is a Decision Log entry, kept whether or not
-  that page is on. They and their slots are tables in `lib/ontology.ts` (`SCREENS`,
+  that page is on. Shares received in a spin-off (Hamza, 27 Dec 2026: "I
+  didn't voluntarily own that company"; the Flex query's Corporate Actions,
+  type SO, `spinoffsOf` in `lib/adapters/ibkr-flex.ts`, a `spinoff`
+  transaction with its `parent`) are not bought: a sale of them before any
+  buy of the symbol (`spinoffSales` in `lib/trades.ts`, the fill's
+  `spunOffFrom`) asks for no reason and no Decision Log entry, is told on
+  Notifications (`spinoffNotices`, keyed `spinoff:`), marked Spin-off on
+  Trades, and left out of the reasoned and planned trades and the
+  post-mortems. They and their slots are tables in `lib/ontology.ts` (`SCREENS`,
   `SLOTS`), each with the condition that draws it (`SHOWN_WHEN`);
   `lib/screens.ts` reads the methodology and the book and says what is on,
   and derives caps, weights, signals, clocks and notices from the

@@ -9,6 +9,7 @@
 import type { Decision, DecisionsFile } from "@/lib/decisions";
 import type { Book } from "@/lib/holdings";
 import { addDaysTo, daysBetween } from "@/lib/time";
+import { spinoffSales } from "@/lib/trades";
 
 type Series = readonly { date: string; value: number }[] | undefined;
 
@@ -85,9 +86,12 @@ export type ReasonedRow = { symbol: string; date: string; side: "buy" | "sell"; 
 export function reasonedTrades(book: Pick<Book, "transactions" | "asOf">, decisions: DecisionsFile | null, series: Readonly<Record<string, Series>>, today: string): { rows: ReasonedRow[]; trades: number; reasoned: number; reasonedPct: number | null; judged: number; right: number; rightPct: number | null } {
   const from = addDaysTo(today, -REASONED_DAYS);
   const by = new Map<string, { symbol: string; date: string; side: "buy" | "sell" }>();
+  // A sale of shares that came in a spin-off was never a choice to judge.
+  const spunOff = spinoffSales(book.transactions);
   for (const t of book.transactions) {
     if ((t.kind !== "buy" && t.kind !== "sell") || t.quantity === 0 || t.date < from || t.date > today) continue;
     const symbol = t.symbol.trim().toUpperCase();
+    if (t.kind === "sell" && spunOff.has(`${symbol}:${t.date}`)) continue;
     by.set(`${symbol}:${t.date}:${t.kind}`, { symbol, date: t.date, side: t.kind });
   }
   const entries = decisions?.entries ?? [];
@@ -165,9 +169,12 @@ const groupOf = (rows: readonly PlannedRow[]): PlanGroup => {
 export function plannedTrades(book: Pick<Book, "transactions" | "asOf">, decisions: DecisionsFile | null, series: Readonly<Record<string, Series>>, today: string): { rows: PlannedRow[]; planned: PlanGroup; impulsive: PlanGroup; plannedPct: number | null; open: Decision[] } {
   const from = addDaysTo(today, -REASONED_DAYS);
   const by = new Map<string, { symbol: string; date: string; side: "buy" | "sell" }>();
+  // A sale of shares that came in a spin-off was never a choice to judge.
+  const spunOff = spinoffSales(book.transactions);
   for (const t of book.transactions) {
     if ((t.kind !== "buy" && t.kind !== "sell") || t.quantity === 0 || t.date < from || t.date > today) continue;
     const symbol = t.symbol.trim().toUpperCase();
+    if (t.kind === "sell" && spunOff.has(`${symbol}:${t.date}`)) continue;
     by.set(`${symbol}:${t.date}:${t.kind}`, { symbol, date: t.date, side: t.kind });
   }
   const spyNow = closeOn(series.SPY, today);
@@ -210,11 +217,12 @@ export function postMortems(book: Pick<Book, "transactions">, decisions: Decisio
   const rows: PostMortem[] = [];
   const waiting: { symbol: string; date: string; due: string }[] = [];
   const entries = decisions?.entries ?? [];
+  const spunOff = spinoffSales(book.transactions);
   for (const t of book.transactions) {
     if (t.kind !== "sell" || t.quantity === 0) continue;
     const symbol = t.symbol.trim().toUpperCase();
     const key = `${symbol}:${t.date}`;
-    if (seen.has(key)) continue;
+    if (seen.has(key) || spunOff.has(key)) continue;
     seen.add(key);
     const due = addDaysTo(t.date, POSTMORTEM_DAYS);
     if (due > today) {

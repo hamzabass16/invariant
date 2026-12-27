@@ -206,6 +206,7 @@ export const TRANSACTION_KINDS = [
   "deposit",
   "withdrawal",
   "fee",
+  "spinoff",
 ] as const;
 
 export const transactionSchema = z.object({
@@ -231,6 +232,8 @@ export const transactionSchema = z.object({
   /** Tax paid on the transaction (a fill's transaction tax, or the tax withheld on a dividend), in its currency, as a cost; already inside `amount`. */
   tax: z.number().optional(),
   option: optionFields.optional(),
+  /** For a spinoff: the company whose shares the new ones came with, as the broker names it; absent when the statement does not say. */
+  parent: z.string().optional(),
 });
 export type Transaction = z.infer<typeof transactionSchema>;
 

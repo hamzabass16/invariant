@@ -114,6 +114,34 @@ export function transfersOf(xml: string, accountLabel: string): Transaction[] {
   return out;
 }
 
+/**
+ * Shares received in a spin-off (the Flex query's Corporate Actions section,
+ * type SO; Hamza, 27 Dec 2026: the MBGL shares that came with SPGI were not
+ * bought, so selling them is not an ordinary sale). Each is a `spinoff` with
+ * no cash, the company it came from read off IBKR's description,
+ * "SPGI(US78409V1044) SPINOFF 1 FOR 1 (MBGL, ...)". A contract spin-off (CO,
+ * options) and the parent's own row are left out.
+ */
+export function spinoffsOf(xml: string, accountLabel: string): Transaction[] {
+  const rows = elements(xml, "CorporateAction");
+  const detailed = rows.some((r) => r.levelOfDetail !== undefined && (r.levelOfDetail ?? "").toUpperCase() !== "SUMMARY");
+  const out: Transaction[] = [];
+  for (const r of rows) {
+    if (detailed && (r.levelOfDetail ?? "").toUpperCase() === "SUMMARY") continue;
+    const type = (r.type ?? "").trim().toUpperCase();
+    const description = r.description ?? r.actionDescription ?? "";
+    if (type !== "SO" && !(type === "" && /\bSPIN-?\s?OFF\b/i.test(description))) continue;
+    if (!isShare(r)) continue;
+    const quantity = num(r.quantity);
+    const symbol = (r.symbol ?? "").trim().replace(/\s+/g, " ").toUpperCase();
+    const date = flexDate(r.reportDate || r.dateTime);
+    if (quantity <= 0 || !symbol || !date) continue;
+    const parent = /^\s*([A-Z0-9.\- ]{1,12}?)\s*\(/i.exec(description)?.[1]?.trim().toUpperCase();
+    out.push({ date, account: accountLabel, kind: "spinoff", symbol, quantity, price: null, amount: 0, currency: (r.currency ?? "USD").toUpperCase(), ...(parent && parent !== symbol ? { parent } : {}) });
+  }
+  return out;
+}
+
 /** What the statement's own Change in NAV says came in or went out over its period that its rows do not list, in base. */
 export type UnlistedFlow = { from: string; to: string; amount: number };
 
@@ -282,7 +310,7 @@ export function parseFlexBook(xml: string, accountLabel: string): FlexBook {
     transactions.push({ date, account: accountLabel, kind, symbol, quantity: num(e.quantity), price: null, amount: 0, currency: (e.currency ?? "USD").toUpperCase(), option: optionOf(e) });
   }
 
-  transactions.push(...cashTransactionsOf(xml, accountLabel), ...transfersOf(xml, accountLabel));
+  transactions.push(...cashTransactionsOf(xml, accountLabel), ...transfersOf(xml, accountLabel), ...spinoffsOf(xml, accountLabel));
 
   const cash = cashOf(xml);
   const currency = (elements(xml, "AccountInformation")[0]?.currency ?? "USD").toUpperCase();

@@ -72,6 +72,12 @@ const withNav = importBook(navXml, "IBKR");
 check("the Net Asset Value (NAV) in Base section becomes the account's value by day, oldest first, bad rows skipped", withNav.kind === "flex" && withNav.book.series?.nav.map((p) => `${p.date}:${p.value}`).join(",") === "2026-10-07:990,2026-10-08:1000,2026-10-09:1010.5", JSON.stringify(withNav.book.series?.nav));
 check("with the series the note about it goes", !withNav.notes.some((n) => /Net Asset Value/.test(n)));
 
+const spinXml = xml.replace("</FlexStatement>", '<CorporateActions><CorporateAction accountId="U1" currency="USD" assetCategory="STK" symbol="MBGL" description="SPGI(US78409V1044) SPINOFF  1 FOR 1 (MBGL, MOBILITY GLOBAL INC, US60741F1049)" reportDate="2026-07-01" quantity="9.3973" value="0" type="SO" /><CorporateAction accountId="U1" currency="USD" assetCategory="STK" symbol="AAPL" description="AAPL SPLIT 4 FOR 1" reportDate="2026-07-01" quantity="30" type="FS" /></CorporateActions></FlexStatement>');
+const spunBook = importBook(spinXml, "IBKR");
+const spunRows = spunBook.book.transactions.filter((t) => t.kind === "spinoff");
+check("a spin-off in Corporate Actions is shares received, not bought, with the company they came with; a split is not one", spunRows.length === 1 && spunRows[0].symbol === "MBGL" && spunRows[0].parent === "SPGI" && spunRows[0].quantity === 9.3973 && spunRows[0].amount === 0 && spunRows[0].date === "2026-07-01" && bookSchema.safeParse(spunBook.book).success, JSON.stringify(spunRows));
+check("a statement without Corporate Actions reads no spin-off", !flex.book.transactions.some((t) => t.kind === "spinoff"));
+
 const asJson = JSON.stringify(flex.book);
 const back = bookFromJson(asJson);
 check("a book file round-trips", back.kind === "book" && back.book.holdings.length === flex.book.holdings.length && back.book.asOf === flex.book.asOf);

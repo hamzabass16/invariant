@@ -19,7 +19,7 @@ import { freshness } from "@/lib/freshness";
 import { money } from "@/lib/holdings";
 import { loadCloses } from "@/lib/markets-feed";
 import { addDays, addMonths } from "@/lib/performance";
-import { fillsOf, matchLots, TRADE_SPAN_KEYS, TRADE_SPANS, type Fill, type TradeSpan } from "@/lib/trades";
+import { fillsOf, matchLots, spinoffWords, TRADE_SPAN_KEYS, TRADE_SPANS, type Fill, type TradeSpan } from "@/lib/trades";
 import { localDay, longDate, shortDate } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { screen } from "@/lib/workspace";
@@ -134,6 +134,8 @@ export default async function TradeSymbolPage({ params, searchParams }: { params
   const unitsBought = buys.reduce((a, f) => a + f.quantity, 0);
   const unitsSold = sells.reduce((a, f) => a + f.quantity, 0);
   const lots = matchLots(book).closed.filter((l) => l.symbol.toUpperCase() === symbol);
+  // A lot with no buy behind it may be shares from a spin-off: name the parent the sale came from.
+  const spunOff = (date: string) => fills.find((f) => f.side === "sell" && f.date === date && f.spunOffFrom !== undefined)?.spunOffFrom;
   const realised = lots.reduce((a, l) => a + l.pnl, 0);
   const held = book.holdings.filter((h) => h.symbol.toUpperCase() === symbol);
   const heldUnits = held.reduce((a, h) => a + h.quantity, 0);
@@ -205,9 +207,9 @@ export default async function TradeSymbolPage({ params, searchParams }: { params
                       {f.side === "buy" ? "Bought" : "Sold"} <span className="data">{shares(f.quantity)}</span>
                     </span>
                   }
-                  detail={`${longDate(f.date)}${f.price !== null ? ` at ${unit(f.price, f.currency)}` : ""} · ${f.account}`}
+                  detail={`${longDate(f.date)}${f.price !== null ? ` at ${unit(f.price, f.currency)}` : ""}${f.spunOffFrom !== undefined ? ` · came in ${spinoffWords(f.spunOffFrom)}, not bought` : ""} · ${f.account}`}
                   value={money(f.amount, ccy)}
-                  trailing={hasLog && f.side === "sell" ? <StatusPill tone={saleLogged(ws.decisions, f.symbol, f.date) ? "ok" : "danger"}>{saleLogged(ws.decisions, f.symbol, f.date) ? "Logged" : "No entry"}</StatusPill> : undefined}
+                  trailing={f.spunOffFrom !== undefined ? <StatusPill tone="neutral">Spin-off</StatusPill> : hasLog && f.side === "sell" ? <StatusPill tone={saleLogged(ws.decisions, f.symbol, f.date) ? "ok" : "danger"}>{saleLogged(ws.decisions, f.symbol, f.date) ? "Logged" : "No entry"}</StatusPill> : undefined}
                 />
               ))}
           </ListSection>
@@ -220,8 +222,8 @@ export default async function TradeSymbolPage({ params, searchParams }: { params
                   <ListRow
                     key={`${l.opened}-${l.closed}-${i}`}
                     wrap
-                    label={<span><span className="data">{shares(l.quantity)}</span> {l.opened ? `bought ${shortDate(l.opened)}, ` : "with no buy in the ledger, "}sold {shortDate(l.closed)}</span>}
-                    detail={l.opened ? `${money(l.cost, ccy)} in, ${money(l.proceeds, ccy)} out · ${l.daysHeld ?? 0} day${l.daysHeld === 1 ? "" : "s"} held` : `${money(l.proceeds, ccy)} out · the cost is unknown, so no gain is counted`}
+                    label={<span><span className="data">{shares(l.quantity)}</span> {l.opened ? `bought ${shortDate(l.opened)}, ` : spunOff(l.closed) !== undefined ? `from ${spinoffWords(spunOff(l.closed) ?? "")}, ` : "with no buy in the ledger, "}sold {shortDate(l.closed)}</span>}
+                    detail={l.opened ? `${money(l.cost, ccy)} in, ${money(l.proceeds, ccy)} out · ${l.daysHeld ?? 0} day${l.daysHeld === 1 ? "" : "s"} held` : `${money(l.cost, ccy)} in at the cost IBKR gives, ${money(l.proceeds, ccy)} out · the gain is IBKR's, since the ledger has no buy`}
                     value={<span className={l.pnl > 0 ? "text-ok" : l.pnl < 0 ? "text-danger" : ""}>{signedMoney(l.pnl, ccy)}</span>}
                   />
                 ))

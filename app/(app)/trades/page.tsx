@@ -13,7 +13,7 @@ import { Columns } from "@/components/charts/columns";
 import { GroupedBars } from "@/components/charts/grouped-bars";
 import { ListLinkRow } from "@/components/ui/list";
 import { loadCloses } from "@/lib/markets-feed";
-import { ROTATION_DAYS, TRADE_SPANS } from "@/lib/trades";
+import { ROTATION_DAYS, spinoffWords, TRADE_SPANS } from "@/lib/trades";
 import { ListRow, ListSection } from "@/components/ui/list";
 import { PageBody } from "@/components/ui/page-body";
 import { PageHeader } from "@/components/ui/page-header";
@@ -186,9 +186,9 @@ export default async function TradesPage({ searchParams }: { searchParams: Promi
                 {f.side === "buy" ? "Bought" : "Sold"} <span className="data">{shares(f.quantity)} {f.symbol}</span>
               </span>
             }
-            detail={`${longDate(f.date)}${f.price !== null ? ` at ${unit(f.price, f.currency)}` : ""}${fillCosts(f, ccy) ? ` · ${fillCosts(f, ccy)}` : ""} · ${f.account}`}
+            detail={`${longDate(f.date)}${f.price !== null ? ` at ${unit(f.price, f.currency)}` : ""}${fillCosts(f, ccy) ? ` · ${fillCosts(f, ccy)}` : ""}${f.spunOffFrom !== undefined ? ` · came in ${spinoffWords(f.spunOffFrom)}, not bought` : ""} · ${f.account}`}
             value={money(f.amount, ccy)}
-            trailing={hasLog && f.side === "sell" ? <StatusPill tone={saleLogged(ws.decisions, f.symbol, f.date) ? "ok" : "danger"}>{saleLogged(ws.decisions, f.symbol, f.date) ? "Logged" : "No entry"}</StatusPill> : undefined}
+            trailing={f.spunOffFrom !== undefined ? <StatusPill tone="neutral">Spin-off</StatusPill> : hasLog && f.side === "sell" ? <StatusPill tone={saleLogged(ws.decisions, f.symbol, f.date) ? "ok" : "danger"}>{saleLogged(ws.decisions, f.symbol, f.date) ? "Logged" : "No entry"}</StatusPill> : undefined}
           />
         ))
       ) : (

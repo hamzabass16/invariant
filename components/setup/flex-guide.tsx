@@ -18,6 +18,7 @@ export const FLEX_SECTIONS: readonly { name: string; gives: string; needed: bool
   { name: "Net Asset Value (NAV) in Base", gives: "the account's value by day, for returns, drawdown and beta on Performance", needed: true },
   { name: "Cash Transactions", gives: "dividends, the tax withheld on them, interest and fees, for the Dividends screen and What each holding made; deposits and withdrawals, so the IRR and the time-weighted return never count money you added as a gain. Its list is of kinds, each ticked on its own: press Select All there too, or Deposits & Withdrawals is left out", needed: false },
   { name: "Transfers", gives: "cash and shares moved in or out from another IBKR account or another broker, each on its date, so a transfer is never read as a gain; without it an account funded by transfer shows a jump on the day the money arrived", needed: false },
+  { name: "Corporate Actions", gives: "shares that came in a spin-off, each marked as not bought, so selling them is never read as a sale owed a reason", needed: false },
   { name: "Option Exercises, Assignments and Expirations", gives: "what happened to each option; only if you trade options", needed: false },
   { name: "Change in NAV", gives: "the period's totals, as a check on the daily series: when its deposits and transfers add up to more than the rows list, Performance says which period to upload again", needed: false },
 ];

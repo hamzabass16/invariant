@@ -17,6 +17,7 @@ import { FIELDS, type FieldId } from "@/lib/ontology";
 import type { Notice } from "@/lib/screens";
 import type { StatementsFile } from "@/lib/statements";
 import { daysBetween, localMoment, longDate } from "@/lib/time";
+import { spinoffSales, spinoffWords } from "@/lib/trades";
 import { HISTORY_LABEL, historyWords, type ValuationHistory } from "@/lib/valuation-history";
 
 export const ALERT_TONES = ["danger", "warn", "info", "ok"] as const;
@@ -482,8 +483,11 @@ export function tradeWords(t: Pick<NewTrade, "kind" | "quantity" | "symbol">): s
  */
 export function newTrades(book: Book, decisions: DecisionsFile | null): NewTrade[] {
   const by = new Map<string, NewTrade>();
+  // A sale of shares that came in a spin-off asks for no reason: `tradeNotices` says what it was instead.
+  const spunOff = spinoffSales(book.transactions);
   for (const t of book.transactions) {
     if (!TRADE_KINDS.includes(t.kind) || t.quantity === 0) continue;
+    if (t.kind === "sell" && spunOff.has(`${t.symbol.trim().toUpperCase()}:${t.date}`)) continue;
     const age = daysBetween(t.date, book.asOf);
     if (age < 0 || age > NEW_TRADE_DAYS) continue;
     const symbol = t.symbol.trim();
@@ -501,9 +505,47 @@ export function newTrades(book: Book, decisions: DecisionsFile | null): NewTrade
   return [...by.values()].filter((n) => !answered(n)).sort((a, b) => b.date.localeCompare(a.date) || a.symbol.localeCompare(b.symbol));
 }
 
-/** Each new trade as a question on Notifications: the trade, and whether there was a reason. */
+/** The keys of shares received in a spin-off and of their sale: told, never asked about. */
+export const SPINOFF_PREFIX = "spinoff:";
+
+/**
+ * Shares that came in a spin-off within NEW_TRADE_DAYS, and a sale of them:
+ * each said for what it is (not bought, and so no reason asked for its
+ * sale). Hamza, 27 Dec 2026: the MBGL shares SPGI spun off were sold the
+ * next day and read as an ordinary sale owed a reason.
+ */
+export function spinoffNotices(book: Book): Notice[] {
+  const spunOff = spinoffSales(book.transactions);
+  const by = new Map<string, Notice>();
+  const quantities = new Map<string, number>();
+  const fresh = (date: string) => {
+    const age = daysBetween(date, book.asOf);
+    return age >= 0 && age <= NEW_TRADE_DAYS;
+  };
+  for (const t of book.transactions) {
+    const symbol = t.symbol.trim().toUpperCase();
+    const sale = t.kind === "sell" ? spunOff.get(`${symbol}:${t.date}`) : undefined;
+    if ((t.kind !== "spinoff" && sale === undefined) || t.quantity === 0 || !fresh(t.date)) continue;
+    const key = `${SPINOFF_PREFIX}${symbol}:${t.date}:${t.kind === "spinoff" ? "received" : "sold"}`;
+    const quantity = (quantities.get(key) ?? 0) + Math.abs(t.quantity);
+    quantities.set(key, quantity);
+    const parent = t.kind === "spinoff" ? (t.parent ?? "") : sale!;
+    const from = spinoffWords(parent);
+    by.set(key, {
+      key,
+      date: book.asOf > t.date ? book.asOf : t.date,
+      tone: "info",
+      title: t.kind === "spinoff" ? `Received ${qty(quantity)} ${symbol} in ${from}` : `Sold ${qty(quantity)} ${symbol} from ${from}`,
+      detail: t.kind === "spinoff" ? `On ${longDate(t.date)} in ${t.account}. Not a purchase: they came with your ${parent ? `${parent} ` : ""}shares. A sale of them asks for no reason.` : `On ${longDate(t.date)} in ${t.account}. The shares came in ${from}, not from a purchase, so no reason is asked.`,
+      href: "/trades",
+    });
+  }
+  return [...by.values()];
+}
+
+/** Each new trade as a question on Notifications: the trade, and whether there was a reason; and what came by spin-off, said. */
 export function tradeNotices(book: Book, decisions: DecisionsFile | null): Notice[] {
-  return newTrades(book, decisions).map((t) => ({
+  return [...spinoffNotices(book), ...newTrades(book, decisions).map((t) => ({
     key: t.key,
     // Dated the day the broker's ledger showed it, so a Friday trade read on Monday is still news for the email.
     date: book.asOf > t.date ? book.asOf : t.date,
@@ -511,7 +553,7 @@ export function tradeNotices(book: Book, decisions: DecisionsFile | null): Notic
     title: `New trade: ${tradeWords(t).replace(/^./, (c) => c.toLowerCase())}`,
     detail: `On ${longDate(t.date)} in ${t.account}. Is there a reason? Write it on Notifications and it is kept with ${t.underlying}.`,
     href: "/notifications",
-  }));
+  }))];
 }
 
 // ---------------------------------------------------------------------------

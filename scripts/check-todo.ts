@@ -82,6 +82,10 @@ check("a sale in the last year without an entry is a task now", s1.some((i) => i
 check("a sale older than a year is left alone", !titles(s1).some((t) => /Log the sale of VOO/.test(t)));
 const logged = withDecision(EMPTY_DECISIONS, { id: "2026-09-03-01", date: "2026-09-03", kind: "trade", symbol: "AAPL", title: "Sold AAPL", text: "Opportunity Cost.", filedAt: "2026-09-03T00:00:00.000Z" }, "2026-09-03T00:00:00.000Z");
 check("an entry within a week of the sale closes it", !titles(todo(hcmp, sold, logged)).some((t) => /^Log the sale/.test(t)));
+const spun: Book = { ...dani, transactions: [...dani.transactions, { date: "2026-07-01", account: "IBKR", kind: "spinoff", symbol: "MBGL", parent: "SPGI", quantity: 9.3973, price: null, amount: 0, currency: "USD" }, { date: "2026-07-02", account: "IBKR", kind: "sell", symbol: "MBGL", quantity: 9.3973, price: 60, amount: 563.84, currency: "USD" }, { date: "2026-08-01", account: "IBKR", kind: "buy", symbol: "MBGL", quantity: 1, price: 60, amount: -60, currency: "USD" }, { date: "2026-09-02", account: "IBKR", kind: "sell", symbol: "MBGL", quantity: 1, price: 61, amount: 61, currency: "USD" }] };
+const spunTitles = titles(todo(hcmp, spun));
+check("selling shares that came in a spin-off asks for no entry (Hamza, 27 Dec 2026)", !spunTitles.includes("Log the sale of MBGL on 2026-07-02"), JSON.stringify(spunTitles.filter((t) => /MBGL/.test(t))));
+check("once shares of it are bought, a sale of it is an ordinary one", spunTitles.includes("Log the sale of MBGL on 2026-09-02"));
 
 // --- Decisions answer items --------------------------------------------------------
 const item = (over: Partial<TodoItem>): TodoItem => ({ key: "cap:AAPL", group: "now", title: "Bring AAPL within its 35% cap", why: "40% now.", done: "", section: "1.1", symbol: "AAPL", date: null, href: "/holdings/AAPL", act: "trim", reading: null, decision: null, ...over });
