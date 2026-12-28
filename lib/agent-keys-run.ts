@@ -124,6 +124,30 @@ export async function revokeAgentKey(email: string, id: string): Promise<boolean
   return rows.length > 0;
 }
 
+/**
+ * Changes what one of the person's live keys may do, in place (Hamza,
+ * 27 Dec 2026: "update the permissions for a current key"): the key, its
+ * secret and its grant stay as they are, so the agent keeps its connection.
+ * Only the signed-in owner reaches this, from Account settings; no MCP tool
+ * changes a key. The key is dropped from this instance's memory, as on
+ * revoking, so the next call reads the new scopes; another instance holds
+ * its copy for at most KNOWN_MS. Null when the key is not theirs or not live.
+ */
+export async function updateAgentKeyScopes(email: string, id: string, scopes: readonly AgentScope[]): Promise<{ before: AgentScope[]; row: AgentKeyRow } | null> {
+  const db = sql();
+  if (!db) throw new SyncError(NO_DB, "agent keys db");
+  await db.ready;
+  const owner = meterKey(email);
+  const was = (await db.q`select id, name, scopes, created_at, last_used_at, revoked_at from agent_keys where id = ${id} and owner = ${owner} and revoked_at is null`) as Row[];
+  if (!was.length) return null;
+  const rows = (await db.q`
+    update agent_keys set scopes = ${[...scopes]} where id = ${id} and owner = ${owner} and revoked_at is null
+    returning id, name, scopes, created_at, last_used_at, revoked_at`) as Row[];
+  known.delete(id);
+  if (!rows.length) return null;
+  return { before: rowOf(was[0]).scopes, row: rowOf(rows[0]) };
+}
+
 /** The latest calls a key made, newest first. */
 export async function agentCalls(email: string, id: string): Promise<AgentCall[]> {
   const db = sql();

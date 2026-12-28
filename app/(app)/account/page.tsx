@@ -3,6 +3,7 @@ import type { Route } from "next";
 import Link from "next/link";
 
 import { AgentKeyMaker } from "@/components/account/agent-key-maker";
+import { KeyScopes } from "@/components/account/key-scopes";
 import { NotifyForm } from "@/components/account/notify-form";
 import { ActionForm } from "@/components/app/action-form";
 import { CopyButton } from "@/components/app/copy-button";
@@ -10,7 +11,7 @@ import { ThemeChoice } from "@/components/customise/controls";
 import { ListLinkRow, ListRow, ListSection } from "@/components/ui/list";
 import { PageBody } from "@/components/ui/page-body";
 import { PageHeader } from "@/components/ui/page-header";
-import { AGENT_SCOPES, agentSetupMessage, DEFAULT_SCOPES, keyStateWords, MAX_KEYS, OUTCOME_WORDS } from "@/lib/agent-keys";
+import { AGENT_SCOPES, agentSetupMessage, DEFAULT_SCOPES, keyStateWords, MAX_KEYS, OUTCOME_WORDS, sameNameKey } from "@/lib/agent-keys";
 import { AGENT_STALE_HOURS, notifyWords } from "@/lib/agent-notify";
 import { confirmedNow } from "@/lib/notify-setting";
 import { PLAN_WORDS } from "@/lib/plans";
@@ -18,7 +19,7 @@ import { localDay, localMoment } from "@/lib/time";
 import { AgentGuides } from "@/components/account/agent-guides";
 import { getWorkspace } from "@/lib/workspace";
 
-import { changePasswordAction, deleteAccountAction, makeAgentKeyAction, revokeAgentKeyAction, setDonateAction, setImproveAction, setNotifyAction, signOutAction } from "./actions";
+import { changePasswordAction, deleteAccountAction, makeAgentKeyAction, revokeAgentKeyAction, updateAgentKeyScopesAction, setDonateAction, setImproveAction, setNotifyAction, signOutAction } from "./actions";
 
 export const metadata = { title: "Account settings · Invariant" };
 
@@ -56,6 +57,12 @@ export default async function AccountPage() {
   const notify = ws.preferences.notify;
   const now = new Date();
   const scopeTitle = (id: string) => AGENT_SCOPES.find((s) => s.id === id)?.title ?? id;
+  const scopeChoices = AGENT_SCOPES.map((x) => ({ id: x.id, title: x.title, words: x.words, writes: x.writes }));
+  // Two live keys of one name: the older is marked, to be revoked once the agent says the newer works.
+  const newerTwin = (k: (typeof live)[number]): string | null => {
+    const newest = sameNameKey(live, k.name);
+    return newest && newest.id !== k.id ? newest.id : null;
+  };
   return (
     <>
       <PageHeader title="Account settings" subtitle={demo ? "The demo has no account; the theme is kept in this browser." : ws.operator.email} />
@@ -130,6 +137,11 @@ export default async function AccountPage() {
                           <p className="text-footnote text-text-secondary">
                             {keyStateWords(k, now, AGENT_STALE_HOURS)}. Made {k.createdAt.slice(0, 10)}. {k.scopes.map(scopeTitle).join(", ")}.
                           </p>
+                          {newerTwin(k) ? (
+                            <p className="mt-1 text-footnote text-warn">
+                              An older key with the same name as {newerTwin(k)}. Once {k.name} says the newer key works, revoke this one{notify.agent === k.id ? ", after choosing the newer key under How alerts reach you, since alerts go through this one" : ""}.
+                            </p>
+                          ) : null}
                         </div>
                       </div>
                       {endpoint ? (
@@ -155,12 +167,13 @@ export default async function AccountPage() {
                           </ul>
                         </details>
                       ) : null}
+                      <KeyScopes action={updateAgentKeyScopesAction} id={k.id} name={k.name} current={k.scopes} scopes={scopeChoices} />
                       <ActionForm action={revokeAgentKeyAction} label="Revoke" doneLabel="Revoked" variant="secondary" size="sm">
                         <input type="hidden" name="id" value={k.id} />
                       </ActionForm>
                     </div>
                   ))}
-                  <AgentKeyMaker action={makeAgentKeyAction} liveIds={keys === null ? null : live.map((k) => k.id)} full={live.length >= MAX_KEYS} scopes={AGENT_SCOPES.map((x) => ({ id: x.id, title: x.title, words: x.words, writes: x.writes, ticked: (DEFAULT_SCOPES as readonly string[]).includes(x.id) }))} />
+                  <AgentKeyMaker action={makeAgentKeyAction} liveIds={keys === null ? null : live.map((k) => k.id)} live={live.map((k) => ({ id: k.id, name: k.name }))} full={live.length >= MAX_KEYS} scopes={AGENT_SCOPES.map((x) => ({ id: x.id, title: x.title, words: x.words, writes: x.writes, ticked: (DEFAULT_SCOPES as readonly string[]).includes(x.id) }))} />
                 </div>
               )}
             </section>

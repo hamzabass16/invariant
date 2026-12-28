@@ -7,7 +7,7 @@ import { reached } from "@/components/app/reach";
 import { Button } from "@/components/ui/button";
 import { AgentGuides } from "@/components/account/agent-guides";
 
-type KeyState = { error: string | null; token: string | null; id: string | null; name: string | null; endpoint: string | null; setup: string | null };
+type KeyState = { error: string | null; token: string | null; id: string | null; name: string | null; endpoint: string | null; setup: string | null; replaces?: string | null };
 
 const field = "block w-full rounded-[10px] border border-hairline bg-bg px-3 py-2 text-body";
 
@@ -25,16 +25,25 @@ const field = "block w-full rounded-[10px] border border-hairline bg-bg px-3 py-
  * away by Done, and by its own revoking (it is no longer among `liveIds`),
  * so the form comes back without a reload (Hamza, 23 Dec 2026). With
  * `liveIds` null the keys could not be read, and the key stays shown.
+ *
+ * A name a live key already carries is noticed as it is typed (Hamza,
+ * 27 Dec 2026: "they're both named the same thing"): the notice offers to
+ * change that key's permissions instead, which keeps the agent connected,
+ * and the button says a new key is made anyway. A key made anyway comes with
+ * the message that asks the agent to swap keys (`agentReplaceMessage`) and a
+ * step to revoke the older one once the new one works.
  */
-export function AgentKeyMaker({ action, liveIds, full, scopes }: { action: (prev: KeyState, form: FormData) => Promise<KeyState>; liveIds: string[] | null; full: boolean; scopes: { id: string; title: string; words: string; writes: boolean; ticked: boolean }[] }) {
+export function AgentKeyMaker({ action, liveIds, live, full, scopes }: { action: (prev: KeyState, form: FormData) => Promise<KeyState>; liveIds: string[] | null; live: { id: string; name: string }[]; full: boolean; scopes: { id: string; title: string; words: string; writes: boolean; ticked: boolean }[] }) {
   const [state, run, pending] = useActionState<KeyState, FormData>(reached(action), { error: null, token: null, id: null, name: null, endpoint: null, setup: null });
   const [putAway, setPutAway] = useState<string | null>(null);
+  const [typed, setTyped] = useState("");
+  const twin = typed.trim() ? live.find((k) => k.name.trim().toLowerCase() === typed.trim().toLowerCase()) ?? null : null;
   const stillLive = liveIds === null || (state.id !== null && liveIds.includes(state.id));
   if (state.token && state.token !== putAway && stillLive) {
     return (
       <div className="card space-y-3 px-4 py-4" role="status">
         <p className="text-subhead">The key for {state.name} is made. Three steps, and {state.name} does the rest:</p>
-        <p className="text-footnote text-text-secondary">1. Send {state.name} this message in your chat with it. The key is not in it.</p>
+        <p className="text-footnote text-text-secondary">1. Send {state.name} this message in your chat with it. The key is not in it.{state.replaces ? ` ${state.name} is already connected with the older key ${state.replaces}, so the message asks it to swap keys rather than set up again.` : ""}</p>
         {state.setup ? (
           <>
             <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-[8px] bg-surface-2 px-3 py-2 font-mono text-footnote">{state.setup}</pre>
@@ -58,14 +67,27 @@ export function AgentKeyMaker({ action, liveIds, full, scopes }: { action: (prev
             </li>
           </ul>
         </details>
-        <p className="text-footnote text-text-secondary">
-          3. Once {state.name} says it is connected, choose it under{" "}
-          <a href="#alerts" className="text-accent-text underline">
-            How alerts reach you
-          </a>
-          . Email stays on unless you choose otherwise; until you choose, {state.name} reads but gets no alerts to deliver.
-        </p>
-        <Button type="button" variant="secondary" size="sm" onClick={() => setPutAway(state.token)}>
+        {state.replaces ? (
+          <p className="text-footnote text-text-secondary">
+            3. Once {state.name} says the new key works, choose the new key under{" "}
+            <a href="#alerts" className="text-accent-text underline">
+              How alerts reach you
+            </a>{" "}
+            if your alerts went through the older one, then revoke the older key {state.replaces} above.
+          </p>
+        ) : (
+          <p className="text-footnote text-text-secondary">
+            3. Once {state.name} says it is connected, choose it under{" "}
+            <a href="#alerts" className="text-accent-text underline">
+              How alerts reach you
+            </a>
+            . Email stays on unless you choose otherwise; until you choose, {state.name} reads but gets no alerts to deliver.
+          </p>
+        )}
+        <Button type="button" variant="secondary" size="sm" onClick={() => {
+            setPutAway(state.token);
+            setTyped("");
+          }}>
           Done, it is copied
         </Button>
       </div>
@@ -76,8 +98,19 @@ export function AgentKeyMaker({ action, liveIds, full, scopes }: { action: (prev
     <form action={run} onKeyDown={enterMovesOn} className="card space-y-3 px-4 py-4">
       <label className="block">
         <span className="mb-1 block text-subhead">The agent&apos;s name</span>
-        <input name="name" required maxLength={40} placeholder="Tensor" enterKeyHint="next" className={field} />
+        <input name="name" required maxLength={40} placeholder="Tensor" enterKeyHint="next" className={field} value={typed} onChange={(e) => setTyped(e.target.value)} />
       </label>
+      {twin ? (
+        <div className="space-y-1 rounded-[8px] bg-surface-2 px-3 py-2" role="status">
+          <p className="text-footnote">
+            You already have a live key named {twin.name} <span className="font-mono text-text-tertiary">{twin.id}</span>. To give {twin.name} other permissions, change them on that key: it keeps working and {twin.name} needs no new key.
+          </p>
+          <a href={`#change-${twin.id}`} className="text-footnote text-accent-text underline">
+            Change what {twin.name} may do
+          </a>
+          <p className="text-footnote text-text-secondary">A new key instead comes with a message asking {twin.name} to swap keys; then you revoke the older one.</p>
+        </div>
+      ) : null}
       <fieldset className="space-y-2">
         <legend className="mb-1 text-subhead">What it may do</legend>
         {scopes.map((s) => (
@@ -95,7 +128,7 @@ export function AgentKeyMaker({ action, liveIds, full, scopes }: { action: (prev
       </fieldset>
       <p className="text-footnote text-text-secondary">The key opens your files alone, as your sign-in does, and none of anyone else&apos;s. It never places an order or changes your thesis, rules or valuation. To deliver alerts, tick Read alerts and Confirm alerts delivered.</p>
       <Button type="submit" loading={pending}>
-        Make the key
+        {twin ? "Make a new key anyway" : "Make the key"}
       </Button>
       {state.error ? <p className="text-footnote text-danger">{state.error}</p> : null}
     </form>

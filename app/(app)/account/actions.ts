@@ -100,7 +100,7 @@ export async function setImproveAction(_prev: AccountState, form: FormData): Pro
 // ---------------------------------------------------------------------------
 // Agents and how alerts reach you (Hamza, 23 Dec 2026)
 
-export type KeyState = { error: string | null; token: string | null; id: string | null; name: string | null; endpoint: string | null; setup: string | null };
+export type KeyState = { error: string | null; token: string | null; id: string | null; name: string | null; endpoint: string | null; setup: string | null; replaces?: string | null };
 
 /**
  * Makes a key for one of the person's own agents (lib/agent-keys.ts), behind
@@ -111,7 +111,7 @@ export async function makeAgentKeyAction(_prev: KeyState, form: FormData): Promi
   const none = { token: null, id: null, name: null, endpoint: null, setup: null };
   const ws = await getWorkspace();
   if (ws.mode === "demo") return { error: "The demo makes no keys.", ...none };
-  const { agentNameSchema, agentSetupMessage, scopesFrom } = await import("@/lib/agent-keys");
+  const { agentNameSchema, agentReplaceMessage, agentSetupMessage, sameNameKey, scopesFrom } = await import("@/lib/agent-keys");
   const name = agentNameSchema.safeParse(String(form.get("name") ?? ""));
   if (!name.success) return { error: name.error.issues[0]?.message ?? "Name the agent.", ...none };
   const scopes = scopesFrom(form.getAll("scope").map(String));
@@ -122,15 +122,58 @@ export async function makeAgentKeyAction(_prev: KeyState, form: FormData): Promi
   if (!refresh) return { error: "Your sign-in carries no Drive access to lend a key. Sign out and sign in again, or link your Drive on Welcome.", ...none };
   if (!(await mayConnect(ws.operator.email))) return { error: "This address may not connect agents on this deployment.", ...none };
   try {
-    const { makeAgentKey } = await import("@/lib/agent-keys-run");
+    const { makeAgentKey, listAgentKeys } = await import("@/lib/agent-keys-run");
+    // A live key of the same name means the agent is already connected: its message asks it to swap keys, not to set up again.
+    const twin = sameNameKey(await listAgentKeys(ws.operator.email), name.data);
     const made = await makeAgentKey({ email: ws.operator.email, provider: tokens?.provider ?? "google", refresh }, name.data, scopes);
     revalidatePath("/account");
     const endpoint = `${originOf(await headers())}/api/mcp`;
-    return { error: null, token: made.token, id: made.row.id, name: made.row.name, endpoint, setup: agentSetupMessage(made.row.name, endpoint, made.row.scopes) };
+    const setup = twin ? agentReplaceMessage(made.row.name, endpoint, twin.scopes, made.row.scopes) : agentSetupMessage(made.row.name, endpoint, made.row.scopes);
+    return { error: null, token: made.token, id: made.row.id, name: made.row.name, endpoint, setup, replaces: twin?.id ?? null };
   } catch (e) {
     if (e instanceof SyncError) {
       console.error(`[account] ${e.logDetail ?? "failed"}`);
       return { error: e.message, ...none };
+    }
+    throw e;
+  }
+}
+
+export type ScopesState = { error: string | null; id: string | null; message: string | null; saved: string | null; scopes?: string[] | null };
+
+/**
+ * Changes what one live key may do, in place (Hamza, 27 Dec 2026): the key
+ * stays the same, so the agent keeps its connection, and the answer carries
+ * the message to send it, which names what changed and holds no key. Only
+ * the signed-in person reaches this. A key that alerts go through keeps the
+ * two scopes delivery needs until another way is chosen under How alerts
+ * reach you, so this never changes that setting.
+ */
+export async function updateAgentKeyScopesAction(_prev: ScopesState, form: FormData): Promise<ScopesState> {
+  const none = { message: null, saved: null };
+  const ws = await getWorkspace();
+  const id = String(form.get("id") ?? "");
+  if (ws.mode === "demo") return { error: "The demo makes no keys.", id, ...none };
+  if (!/^[a-f0-9]{12}$/.test(id)) return { error: "That is not one of your keys.", id, ...none };
+  const { SCOPE_IDS, agentUpdateMessage, scopeChange } = await import("@/lib/agent-keys");
+  const ticked = form.getAll("scope").map(String);
+  const scopes = SCOPE_IDS.filter((s) => ticked.includes(s));
+  if (!scopes.length) return { error: "Tick at least one. To stop the agent altogether, revoke the key.", id, ...none };
+  if (ws.preferences.notify.agent === id && !(scopes.includes("alerts:read") && scopes.includes("notifications:deliver"))) {
+    return { error: "Your alerts go through this agent, which needs Read alerts and Confirm alerts delivered. Choose another way under How alerts reach you first, or keep both.", id, ...none };
+  }
+  try {
+    const run = await import("@/lib/agent-keys-run");
+    const done = await run.updateAgentKeyScopes(ws.operator.email, id, scopes);
+    if (!done) return { error: "That key is not yours, or it was revoked.", id, ...none };
+    revalidatePath("/account");
+    const change = scopeChange(done.before, done.row.scopes);
+    if (!change.added.length && !change.removed.length) return { error: null, id, message: null, saved: "Nothing changed.", scopes: done.row.scopes };
+    return { error: null, id, message: agentUpdateMessage(done.row.name, done.before, done.row.scopes), saved: new Date().toISOString(), scopes: done.row.scopes };
+  } catch (e) {
+    if (e instanceof SyncError) {
+      console.error(`[account] ${e.logDetail ?? "failed"}`);
+      return { error: e.message, id, ...none };
     }
     throw e;
   }

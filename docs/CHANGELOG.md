@@ -1,5 +1,10 @@
 # Changelog
 
+## 28 Dec 2026 (change what an agent's key may do)
+
+- On Account settings, Agents, each live key has Change what it may do: tick or untick its permissions and save. The key stays the same, so your agent keeps its connection and needs no new key. Once saved you get a short message to send the agent, saying it is already connected, what it was given or lost, and the new tools; the key is never in it. The key your alerts go through keeps Read alerts and Confirm alerts delivered until you choose another way under How alerts reach you.
+- When you type a name a live key already has, the form says so and offers to change that key's permissions instead. A new key made anyway comes with a message asking the agent to swap to it and say when it works, and the older key of that name is marked to be revoked then.
+
 ## 28 Dec 2026 (operating expenses in the income table)
 
 - The Table row under "Where the revenue went" now lists the operating expenses' total, as the chart draws it, between gross profit and operating income. A company that does not split its expenses, such as Mastercard, used to show no line for them in the table; it now shows the total and its share of revenue. Where the company files the split (research and development, sales and marketing and so on), those lines follow the total as before, so nothing is counted twice. With no gross profit line the total is called Costs and expenses, the chart's own name. The same line reaches the earnings report's page and PDF.

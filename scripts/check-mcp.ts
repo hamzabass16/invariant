@@ -46,7 +46,7 @@ import { RESEARCH_INSTRUCTIONS, RESEARCH_TOOLS, type ResearchSource } from "../l
 import { CONNECTOR_TOOLS } from "../lib/connector-tools";
 import { AGENT_ONLY_TOOLS, agentTools, MCP_TOOLS, SCOPE_TOOLS_KNOWN, type McpSource } from "../lib/mcp-tools";
 import { AGENT_GUIDES } from "../lib/agent-guides";
-import { AGENT_INSTRUCTIONS, AGENT_SCOPES, agentSetupMessage, DEFAULT_SCOPES, grantKey, keyFromHeaders, keyMayCall, newKey, openGrant, parseKey, sameHash, scopesFrom, sealGrant, secretHash } from "../lib/agent-keys";
+import { AGENT_INSTRUCTIONS, AGENT_SCOPES, agentReplaceMessage, agentSetupMessage, agentUpdateMessage, DEFAULT_SCOPES, sameNameKey, scopeChange, grantKey, keyFromHeaders, keyMayCall, newKey, openGrant, parseKey, sameHash, scopesFrom, sealGrant, secretHash } from "../lib/agent-keys";
 import { agentQueue, emailCarries, healthOf, holdLimit, notifyFrom, tierOf } from "../lib/agent-notify";
 import { confirmedNow, DEFAULT_NOTIFY, versionOf, withConfirmed, withSaved, type Notify } from "../lib/notify-setting";
 import { addedReads, resultsToRead, ROUTINE_DAILY_DAYS, routineSchedule, withThesisReads } from "../lib/theses";
@@ -679,6 +679,36 @@ async function agentChecks() {
   check("agents: a key that cannot deliver gets no delivery steps", !agentSetupMessage("Instinct", "https://app.example/api/mcp", ["portfolio:read"]).includes("get_notifications"));
   const page = readFileSync("app/(app)/account/page.tsx", "utf8");
   check("agents: the setup message is shown with a new key and on each live key, never with the key in it", /agentSetupMessage\(made\.row\.name, endpoint, made\.row\.scopes\)/.test(readFileSync("app/(app)/account/actions.ts", "utf8")) && /state\.setup/.test(maker) && /agentSetupMessage\(k\.name, endpoint, k\.scopes\)/.test(page));
+  // A live key's permissions changed in place, and a second key of one name (Hamza, 27 Dec 2026).
+  {
+    const before = ["portfolio:read", "theses:read", "alerts:read", "research:write", "notifications:deliver"];
+    const after = [...before, "decisions:write"];
+    const update = agentUpdateMessage("Tensor", before, after);
+    check("keys: the update message tells a connected agent it keeps its key and names what was added, its tools and its steps", /already connected/.test(update) && /do not ask me for a new key/.test(update) && update.includes("File Decision Log entries you approve") && update.includes("log_decision") && /only after I say yes/.test(update) && !update.includes("Ask me for the key") && !/ivk_|\u2014/.test(update), update);
+    check("keys: the update message does not repeat the steps of permissions it already had", !update.includes("get_notifications") && !update.includes("add_research_note"));
+    const taken = agentUpdateMessage("Tensor", after, ["portfolio:read"]);
+    check("keys: permissions taken away are named, with the tools that now refuse", /I took away/.test(taken) && taken.includes("log_decision") && taken.includes("mark_delivered") && !/I gave you/.test(taken));
+    check("keys: a change lists added and removed in the scopes' own order", JSON.stringify(scopeChange(["theses:read", "portfolio:read"], ["decisions:write", "portfolio:read", "alerts:read"])) === JSON.stringify({ added: ["alerts:read", "decisions:write"], removed: ["theses:read"] }));
+    const replace = agentReplaceMessage("Tensor", "https://app.example/api/mcp", before, after);
+    check("keys: a new key of a connected agent's name asks it to swap keys through its secure prompt and say it works, holding no key", /already connected/.test(replace) && replace.includes("secure credentials") && /in place of the old one/.test(replace) && /so I can revoke the old one/.test(replace) && replace.includes("log_decision") && !/ivk_|\u2014/.test(replace), replace);
+    const rows = [
+      { id: "a".repeat(12), name: "Tensor", revokedAt: null, createdAt: "2026-12-23T10:44:00.000Z" },
+      { id: "b".repeat(12), name: " tensor ", revokedAt: null, createdAt: "2026-12-27T22:50:00.000Z" },
+      { id: "c".repeat(12), name: "Tensor", revokedAt: "2026-12-24T00:00:00.000Z", createdAt: "2026-12-28T00:00:00.000Z" },
+    ];
+    check("keys: the same name is matched without case or spaces, live keys only, the newest first", sameNameKey(rows, "TENSOR")?.id === "b".repeat(12) && sameNameKey(rows, "Instinct") === null && sameNameKey(rows, "  ") === null);
+    const run = readFileSync("lib/agent-keys-run.ts", "utf8");
+    const upd = run.slice(run.indexOf("export async function updateAgentKeyScopes"), run.indexOf("/** The latest calls a key made"));
+    check("keys: a change of permissions touches only the owner's live key and is read on its next call", /owner = \$\{owner\} and revoked_at is null/.test(upd) && /set scopes =/.test(upd) && /known\.delete\(id\)/.test(upd) && !/secret_hash|grant_sealed/.test(upd.replace(/select [^`]*from/, "")));
+    const acts = readFileSync("app/(app)/account/actions.ts", "utf8");
+    const updAct = acts.slice(acts.indexOf("export async function updateAgentKeyScopesAction"), acts.indexOf("/** Revokes one key;"));
+    check("keys: only the signed-in person changes permissions; alerts' own agent keeps the two delivery scopes; the notify setting is never written", /getWorkspace\(\)/.test(updAct) && /ws\.operator\.email/.test(updAct) && /notify\.agent === id/.test(updAct) && !/savePreferences/.test(updAct) && /agentUpdateMessage/.test(updAct));
+    check("keys: no MCP path changes a key's permissions", !/updateAgentKeyScopes/.test(readFileSync("app/api/mcp/route.ts", "utf8")) && !/updateAgentKeyScopes/.test(readFileSync("lib/mcp-run.ts", "utf8")) && !AGENT_SCOPES.some((x) => (x.tools as readonly string[]).some((t) => /scope|key/.test(t))));
+    check("keys: a key made under a live key's name gets the swap message", /sameNameKey\(await listAgentKeys/.test(acts) && /agentReplaceMessage\(made\.row\.name/.test(acts));
+    const pageSrc = readFileSync("app/(app)/account/page.tsx", "utf8");
+    const makerSrc = readFileSync("components/account/agent-key-maker.tsx", "utf8");
+    check("keys: each live key folds Change what it may do, the older of two of one name is marked, and the maker notices the name as typed", /<KeyScopes action=\{updateAgentKeyScopesAction\}/.test(pageSrc) && /newerTwin\(k\)/.test(pageSrc) && /#change-\$\{twin\.id\}/.test(makerSrc) && /Make a new key anyway/.test(makerSrc) && /#change-\$\{id\}/.test(readFileSync("components/account/key-scopes.tsx", "utf8")) && /state\.scopes\) \|\| current/.test(readFileSync("components/account/key-scopes.tsx", "utf8")) && /scopes: done\.row\.scopes/.test(updAct));
+  }
   {
     const words = AGENT_GUIDES.flatMap((g) => [g.ask, ...g.steps, g.unsure ?? ""]).join(" ");
     check("agents: a guide for Muse, Instinct, Claude Duet and an OpenAI dot, each with a source", ["muse", "instinct", "claude", "dots"].every((id) => AGENT_GUIDES.some((g) => g.id === id && g.sources.length > 0 && g.sources.every((s) => s.url.startsWith("https://")))));

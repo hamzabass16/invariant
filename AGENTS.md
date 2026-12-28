@@ -1017,7 +1017,19 @@ price or payment code is added), and the public face is the demo.
   guides of `AGENT_GUIDES` in the pure `lib/agent-guides.ts` (Muse,
   Instinct, Claude Duet, an OpenAI dot: each source linked, the maker's or
   not, and what is not confirmed said). When the setting changes, `get_notifications` asks the chosen agent to tell the person in its own chat what it now is and to call `confirm_setting` with its version (`versionOf`, `settingAsk`; Hamza, 23 Dec 2026), a fourth agent-only tool under `notifications:deliver`: it writes only `confirmed` on the preferences (`withConfirmed`, refused for another agent or an older version), a save keeps it only while nothing changed (`withSaved`), and the folded choice says whether and when the agent confirmed it (`confirmedNow`). How alerts reach you folds to `notifyWords` with Change once saved, the fields mounted afresh on opening and the form folded as the save comes back, so React's reset after an action never shows the old choice (Hamza, 23 Dec 2026). Enter in the name moves on, never
-  makes the key, and a shown key goes once it is revoked (`liveIds`). The
+  makes the key, and a shown key goes once it is revoked (`liveIds`). A
+  live key's permissions change in place under Change what it may do
+  (Hamza, 27 Dec 2026: "update the permissions for a current key";
+  `KeyScopes`, `updateAgentKeyScopesAction`, `updateAgentKeyScopes`, the
+  owner's live key alone, dropped from `known` so the next call reads them;
+  only the signed-in person, no MCP tool): the key stays, and the answer is
+  `agentUpdateMessage`, what was added and taken away (`scopeChange`), the
+  new tools and the added permissions' steps, never the key; alerts' own
+  agent keeps the two delivery scopes until another way is chosen, so the
+  notify setting is never written. A name a live key carries is noticed as
+  it is typed (`sameNameKey`), offering that key's change; a key made anyway
+  comes with `agentReplaceMessage` (swap keys, say it works) and the older
+  of the two is marked to be revoked. The
   app sends nothing to an agent: it asks, so hard rule 1's outbound
   messages are unchanged. Deleting the account deletes
   the keys and calls (`forgetAgentKeys`). `npm run check:mcp`.

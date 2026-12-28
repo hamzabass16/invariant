@@ -214,12 +214,24 @@ export function keyStateWords(k: Pick<AgentKeyRow, "lastUsedAt" | "revokedAt">, 
  * credential box, and the key is copied on its own.
  */
 export function agentSetupMessage(name: string, endpoint: string, scopes: readonly string[]): string {
-  const has = (s: AgentScope) => scopes.includes(s);
-  const delivers = has("alerts:read") && has("notifications:deliver");
   const steps = [
     `Add my Invariant portfolio app as a remote MCP server (Streamable HTTP) at ${endpoint}`,
     "It signs in with an API key in the header Authorization: Bearer <key> (or X-API-Key: <key>). Ask me for the key through your secure credentials prompt, not in this chat, and keep it there.",
     "Test it: call get_overview and tell me in one line that you are connected, without any amounts.",
+    ...scopeSteps(scopes),
+    CLOSING_STEP,
+  ];
+  return [`${name}, please connect yourself to Invariant, my portfolio app, and set it up:`, ...numbered(steps)].join("\n");
+}
+
+const CLOSING_STEP = "Every number you pass on must come from a tool. Nothing here places, changes or cancels an order, and you give no advice to buy or sell.";
+const numbered = (steps: string[]): string[] => steps.map((x, i) => `${i + 1}. ${x}`);
+
+/** What a key's scopes ask the agent to do, beyond connecting: the same words in a setup message and an update. */
+function scopeSteps(scopes: readonly string[]): string[] {
+  const has = (s: AgentScope) => scopes.includes(s);
+  const delivers = has("alerts:read") && has("notifications:deliver");
+  return [
     ...(delivers
       ? [
           "Every hour, call get_notifications. Send me each alert it lists as due, in a short message with its link, then call mark_delivered with the ids you sent and your channel.",
@@ -230,9 +242,73 @@ export function agentSetupMessage(name: string, endpoint: string, scopes: readon
       : []),
     ...(has("research:write") ? ["You may add a research note to a thesis already on file with add_research_note, only when I ask, with its links."] : []),
     ...(has("decisions:write") ? ["You may file an entry in my Decision Log with log_decision, one at a time: show me the entry first, and file it only after I say yes to that entry in our chat, quoting my yes as I wrote it. get_todo lists the sales with no entry yet."] : []),
-    "Every number you pass on must come from a tool. Nothing here places, changes or cancels an order, and you give no advice to buy or sell.",
   ];
-  return [`${name}, please connect yourself to Invariant, my portfolio app, and set it up:`, ...steps.map((x, i) => `${i + 1}. ${x}`)].join("\n");
+}
+
+/** The scope ids in AGENT_SCOPES order, so two lists compare and read the same way. */
+const ordered = (scopes: readonly string[]): AgentScope[] => AGENT_SCOPES.filter((s) => scopes.includes(s.id)).map((s) => s.id);
+const titleOf = (id: AgentScope): string => AGENT_SCOPES.find((s) => s.id === id)?.title ?? id;
+
+/** What changed between two sets of scopes: added and removed, in AGENT_SCOPES order. */
+export function scopeChange(before: readonly string[], after: readonly string[]): { added: AgentScope[]; removed: AgentScope[] } {
+  return { added: ordered(after).filter((s) => !before.includes(s)), removed: ordered(before).filter((s) => !after.includes(s)) };
+}
+
+/** The tools a scope opens, for telling an agent what it may now call. */
+function toolsOf(scopes: readonly AgentScope[]): string[] {
+  return AGENT_SCOPES.filter((s) => scopes.includes(s.id)).flatMap((s) => [...s.tools]);
+}
+
+/**
+ * The message for an agent that is already connected, after the person
+ * changed its key's permissions in place (Hamza, 27 Dec 2026: "the prompt
+ * should be updated to like noticing that, oh, you already have a key made
+ * ... now that these are the new permissions you have"). The key and the
+ * address are unchanged, so it asks for nothing but a fresh look at the
+ * tools: what was added, what was taken away, and the steps the added
+ * permissions bring. It never holds the key.
+ */
+export function agentUpdateMessage(name: string, before: readonly string[], after: readonly string[]): string {
+  const { added, removed } = scopeChange(before, after);
+  const addedSteps = scopeSteps(after).filter((step) => !scopeSteps(before).includes(step));
+  const addedTools = toolsOf(added);
+  const steps = [
+    "Keep the key and the address you already have: nothing about the connection changed, so do not ask me for a new key.",
+    ...(added.length ? [`I gave you: ${added.map(titleOf).join("; ")}.${addedTools.length ? ` New tools: ${addedTools.join(", ")}.` : ""}`] : []),
+    ...(removed.length ? [`I took away: ${removed.map(titleOf).join("; ")}. Stop using ${toolsOf(removed).join(", ") || "those tools"}; they now refuse.`] : []),
+    "Read the tools Invariant lists for you again, then tell me in one line what you may now do.",
+    ...addedSteps,
+    CLOSING_STEP,
+  ];
+  return [`${name}, you are already connected to Invariant. I changed what your key may do:`, ...numbered(steps)].join("\n");
+}
+
+/**
+ * The message for an agent that is already connected under an older key of
+ * the same name, when the person made a new key all the same: it asks the
+ * agent to swap the key it keeps for the new one, with every step the new
+ * permissions bring, and to say when it has, so the person can revoke the
+ * old one. It never holds either key.
+ */
+export function agentReplaceMessage(name: string, endpoint: string, before: readonly string[], after: readonly string[]): string {
+  const { added, removed } = scopeChange(before, after);
+  const steps = [
+    `You are already connected to Invariant at ${endpoint} with an older key. I made you a new one; the address stays the same.`,
+    "Ask me for the new key through your secure credentials prompt, not in this chat, and put it in place of the old one you keep.",
+    "Test it: call get_overview and tell me in one line that the new key works, without any amounts, so I can revoke the old one.",
+    ...(added.length ? [`The new key adds: ${added.map(titleOf).join("; ")}.`] : []),
+    ...(removed.length ? [`It no longer has: ${removed.map(titleOf).join("; ")}.`] : []),
+    ...scopeSteps(after),
+    CLOSING_STEP,
+  ];
+  return [`${name}, your Invariant key is being replaced:`, ...numbered(steps)].join("\n");
+}
+
+/** The live key with the same name, ignoring case and spaces at the ends, the newest first; null for none. */
+export function sameNameKey<T extends { name: string; revokedAt: string | null; createdAt: string }>(keys: readonly T[], name: string): T | null {
+  const wanted = name.trim().toLowerCase();
+  if (!wanted) return null;
+  return keys.filter((k) => !k.revokedAt && k.name.trim().toLowerCase() === wanted).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
 }
 
 /** What the server says to an agent on initialize, beside the person's Claude's own instructions. */
