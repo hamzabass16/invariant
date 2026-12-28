@@ -207,6 +207,7 @@ export const TRANSACTION_KINDS = [
   "withdrawal",
   "fee",
   "spinoff",
+  "corporate_action",
 ] as const;
 
 export const transactionSchema = z.object({
@@ -234,6 +235,22 @@ export const transactionSchema = z.object({
   option: optionFields.optional(),
   /** For a spinoff: the company whose shares the new ones came with, as the broker names it; absent when the statement does not say. */
   parent: z.string().optional(),
+  /**
+   * For a corporate_action: the broker's type code (IBKR's FS forward split,
+   * RS reverse split, SD stock dividend, TC merger, IC symbol change, DW
+   * write-off, TO conversion), its description, and the value it gives the
+   * shares received. The quantity is signed: shares removed are negative,
+   * shares added positive; `amount` is any cash paid for them.
+   */
+  action: z.string().max(4).optional(),
+  description: z.string().max(400).optional(),
+  value: z.number().optional(),
+  /**
+   * A buy or sale as it was traded, kept when a later split or symbol change
+   * puts it in today's shares (`inTodaysShares` in lib/corporate-actions.ts):
+   * the quantity, price and symbol on the day.
+   */
+  asTraded: z.object({ symbol: z.string(), quantity: z.number(), price: z.number().nullable() }).optional(),
 });
 export type Transaction = z.infer<typeof transactionSchema>;
 

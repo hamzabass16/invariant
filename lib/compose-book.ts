@@ -1,6 +1,7 @@
 /**
  * The book every screen and every report reads: the broker's book with the
- * statements in use already laid on (lib/statements.ts), then the person's
+ * statements in use already laid on (lib/statements.ts), its trades before a
+ * split put in today's shares, then the person's
  * records, the filings' fundamentals and sectors, their research studies,
  * the market feed, which lends its series to the benchmarks the
  * methodology names (SPY, QQQ), and, where the caller read them, the daily
@@ -8,6 +9,7 @@
  * on a thinner book than the screens show. Pure; the caller reads the files
  * and the feed.
  */
+import { actionRecords, inTodaysShares } from "@/lib/corporate-actions";
 import type { FilingsFile } from "@/lib/filings";
 import { applyFilings } from "@/lib/filings";
 import type { Book } from "@/lib/holdings";
@@ -21,7 +23,9 @@ export type BookParts = { records: Records | null; filings: FilingsFile | null; 
 
 export function composeBook(book: Book | null, p: BookParts): Book | null {
   if (!book) return null;
-  const composed = withMarkets(applyResearch(applyFilings(applyRecords(book, p.records), p.filings), p.research), p.markets, [...benchmarksOf(p.methodology), ...HEADLINE_BENCHMARKS]);
+  // Trades before a split in today's shares, and the records read across splits and symbol changes (lib/corporate-actions.ts).
+  const shares = inTodaysShares(book);
+  const composed = withMarkets(applyResearch(applyFilings(applyRecords(shares, actionRecords(shares, p.records)), p.filings), p.research), p.markets, [...benchmarksOf(p.methodology), ...HEADLINE_BENCHMARKS]);
   return p.closes ? withCloses(composed, p.closes) : composed;
 }
 

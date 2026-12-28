@@ -28,6 +28,9 @@ import { confirmProposal, correlation, defaultTests, EMPTY_EVALUATION, evaluateM
 import { benchmarksOf, weightsFor, type Weight } from "../lib/screens";
 import { figuresNotGiven, insightsCurrent, insightsRequestBody, lookFacts, methodologyLens, parseInsights, perfFacts, perfInsightsFileSchema, INSIGHT_CARDS } from "../lib/perf-insights";
 import { againstFund, comparisonFund } from "../lib/look-through";
+import { actionEventsOf, actionRecords, inTodaysShares, ratioOf } from "../lib/corporate-actions";
+import { importBook } from "../lib/import-book";
+import { CORPORATE_ACTIONS_XML } from "./fixtures/corporate-actions";
 import { fillsNewestFirst, fillsOf, inWindow, matchLots, profitSources, tradeCosts, monthlyActivity, realisedBySymbol, rotationOutcomes, rotationsOf, rotationSummary, tradedSymbols, tradeStats, winLoss } from "../lib/trades";
 
 let failed = 0;
@@ -619,6 +622,35 @@ check("the sample book runs through every screen input", ok === null, ok ?? `ser
   const repriced = repriceHoldings(own.holdings, [{ symbol: "SAP", price: 210, prevClose: 200, currency: "EUR", time: midday.getTime() / 1000 }], midday).holdings[0] as typeof h;
   check("a repriced holding drops the statement's rate, so today's price converts at the table", repriced.price === 210 && repriced.fxToBase === undefined && near(ownerValueOf(repriced, own), 2100 * 1.05, 1e-6), JSON.stringify({ p: repriced.price, fx: repriced.fxToBase }));
   check("and the position adds them up lot by lot", near(positionsOf(mixed).rows[0].value, 2200 + 1900 * 1.08, 1e-6) && near(positionsOf(mixed).rows[0].cost, 1500 * 1.1 + 1500 * 1.08, 1e-6));
+}
+
+{
+  // Corporate actions (Hamza, 28 Dec 2026: "splits and mergers should be processed in a way that does not mess up share count, avg cost").
+  const ca = importBook(CORPORATE_ACTIONS_XML, "IBKR").book;
+  const events = actionEventsOf(ca);
+  const kinds = events.map((e) => `${e.from}:${e.kind}`).join(",");
+  check("each share-changing corporate action is read for what it is", kinds === "AAA:split,BBB:split,CCC:exchange,EEE:cash,FFF:mixed,HHH:rename" && events[0].factor === 4 && near(events[1].factor ?? 0, 0.1, 1e-9) && events[4].to === "GGG" && events[5].to === "III", kinds);
+  check("the ratio is read from IBKR's words, a stock dividend as one more share in so many", ratioOf("FS", "X SPLIT 3 FOR 2") === 1.5 && ratioOf("RS", "X SPLIT 1 FOR 8") === 0.125 && ratioOf("SD", "X STOCK DIVIDEND 1 FOR 20") === 1.05 && ratioOf("FS", "X SPLIT") === null);
+  const lots = matchLots(ca);
+  const open = (s: string) => lots.open.filter((l) => l.symbol === s);
+  const sum = (s: string, k: "quantity" | "cost") => open(s).reduce((a, l) => a + l[k], 0);
+  const held = (s: string) => ca.holdings.find((h) => h.symbol === s)!;
+  check("a split keeps the cost and puts the shares bought before it in today's count, so a later sale is matched in full", near(sum("AAA", "quantity"), held("AAA").quantity, 1e-9) && near(sum("AAA", "cost"), held("AAA").costBasis!, 1e-6) && open("AAA")[0].opened === "2026-03-02" && lots.closed.some((l) => l.symbol === "AAA" && !l.action && near(l.quantity, 20, 1e-9) && near(l.pnl, 200, 1e-6)) && lots.unmatched.length === 0 && lots.warnings.length === 0, JSON.stringify(open("AAA")));
+  check("a reverse split pays its fraction in cash, closed as the action's and not as a sale", near(sum("BBB", "quantity"), 10, 1e-9) && near(sum("BBB", "cost"), 200, 1e-6) && lots.closed.some((l) => l.symbol === "BBB" && l.action === "split" && near(l.proceeds, 12.5, 1e-6) && near(l.pnl, 2.5, 1e-6)));
+  check("a merger in shares carries the cost and the days bought to the new company", near(sum("DDD", "quantity"), 25, 1e-9) && near(sum("DDD", "cost"), 2000, 1e-6) && open("DDD")[0].opened === "2026-01-15" && open("CCC").length === 0);
+  check("a cash merger closes the lots at the cash paid", open("EEE").length === 0 && lots.closed.some((l) => l.symbol === "EEE" && l.action === "cash" && near(l.pnl, 300, 1e-6)));
+  check("a merger for shares and cash splits the cost by the value of each part", near(sum("GGG", "quantity"), 20, 1e-9) && near(sum("GGG", "cost"), 2000 * 1600 / 2200, 1e-6) && lots.closed.some((l) => l.symbol === "FFF" && l.action === "mixed" && near(l.cost, 2000 * 600 / 2200, 1e-6) && near(l.proceeds, 600, 1e-6)));
+  check("a symbol change keeps the lots, so a sale under the new symbol is matched", near(sum("III", "quantity"), 20, 1e-9) && near(sum("III", "cost"), 200, 1e-6) && open("III")[0].opened === "2026-04-01" && lots.closed.some((l) => l.symbol === "III" && near(l.pnl, 20, 1e-6)));
+  check("the statistics of trades leave out what a corporate action closed", tradeStats(lots.closed).sales === 2, JSON.stringify(tradeStats(lots.closed)));
+  const fills = fillsOf(ca);
+  const aaaBuy = fills.find((f) => f.symbol === "AAA" && f.side === "buy")!;
+  check("a fill before a split shows in today's shares with how it was traded, its cash unchanged", aaaBuy.quantity === 40 && aaaBuy.price === 100 && aaaBuy.asTraded?.quantity === 10 && aaaBuy.asTraded?.price === 400 && aaaBuy.amount === 4000 && !fills.find((f) => f.symbol === "AAA" && f.side === "sell")!.asTraded);
+  const twice = inTodaysShares(inTodaysShares(ca));
+  check("today's shares are laid once, however often they are asked for", twice.transactions.find((t) => t.symbol === "AAA" && t.kind === "buy")!.quantity === 40 && matchLots(twice).open.filter((l) => l.symbol === "AAA").reduce((a, l) => a + l.quantity, 0) === 20);
+  const empty = { ownValuation: null, since: null, note: null, sector: null, levels: null, triggers: [], revaluation: null };
+  const records = { bySymbol: { AAA: { ...empty, ownValuation: { low: 320, base: 480, high: 600, asOf: "2026-05-01", basis: "DCF" } }, HHH: { ...empty, note: "kept" } } };
+  const after = actionRecords(ca, records as never)!;
+  check("the person's valuation from before a split is read in today's shares, and a record follows a symbol change", after.bySymbol.AAA.ownValuation?.base === 120 && after.bySymbol.AAA.ownValuation?.low === 80 && /4 for 1 split/.test(after.bySymbol.AAA.ownValuation?.basis ?? "") && after.bySymbol.III?.note === "kept" && records.bySymbol.AAA.ownValuation.base === 480, JSON.stringify(after.bySymbol.AAA));
 }
 
 console.log(failed ? `\n${failed} check(s) failed, ${passed} passed.` : `\nAll ${passed} checks passed.`);

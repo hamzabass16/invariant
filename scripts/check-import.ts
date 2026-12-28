@@ -76,6 +76,8 @@ const spinXml = xml.replace("</FlexStatement>", '<CorporateActions><CorporateAct
 const spunBook = importBook(spinXml, "IBKR");
 const spunRows = spunBook.book.transactions.filter((t) => t.kind === "spinoff");
 check("a spin-off in Corporate Actions is shares received, not bought, with the company they came with; a split is not one", spunRows.length === 1 && spunRows[0].symbol === "MBGL" && spunRows[0].parent === "SPGI" && spunRows[0].quantity === 9.3973 && spunRows[0].amount === 0 && spunRows[0].date === "2026-07-01" && bookSchema.safeParse(spunBook.book).success, JSON.stringify(spunRows));
+const actionRows = spunBook.book.transactions.filter((t) => t.kind === "corporate_action");
+check("a split in Corporate Actions is kept as a corporate action with IBKR's code and words, the shares it added signed", actionRows.length === 1 && actionRows[0].symbol === "AAPL" && actionRows[0].action === "FS" && actionRows[0].quantity === 30 && actionRows[0].description === "AAPL SPLIT 4 FOR 1" && actionRows[0].price === null, JSON.stringify(actionRows));
 check("a statement without Corporate Actions reads no spin-off", !flex.book.transactions.some((t) => t.kind === "spinoff"));
 check("the Flex guide tells the person to tick Corporate Actions, and why", FLEX_SECTIONS.some((sec) => sec.name === "Corporate Actions" && sec.gives.includes("spin-offs don't come through") && sec.gives.includes("Edit it in IBKR") && sec.needed) && FLEX_QUERY_STEPS.some((st) => st.title === "Tick the sections" && st.detail.includes("Corporate Actions")));
 

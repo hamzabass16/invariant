@@ -12,12 +12,13 @@
 import { z } from "zod";
 
 import { saleLogged, type DecisionsFile } from "@/lib/decisions";
-import type { Book, HoldingRecord, Transaction } from "@/lib/holdings";
+import { actionEventsOf, splitWords } from "@/lib/corporate-actions";
+import { costInBase, money, type Book, type HoldingRecord, type Transaction } from "@/lib/holdings";
 import { FIELDS, type FieldId } from "@/lib/ontology";
 import type { Notice } from "@/lib/screens";
 import type { StatementsFile } from "@/lib/statements";
 import { daysBetween, localMoment, longDate } from "@/lib/time";
-import { SPINOFF_DISPOSAL_DAYS, spinoffSaleDetails, spinoffSales, spinoffWords } from "@/lib/trades";
+import { matchLots, SPINOFF_DISPOSAL_DAYS, spinoffSaleDetails, spinoffSales, spinoffWords } from "@/lib/trades";
 import { HISTORY_LABEL, historyWords, type ValuationHistory } from "@/lib/valuation-history";
 
 export const ALERT_TONES = ["danger", "warn", "info", "ok"] as const;
@@ -597,11 +598,105 @@ export function spinoffDisposalText(d: SpinoffDisposal): string {
   ].join("\n\n");
 }
 
+/** The keys of a corporate action that changed a holding's shares: told, never asked about. */
+export const CORP_ACTION_PREFIX = "corp-action:";
+
+const fraction = (f: number) => (f === 2 ? "half" : f === 3 ? "a third" : f === 4 ? "a quarter" : f === 5 ? "a fifth" : f === 10 ? "a tenth" : `1/${String(Number(f.toFixed(4)))}`);
+
+/**
+ * Each corporate action that changed a holding's shares within
+ * NEW_TRADE_DAYS of the statement (Hamza, 28 Dec 2026: "it should inform the
+ * user on these corporate actions"): a split, a reverse split, a stock
+ * dividend, a merger in shares, cash or both, a symbol change or a
+ * write-off, said for what it did to the shares, their cost and the trades
+ * before it, and what the app did with them (lib/corporate-actions.ts,
+ * `matchLots`). Older ones are read the same way but not told, so a first
+ * statement with a year of actions does not flood Notifications. Where
+ * IBKR's cost for the shares received and the app's lots differ, both are
+ * given; Holdings shows IBKR's. A spin-off is `spinoffNotices`'.
+ */
+export function corporateActionNotices(book: Book): Notice[] {
+  const events = actionEventsOf(book).filter((e) => {
+    const age = daysBetween(e.date, book.asOf);
+    return age >= 0 && age <= NEW_TRADE_DAYS;
+  });
+  if (!events.length) return [];
+  const base = book.fx.base;
+  const cash = (n: number) => money(n, base, 2);
+  const lots = matchLots(book);
+  const by = new Map<string, Notice>();
+  for (const e of events) {
+    const key = `${CORP_ACTION_PREFIX}${e.from}:${e.date}:${e.code}`;
+    if (by.has(key)) continue;
+    const closedHere = lots.closed.filter((l) => l.action && l.closed === e.date && l.symbol.toUpperCase() === e.from);
+    const closedCost = closedHere.reduce((a, l) => a + l.cost, 0);
+    const closedPnl = closedHere.reduce((a, l) => a + l.pnl, 0);
+    const gain = (n: number) => (n >= 0 ? `a gain of ${cash(n)}` : `a loss of ${cash(-n)}`);
+    const on = `On ${longDate(e.date)} in ${e.account}.`;
+    // IBKR's cost for the shares received against the app's lots, when the lots cover every share held.
+    const costCheck = (symbol: string) => {
+      const holding = book.holdings.find((h) => h.symbol.toUpperCase() === symbol);
+      const mine = lots.open.filter((l) => l.symbol.toUpperCase() === symbol);
+      const held = mine.reduce((a, l) => a + l.quantity, 0);
+      if (!holding || !mine.length || Math.abs(held - holding.quantity) > 1e-4) return "";
+      const theirs = costInBase(holding, book.fx);
+      const ours = mine.reduce((a, l) => a + l.cost, 0);
+      return theirs !== null && Math.abs(theirs - ours) > 0.5 ? ` IBKR's cost for ${symbol} is ${cash(theirs)}; the app's lots make it ${cash(ours)}. Holdings shows IBKR's.` : "";
+    };
+    let title: string;
+    let detail: string;
+    if (e.kind === "split") {
+      const f = e.factor;
+      const record = book.holdings.find((h) => h.symbol.toUpperCase() === e.to)?.record;
+      const levels = f && record?.levels ? [record.levels.below ? `below ${cash(record.levels.below)} reads ${cash(record.levels.below / f)}` : "", record.levels.above ? `above ${cash(record.levels.above)} reads ${cash(record.levels.above / f)}` : ""].filter(Boolean) : [];
+      const priceTriggers = (record?.triggers ?? []).filter((t) => t.field === "price").length;
+      const words = f ? splitWords(f) : null;
+      const [newer, older] = words ? words.split(" for ") : ["", ""];
+      title = e.code === "SD" ? `${e.from} paid a stock dividend in shares${words ? `, ${words}` : ""}` : `${e.from} ${f !== null && f < 1 ? "reverse " : ""}split${words ? ` ${words}` : ""}${e.to !== e.from ? `, now ${e.to}` : ""}`;
+      detail = !f
+        ? `${on} IBKR's words do not give the ratio, so earlier trades are left as they were traded. Holdings shows IBKR's count.`
+        : [
+            on,
+            f > 1 ? `${older === "1" ? "Each share" : `Every ${older} shares`} became ${newer}, so you hold ${words === `${Math.round(f)} for 1` ? `${Math.round(f)} times as many` : "more"} at ${words === `${Math.round(f)} for 1` ? fraction(Math.round(f)) : "less"} of the price; what they cost and what they are worth did not change.` : `Every ${older} shares became ${newer}, so you hold fewer at a higher price; what they cost and what they are worth did not change.`,
+            closedHere.length ? `The fraction left over, ${qty(closedHere.reduce((a, l) => a + l.quantity, 0))} shares, was paid in cash: ${cash(closedHere.reduce((a, l) => a + l.proceeds, 0))}, ${gain(closedPnl)}. Not your sale, so no reason is asked.` : "",
+            "Trades before it show in today's shares, each with how it was traded.",
+            record?.ownValuation ? "Your own valuation is put in today's shares." : "",
+            levels.length ? `Your price levels were left as you wrote them; if you set them before the split, ${levels.join(" and ")} in today's shares.` : "",
+            priceTriggers ? `Check your ${priceTriggers === 1 ? "price trigger" : "price triggers"} on ${e.to} the same way.` : "",
+          ].filter(Boolean).join(" ");
+    } else if (e.kind === "exchange") {
+      const moved = lots.open.filter((l) => l.symbol.toUpperCase() === e.to && l.from === e.from).reduce((a, l) => a + l.cost, 0);
+      title = `${e.from} merged into ${e.to}`;
+      detail = `${on} Your ${qty(e.out)} ${e.from} became ${qty(e.in)} ${e.to}.${moved ? ` Their cost, ${cash(moved)}, carries over,` : " Their cost carries over,"} and the lots keep the days you bought them. Not your sale, so no reason is asked.${costCheck(e.to)}`;
+    } else if (e.kind === "cash") {
+      title = `${e.from} bought out for cash`;
+      const each = e.out > 0 ? e.cash / e.out : 0;
+      detail = `${on} Your ${qty(e.out)} ${e.from} were taken for ${cash(e.cash)}${each ? `, ${cash(each)} a share` : ""}.${closedHere.length ? ` Against what they cost, ${cash(closedCost)}, that is ${gain(closedPnl)}.` : ""} Not your sale, so no reason is asked.`;
+    } else if (e.kind === "mixed") {
+      const moved = lots.open.filter((l) => l.symbol.toUpperCase() === e.to && l.from === e.from).reduce((a, l) => a + l.cost, 0);
+      const how = e.realized !== null ? "as IBKR's realised P&L splits it" : e.value !== null ? "by the value of each part" : `with the cash read as a return of cost first, since IBKR gives no value for the ${e.to} shares`;
+      title = `${e.from} merged into ${e.to} for shares and cash`;
+      detail = `${on} Your ${qty(e.out)} ${e.from} became ${qty(e.in)} ${e.to} and ${cash(e.cash)} in cash. Their cost, ${cash(moved + closedCost)}, is split ${how}: ${cash(moved)} carries to ${e.to} and ${cash(closedCost)} went with the cash, ${gain(closedPnl)}. Not your sale, so no reason is asked.${costCheck(e.to)}`;
+    } else if (e.kind === "rename") {
+      title = `${e.from} is now ${e.to}`;
+      detail = `${on} Your ${qty(e.out)} shares keep their cost and the days you bought them, and your record follows to ${e.to}. Trades lists the earlier ones under ${e.from}, and a thesis on ${e.from} stays under ${e.from} until you move it.${costCheck(e.to)}`;
+    } else if (e.kind === "writeoff") {
+      title = `${e.from} written off`;
+      detail = `${on} Your ${qty(e.out)} ${e.from} were removed at no value${closedHere.length ? `: ${gain(closedPnl)} against their cost` : ""}. Not your sale, so no reason is asked.`;
+    } else {
+      title = `${e.from}: a corporate action`;
+      detail = `${on} IBKR lists "${e.description || e.code}". The app could not read what it did to the shares; Holdings shows IBKR's count.`;
+    }
+    by.set(key, { key, date: book.asOf > e.date ? book.asOf : e.date, tone: "info", title, detail, href: "/trades" });
+  }
+  return [...by.values()];
+}
+
 /** Each new trade as a question on Notifications: the trade, and whether there was a reason; and what came by spin-off, said. */
 export function tradeNotices(book: Book, decisions: DecisionsFile | null): Notice[] {
   // A sale of spin-off shares after SPINOFF_DISPOSAL_DAYS asks like any other, and still says where the shares came from.
   const spun = spinoffSaleDetails(book.transactions);
-  return [...spinoffNotices(book, decisions), ...newTrades(book, decisions).map((t) => {
+  return [...spinoffNotices(book, decisions), ...corporateActionNotices(book), ...newTrades(book, decisions).map((t) => {
     const late = t.kind === "sell" ? spun.get(`${t.symbol.toUpperCase()}:${t.date}`) : undefined;
     const from = late ? ` The shares came in ${spinoffWords(late.parent)} on ${longDate(late.received)}, ${daysBetween(late.received, t.date)} days before, past the ${SPINOFF_DISPOSAL_DAYS} days a spin-off sale needs no reason.` : "";
     return {

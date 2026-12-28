@@ -803,7 +803,7 @@ export function monthStats(book: Book, benchmarks: readonly string[], period: Pe
   const closedIn = lots.closed.filter((l) => inPeriod(l.closed, period));
   const ytd = ytdWindow(period.to);
   const closedYtd = lots.closed.filter((l) => l.closed > ytd.from && l.closed <= ytd.to);
-  const sales = salesOf(closedIn);
+  const sales = salesOf(closedIn.filter((l) => !l.action));
   return {
     risk: riskOver(book, benchmark, w),
     benchmark,

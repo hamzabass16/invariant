@@ -199,7 +199,7 @@ export const FIELDS = {
   // Transactions
   amount: f("transactions", "Amount", "money", [...BROKERS, "bank_statements", "fund_reports"], "Cash effect in base currency: positive in, negative out."),
   date: f("transactions", "Date", "date", [...BROKERS, "bank_statements", "fund_reports"], "Transaction date."),
-  kind: f("transactions", "Kind", "enum", [...BROKERS, "bank_statements", "fund_reports"], "buy, sell, option_open, option_close, assignment, exercise, expiry, capital_call, distribution, coupon, interest, dividend, deposit, withdrawal, fee or spinoff (shares received in a spin-off, not bought).", TRANSACTION_KINDS),
+  kind: f("transactions", "Kind", "enum", [...BROKERS, "bank_statements", "fund_reports"], "buy, sell, option_open, option_close, assignment, exercise, expiry, capital_call, distribution, coupon, interest, dividend, deposit, withdrawal, fee, spinoff (shares received in a spin-off, not bought) or corporate_action (shares a split, merger, symbol change or write-off added or removed, with any cash paid).", TRANSACTION_KINDS),
   txn_symbol: f("transactions", "Symbol", "text", [...BROKERS, "bank_statements", "fund_reports"], "The instrument the transaction is in."),
   txn_account: f("transactions", "Account", "text", [...BROKERS, "bank_statements", "fund_reports"], "The account it happened in."),
   txn_quantity: f("transactions", "Quantity", "number", [...BROKERS, "bank_statements", "fund_reports"], "Units; contracts for options."),

@@ -142,6 +142,40 @@ export function spinoffsOf(xml: string, accountLabel: string): Transaction[] {
   return out;
 }
 
+/** The IBKR corporate action types that change a holding's shares, read as `corporate_action` rows (lib/corporate-actions.ts reads them). */
+export const SHARE_ACTION_TYPES = ["FS", "FI", "RS", "SD", "TC", "IC", "DW", "TO"] as const;
+
+/**
+ * Every other share-changing corporate action in the Flex query's Corporate
+ * Actions section (Hamza, 28 Dec 2026: splits and mergers must not "mess up
+ * share count, avg cost, etc"): a split, a reverse split, a stock dividend,
+ * a merger, a symbol change, a write-off or a conversion, one row per leg as
+ * IBKR lists it, with the shares signed (removed negative, added positive),
+ * the cash paid as `amount`, the value IBKR puts on the shares received and
+ * its realised P&L. A spin-off is `spinoffsOf`'s; an option's actions are
+ * left out.
+ */
+export function corporateActionsOf(xml: string, accountLabel: string): Transaction[] {
+  const rows = elements(xml, "CorporateAction");
+  const detailed = rows.some((r) => r.levelOfDetail !== undefined && (r.levelOfDetail ?? "").toUpperCase() !== "SUMMARY");
+  const out: Transaction[] = [];
+  for (const r of rows) {
+    if (detailed && (r.levelOfDetail ?? "").toUpperCase() === "SUMMARY") continue;
+    const type = (r.type ?? "").trim().toUpperCase();
+    if (!(SHARE_ACTION_TYPES as readonly string[]).includes(type) || !isShare(r)) continue;
+    const quantity = num(r.quantity);
+    const symbol = (r.symbol ?? "").trim().replace(/\s+/g, " ").toUpperCase();
+    const date = flexDate(r.reportDate || r.dateTime);
+    if (!symbol || !date || (quantity === 0 && !num(r.proceeds))) continue;
+    const description = (r.description ?? r.actionDescription ?? "").replace(/\s+/g, " ").trim().slice(0, 400);
+    const cash = num(r.proceeds) || num(r.amount);
+    const value = r.value !== undefined && r.value !== "" ? num(r.value) : null;
+    const realized = r.fifoPnlRealized !== undefined && r.fifoPnlRealized !== "" ? num(r.fifoPnlRealized) : r.realizedPnl !== undefined && r.realizedPnl !== "" ? num(r.realizedPnl) : null;
+    out.push({ date, account: accountLabel, kind: "corporate_action", symbol, quantity, price: null, amount: cash, currency: (r.currency ?? "USD").toUpperCase(), action: type, ...(description ? { description } : {}), ...(value !== null && value !== 0 ? { value } : {}), ...(realized !== null && realized !== 0 ? { realized } : {}) });
+  }
+  return out;
+}
+
 /** What the statement's own Change in NAV says came in or went out over its period that its rows do not list, in base. */
 export type UnlistedFlow = { from: string; to: string; amount: number };
 
@@ -310,7 +344,7 @@ export function parseFlexBook(xml: string, accountLabel: string): FlexBook {
     transactions.push({ date, account: accountLabel, kind, symbol, quantity: num(e.quantity), price: null, amount: 0, currency: (e.currency ?? "USD").toUpperCase(), option: optionOf(e) });
   }
 
-  transactions.push(...cashTransactionsOf(xml, accountLabel), ...transfersOf(xml, accountLabel), ...spinoffsOf(xml, accountLabel));
+  transactions.push(...cashTransactionsOf(xml, accountLabel), ...transfersOf(xml, accountLabel), ...spinoffsOf(xml, accountLabel), ...corporateActionsOf(xml, accountLabel));
 
   const cash = cashOf(xml);
   const currency = (elements(xml, "AccountInformation")[0]?.currency ?? "USD").toUpperCase();

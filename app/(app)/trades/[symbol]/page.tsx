@@ -207,7 +207,7 @@ export default async function TradeSymbolPage({ params, searchParams }: { params
                       {f.side === "buy" ? "Bought" : "Sold"} <span className="data">{shares(f.quantity)}</span>
                     </span>
                   }
-                  detail={`${longDate(f.date)}${f.price !== null ? ` at ${unit(f.price, f.currency)}` : ""}${f.spunOffFrom !== undefined ? ` · came in ${spinoffWords(f.spunOffFrom)}, not bought` : ""} · ${f.account}`}
+                  detail={`${longDate(f.date)}${f.price !== null ? ` at ${unit(f.price, f.currency)}` : ""}${f.spunOffFrom !== undefined ? ` · came in ${spinoffWords(f.spunOffFrom)}, not bought` : ""}${f.asTraded ? ` · in today's shares; traded as ${Number(f.asTraded.quantity.toFixed(4))}${f.asTraded.price !== null ? ` at ${unit(f.asTraded.price, f.currency)}` : ""}` : ""} · ${f.account}`}
                   value={money(f.amount, ccy)}
                   trailing={f.spunOffExempt ? <StatusPill tone="neutral">Spin-off</StatusPill> : hasLog && f.side === "sell" ? <StatusPill tone={saleLogged(ws.decisions, f.symbol, f.date) ? "ok" : "danger"}>{saleLogged(ws.decisions, f.symbol, f.date) ? "Logged" : "No entry"}</StatusPill> : undefined}
                 />

@@ -17,6 +17,7 @@
  * Context, never the verdict.
  */
 import { baseAmountOf, rateOf, type Book, type Transaction } from "@/lib/holdings";
+import { actionEventsOf, inTodaysShares, type ActionEvent, type ActionKind } from "@/lib/corporate-actions";
 import { daysBetween } from "@/lib/time";
 
 export type Side = "buy" | "sell";
@@ -42,6 +43,8 @@ export type Fill = {
   spunOffFrom?: string;
   /** Such a sale within SPINOFF_DISPOSAL_DAYS of the shares arriving, which asks for no reason; one later asks like any other sale. */
   spunOffExempt?: true;
+  /** A fill a later split put in today's shares: how it was traded (lib/corporate-actions.ts). */
+  asTraded?: { quantity: number; price: number | null };
 };
 
 const EPS = 1e-6;
@@ -134,7 +137,8 @@ function realizedBase(t: Transaction, amount: number, book: Book): number | null
 }
 
 /** The ledger's fills in date order (ties keep the statement's order); fills nothing can convert are left out. */
-export function fillsOf(book: Book): Fill[] {
+export function fillsOf(input: Book): Fill[] {
+  const book = inTodaysShares(input);
   const out: { fill: Fill; i: number }[] = [];
   const spunOff = spinoffSaleDetails(book.transactions);
   book.transactions.forEach((t, i) => {
@@ -149,7 +153,7 @@ export function fillsOf(book: Book): Fill[] {
     const tax = t.tax === undefined ? null : atFillRate(t.tax, t, amount, book);
     const spin = side === "sell" ? spunOff.get(`${t.symbol.trim().toUpperCase()}:${t.date}`) : undefined;
     const parent = spin?.parent;
-    out.push({ i, fill: { date: t.date, symbol: t.symbol, side, quantity, price: t.price, amount, account: t.account, currency: t.currency, ...(realized !== null ? { realized } : {}), ...(commission !== null ? { commission } : {}), ...(tax !== null ? { tax } : {}), ...(parent !== undefined ? { spunOffFrom: parent } : {}), ...(spin?.exempt ? { spunOffExempt: true as const } : {}) } });
+    out.push({ i, fill: { date: t.date, symbol: t.symbol, side, quantity, price: t.price, amount, account: t.account, currency: t.currency, ...(realized !== null ? { realized } : {}), ...(commission !== null ? { commission } : {}), ...(tax !== null ? { tax } : {}), ...(parent !== undefined ? { spunOffFrom: parent } : {}), ...(spin?.exempt ? { spunOffExempt: true as const } : {}), ...(t.asTraded ? { asTraded: { quantity: Math.abs(t.asTraded.quantity), price: t.asTraded.price } } : {}) } });
   });
   return out.sort((a, b) => a.fill.date.localeCompare(b.fill.date) || a.i - b.i).map((x) => x.fill);
 }
@@ -175,14 +179,36 @@ export type ClosedLot = {
   proceeds: number;
   pnl: number;
   daysHeld: number | null;
+  /** Set when a corporate action closed the lot, not a sale (a cash merger, a merger's cash part, cash in lieu of a fraction, a write-off): no reason was asked and the trade statistics leave it out. */
+  action?: ActionKind;
 };
 
-export type OpenLot = { symbol: string; opened: string; quantity: number; cost: number };
+/** `from` is the symbol the lot was bought as, when a merger or a symbol change moved it; its open date is the day it was bought. */
+export type OpenLot = { symbol: string; opened: string; quantity: number; cost: number; from?: string };
 
 /** Units sold that no lot in the ledger covers and the broker gave no realised P&L for. */
 export type Unmatched = { symbol: string; date: string; quantity: number };
 
 export type LotMatch = { closed: ClosedLot[]; open: OpenLot[]; unmatched: Unmatched[]; warnings: string[] };
+
+type Queued = { symbol: string; opened: string; quantity: number; unitCost: number; from?: string };
+
+/** Takes up to `n` units from the oldest lots of a queue, splitting the last lot taken. */
+function takeLots(queue: Queued[], n: number): Queued[] {
+  const out: Queued[] = [];
+  let need = n;
+  while (need > EPS && queue.length) {
+    const lot = queue[0];
+    const take = Math.min(need, lot.quantity);
+    out.push({ ...lot, quantity: take });
+    lot.quantity -= take;
+    need -= take;
+    if (lot.quantity <= EPS) queue.shift();
+  }
+  return out;
+}
+
+const held = (queue: readonly Queued[]) => queue.reduce((a, l) => a + l.quantity, 0);
 
 /**
  * First-in first-out lot matching per symbol. A sale takes from the oldest
@@ -191,17 +217,99 @@ export type LotMatch = { closed: ClosedLot[]; open: OpenLot[]; unmatched: Unmatc
  * pieces by quantity, the units no lot covers as one piece opened before the
  * ledger. A sale with neither is left unmatched, and the warnings say so in
  * one sentence.
+ *
+ * Corporate actions run in their place, before the day's fills (Hamza,
+ * 28 Dec 2026): the ledger is read in today's shares (`inTodaysShares`), a
+ * split's fraction paid in cash closes at that cash, a merger in shares or a
+ * symbol change moves the lots to the new symbol at its ratio with their
+ * cost and open dates, a cash merger closes them at the price paid, a
+ * merger in shares and cash splits the cost by the value of each part (the
+ * broker's realised P&L when it gives one), and a write-off closes them at
+ * nothing.
  */
-export function matchLots(book: Book): LotMatch {
+export function matchLots(input: Book): LotMatch {
+  const book = inTodaysShares(input);
   const fills = fillsOf(book);
-  type Queued = { symbol: string; opened: string; quantity: number; unitCost: number };
+  const events = actionEventsOf(book).filter((e) => e.kind !== "other");
   const queues = new Map<string, Queued[]>();
-  const closed: ClosedLot[] = [];
-  const unmatched: Unmatched[] = [];
-  for (const f of fills) {
-    const key = f.symbol.toUpperCase();
+  const queueOf = (symbol: string) => {
+    const key = symbol.toUpperCase();
     const queue = queues.get(key) ?? [];
     queues.set(key, queue);
+    return queue;
+  };
+  const closed: ClosedLot[] = [];
+  const unmatched: Unmatched[] = [];
+  type Step = { date: string; order: number; i: number; fill?: Fill; event?: ActionEvent };
+  const steps: Step[] = [...events.map((event, i) => ({ date: event.date, order: 0, i, event })), ...fills.map((fill, i) => ({ date: fill.date, order: 1, i, fill }))].sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order || a.i - b.i);
+
+  /** Lots closed by an action at `proceeds` in all, the broker's realised P&L over them when given. */
+  const closeAt = (e: ActionEvent, symbol: string, lots: Queued[], quantity: number, proceeds: number, realized: number | null) => {
+    const pieces: ClosedLot[] = lots.map((l) => ({ symbol, opened: l.opened, closed: e.date, quantity: l.quantity, cost: l.quantity * l.unitCost, proceeds: quantity > 0 ? (proceeds * l.quantity) / quantity : 0, pnl: 0, daysHeld: daysBetween(l.opened, e.date), action: e.kind }));
+    const covered = lots.reduce((a, l) => a + l.quantity, 0);
+    const need = quantity - covered;
+    if (realized !== null) {
+      if (need > 1e-4) pieces.push({ symbol, opened: null, closed: e.date, quantity: need, cost: 0, proceeds: (proceeds * need) / quantity, pnl: 0, daysHeld: null, action: e.kind });
+      for (const p of pieces) {
+        p.pnl = realized * (p.quantity / quantity);
+        p.cost = p.proceeds - p.pnl;
+      }
+    } else {
+      for (const p of pieces) p.pnl = p.proceeds - p.cost;
+      if (need > 1e-4) unmatched.push({ symbol, date: e.date, quantity: need });
+    }
+    closed.push(...pieces);
+  };
+
+  /** Lots moved to another symbol at `ratio` new shares per old, keeping their cost and open dates, the oldest first. */
+  const moveTo = (to: string, lots: Queued[], ratio: number, from: string) => {
+    const target = queueOf(to);
+    for (const l of lots) if (l.quantity > EPS) target.push({ symbol: to, opened: l.opened, quantity: l.quantity * ratio, unitCost: l.unitCost / ratio, from: l.from ?? from });
+    target.sort((a, b) => a.opened.localeCompare(b.opened));
+  };
+
+  for (const step of steps) {
+    const e = step.event;
+    if (e) {
+      const queue = queueOf(e.from);
+      if (e.kind === "split") {
+        // The shares held now, by the broker's count: the legs it lists, else the lots at the split.
+        const now = e.out > EPS ? e.in : e.factor ? held(queue) / e.factor + e.in : held(queue);
+        const fraction = held(queue) - now;
+        if (fraction > 1e-6 && e.cash > EPS) closeAt(e, e.from, takeLots(queue, fraction), fraction, e.cash, e.realized);
+        if (e.to !== e.from) moveTo(e.to, takeLots(queue, held(queue)), 1, e.from);
+        continue;
+      }
+      const surrendered = e.out > EPS ? Math.min(e.out, held(queue)) : held(queue);
+      if (e.kind === "rename") {
+        moveTo(e.to, takeLots(queue, surrendered), e.factor ?? 1, e.from);
+        continue;
+      }
+      if (e.kind === "exchange") {
+        moveTo(e.to, takeLots(queue, surrendered), e.out > EPS ? e.in / e.out : 1, e.from);
+        continue;
+      }
+      if (e.kind === "cash" || e.kind === "writeoff") {
+        closeAt(e, e.from, takeLots(queue, surrendered), e.out || surrendered, e.kind === "cash" ? e.cash : 0, e.realized);
+        continue;
+      }
+      // A merger in shares and cash: the cash closes the part of the cost it stands for, the rest moves with the shares.
+      const lots = takeLots(queue, surrendered);
+      const cost = lots.reduce((a, l) => a + l.quantity * l.unitCost, 0);
+      const covered = e.out > EPS ? surrendered / e.out : 1;
+      const proceeds = e.cash * covered;
+      const cashCost = e.realized !== null ? proceeds - e.realized * covered : e.value !== null && e.value + e.cash > 0 ? cost * (e.cash / (e.value + e.cash)) : Math.min(cost, proceeds);
+      const part = cost > 0 ? Math.min(1, Math.max(0, cashCost / cost)) : 0;
+      closed.push(...lots.map((l) => {
+        const lotCost = l.quantity * l.unitCost * part;
+        const lotProceeds = surrendered > 0 ? (proceeds * l.quantity) / surrendered : 0;
+        return { symbol: e.from, opened: l.opened, closed: e.date, quantity: l.quantity * part, cost: lotCost, proceeds: lotProceeds, pnl: lotProceeds - lotCost, daysHeld: daysBetween(l.opened, e.date), action: e.kind };
+      }));
+      moveTo(e.to, lots.map((l) => ({ ...l, unitCost: l.unitCost * (1 - part) })), e.out > EPS ? e.in / e.out : 1, e.from);
+      continue;
+    }
+    const f = step.fill!;
+    const queue = queueOf(f.symbol);
     if (f.side === "buy") {
       queue.push({ symbol: f.symbol, opened: f.date, quantity: f.quantity, unitCost: f.amount / f.quantity });
       continue;
@@ -229,7 +337,7 @@ export function matchLots(book: Book): LotMatch {
     closed.push(...pieces);
   }
   const open: OpenLot[] = [];
-  for (const queue of queues.values()) for (const lot of queue) if (lot.quantity > EPS) open.push({ symbol: lot.symbol, opened: lot.opened, quantity: lot.quantity, cost: lot.quantity * lot.unitCost });
+  for (const queue of queues.values()) for (const lot of queue) if (lot.quantity > EPS) open.push({ symbol: lot.symbol, opened: lot.opened, quantity: lot.quantity, cost: lot.quantity * lot.unitCost, ...(lot.from ? { from: lot.from } : {}) });
   return { closed, open, unmatched, warnings: unmatchedWarning(unmatched) };
 }
 
@@ -284,7 +392,8 @@ const mean = (x: readonly number[]) => (x.length ? x.reduce((a, b) => a + b, 0) 
 
 /** Sales won, profit factor, average win and loss, days held, over the closed lots given. */
 export function tradeStats(closed: readonly ClosedLot[]): TradeStats {
-  const sales = salesOf(closed);
+  // A lot a corporate action closed was not sold: the statistics of trades leave it out.
+  const sales = salesOf(closed.filter((l) => !l.action));
   const win = sales.filter((s) => s.pnl > 0);
   const los = sales.filter((s) => s.pnl < 0);
   const gw = win.reduce((a, s) => a + s.pnl, 0);
@@ -549,7 +658,7 @@ export type WinLoss = {
 
 /** How much is won when a sale wins against how much is lost when it loses, over the closed lots given (Hamza, 15 Oct 2026). */
 export function winLoss(closed: readonly ClosedLot[]): WinLoss {
-  const sales = salesOf(closed);
+  const sales = salesOf(closed.filter((l) => !l.action));
   const t = tradeStats(closed);
   const win = sales.filter((s) => s.pnl > 0);
   const los = sales.filter((s) => s.pnl < 0);

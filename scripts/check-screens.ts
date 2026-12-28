@@ -6,11 +6,14 @@
  * Run: npm run check:screens
  */
 import { execSync } from "node:child_process";
+import { importBook } from "../lib/import-book";
+import { inTodaysShares } from "../lib/corporate-actions";
+import { CORPORATE_ACTIONS_XML } from "./fixtures/corporate-actions";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 import { groupNav, initialsOf, NAV, NAV_GROUPS, navFor, SETTINGS, settingsHrefsFor, tabsFor } from "../components/app/nav-items";
 import { DEFAULT_NOTIFY } from "../lib/notify-setting";
-import { alertsEmail, alertsFileSchema, alertsView, dismiss, spinoffDisposals, spinoffDisposalText, spinoffDisposalTitle, SPINOFF_DISPOSAL_DAYS, SPINOFF_DISPOSAL_PREFIX, EMAIL_AGAIN_DAYS, emailWorthy, levelNotices, newsWorthy, markEmailed, newTrades, NEW_TRADE_DAYS, readIds, reconcile, reconcilePrefix, statementNotices, toEmail, TRADE_PREFIX, tradeNotices, tradeWords, triggerNotices, triggerReasonNotices, triggerReasons, triggerReasonText, triggersBefore, TRIGGER_REASON_PREFIX, TRIGGER_TRADE_DAYS, EMPTY_ALERTS, unreadAlerts, WATCH_PREFIX } from "../lib/alerts";
+import { alertsEmail, alertsFileSchema, alertsView, corporateActionNotices, CORP_ACTION_PREFIX, dismiss, spinoffDisposals, spinoffDisposalText, spinoffDisposalTitle, SPINOFF_DISPOSAL_DAYS, SPINOFF_DISPOSAL_PREFIX, EMAIL_AGAIN_DAYS, emailWorthy, levelNotices, newsWorthy, markEmailed, newTrades, NEW_TRADE_DAYS, readIds, reconcile, reconcilePrefix, statementNotices, toEmail, TRADE_PREFIX, tradeNotices, tradeWords, triggerNotices, triggerReasonNotices, triggerReasons, triggerReasonText, triggersBefore, TRIGGER_REASON_PREFIX, TRIGGER_TRADE_DAYS, EMPTY_ALERTS, unreadAlerts, WATCH_PREFIX } from "../lib/alerts";
 import { fillsOf } from "../lib/trades";
 import { COMMUNITY_PREFIX } from "../lib/community";
 import { parseScreenWordsResponse, screenClass, screenFilterWords } from "../lib/screen-words";
@@ -498,6 +501,17 @@ for (const width of [240, 311, 343, 480, 560, 900]) {
   check("a trade entry naming the company within a week answers it; a vote does not", newTrades(traded, voted).some((t) => t.symbol === "SPGI") && !newTrades(traded, logged).some((t) => t.symbol === "SPGI"));
   check("a Thesis Hunter find is neither emailed nor pushed; the weekly review carries it (Hamza, 4 and 5 Nov 2026)", !emailWorthy({ key: "hunter:stock:MA:abc", tone: "warn" }) && !newsWorthy({ key: "hunter:stock:MA:abc", tone: "warn" }) && emailWorthy({ key: "watch:MA", tone: "warn" }));
   check("new trades are news for the email", tn.every((n) => emailWorthy({ key: n.key, tone: n.tone })));
+  {
+    // Corporate actions told (Hamza, 28 Dec 2026: "it should inform the user on these corporate actions").
+    const caBook = inTodaysShares(importBook(CORPORATE_ACTIONS_XML, "IBKR").book);
+    const early = corporateActionNotices({ ...caBook, asOf: "2026-06-24" });
+    const late = corporateActionNotices(caBook);
+    const title = (ns: typeof late, k: string) => ns.find((n) => n.key.startsWith(`${CORP_ACTION_PREFIX}${k}:`));
+    check("a split, a reverse split and a merger in shares are told for what they did to the shares and the cost", title(early, "AAA")?.title === "AAA split 4 for 1" && /Each share became 4, so you hold 4 times as many at a quarter of the price/.test(title(early, "AAA")!.detail) && title(early, "BBB")?.title === "BBB reverse split 1 for 10" && /paid in cash: \$12\.50, a gain of \$2\.50/.test(title(early, "BBB")!.detail) && title(early, "CCC")?.title === "CCC merged into DDD" && /Their cost, \$2,000\.00, carries over/.test(title(early, "CCC")!.detail), JSON.stringify(early.map((n) => n.title)));
+    check("a cash merger, a mixed one and a symbol change are told, with IBKR's cost beside the app's where they differ", title(late, "EEE")?.title === "EEE bought out for cash" && /a gain of \$300\.00/.test(title(late, "EEE")!.detail) && /IBKR's cost for GGG is \$1,500\.00; the app's lots make it \$1,454\.55/.test(title(late, "FFF")?.detail ?? "") && title(late, "HHH")?.title === "HHH is now III", JSON.stringify(late.map((n) => n.title)));
+    check("only actions within the fortnight are told, so a first statement does not flood Notifications", late.length === 3 && !title(late, "AAA") && corporateActionNotices({ ...caBook, asOf: "2026-09-30" }).length === 0);
+    check("a corporate action asks for no reason: none of its symbols is a new trade, and the notice rides with them", !newTrades(caBook, EMPTY_DECISIONS).some((t) => ["CCC", "DDD", "EEE", "FFF", "GGG", "HHH"].includes(t.symbol)) && tradeNotices(caBook, EMPTY_DECISIONS).filter((n) => n.key.startsWith(CORP_ACTION_PREFIX)).length === 3 && late.every((n) => n.tone === "info" && n.href === "/trades"));
+  }
   const spun = { ...dani, asOf, transactions: [{ date: "2026-10-01", account: "IBKR", kind: "spinoff" as const, symbol: "MBGL", parent: "SPGI", quantity: 9.3973, price: null, amount: 0, currency: "USD" as const }, fill("2026-10-02", "sell", "MBGL", 9.3973), fill("2026-10-02", "sell", "SPGI", 1)] };
   const spunNotices = tradeNotices(spun, EMPTY_DECISIONS);
   check("shares from a spin-off and their sale are told, never asked about; the parent's own sale still asks (Hamza, 27 Dec 2026)", !newTrades(spun, EMPTY_DECISIONS).some((t) => t.symbol === "MBGL") && newTrades(spun, EMPTY_DECISIONS).some((t) => t.symbol === "SPGI") && spunNotices.some((n) => n.key === "spinoff:MBGL:2026-10-01:received" && n.title === "Received 9.3973 MBGL in the SPGI spin-off" && /came with your SPGI shares/.test(n.detail)) && spunNotices.some((n) => n.key === "spinoff:MBGL:2026-10-02:sold" && n.title === "Sold 9.3973 MBGL from the SPGI spin-off" && /no reason is asked/.test(n.detail)), JSON.stringify(spunNotices.map((n) => [n.key, n.title])));

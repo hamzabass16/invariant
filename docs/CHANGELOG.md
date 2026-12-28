@@ -1,5 +1,13 @@
 # Changelog
 
+## 28 Dec 2026 (splits, mergers and symbol changes)
+
+- Splits, reverse splits, stock dividends, mergers (for shares, for cash, or both), symbol changes and write-offs in your IBKR statement's Corporate Actions are now read for what they did. Before, the app treated the shares a split added as nothing and the shares a merger gave you as having no purchase, so a sale after a split showed a large loss, a merged company kept its old lots open, and the new symbol had none.
+- Your lots and average cost now follow them. After a split the shares you bought earlier are counted in today's shares at the split price, with the same total cost and the same purchase days; a reverse split's fraction paid in cash is closed at that cash. A merger in shares carries the cost and the purchase days to the new company; a cash merger closes the lots at the cash paid; a merger for shares and cash splits the cost between the two by IBKR's realised gain, else by the value of each part. A symbol change keeps the lots under the new symbol.
+- On Trades, a fill from before a split shows in today's shares and says how it was traded. A lot a corporate action closed is not counted as a sale in the trade statistics, the win and loss figures or the reviews, and no corporate action asks for a reason.
+- Your own valuation from before a split is read in today's shares, and your record follows a symbol change to the new symbol. Price levels and price triggers are left as you wrote them; the notice gives them in today's shares so you can change them.
+- Each corporate action from the last 14 days of your statement is told on Notifications and in the alerts email: what happened, what it did to your shares and their cost, and any cash with its gain or loss. Older ones are read the same way but not told, so a first statement with a year of them does not flood Notifications. Where IBKR's cost for the shares and the app's lots differ, the notice gives both; Holdings keeps IBKR's. Spin-offs are told as before.
+
 ## 28 Dec 2026 (each holding against your book)
 
 - A methodology can now read, for each listed holding, its beta to your own portfolio and its correlation with it, from the holding's daily closes and your account's value. A rule can then test each holding, for example that a diversifier moves with the book no more than a limit, and Methodology's checks name the holdings past it. A holding with too few closes has no reading, never a zero.
