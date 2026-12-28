@@ -430,6 +430,23 @@ export function flowMoney(v: number, currency: string | null = null): string {
 const pts = (now: number | null, then: number | null | undefined) => (isNum(now) && isNum(then) ? `${now - then >= 0 ? "+" : ""}${(now - then).toFixed(1)} pts y/y` : null);
 const yoy = (g: number | null | undefined) => (isNum(g) ? `${g >= 0 ? "+" : ""}${g.toFixed(1)}% y/y` : null);
 
+/**
+ * The operating expenses as the flow draws them: gross profit less the
+ * operating income that passes through it, plus the costs that go straight
+ * from revenue. Named "Costs and expenses" when no gross profit line is drawn,
+ * since they then hold the cost of revenue too. None without operating income.
+ */
+export function opexTotal(f: IncomeFlow): { name: string; value: number } | null {
+  const r = f.revenue;
+  const keep = (v: number | null): v is number => isNum(v) && v > r * MIN_NODE_SHARE;
+  const g = f.grossProfit;
+  const op = f.operatingIncome;
+  if (!isNum(op) || op <= 0) return null;
+  const viaGross = op - (f.directOperating ?? 0);
+  const value = (keep(g) ? g - viaGross : 0) + (f.directCosts ?? 0);
+  return value > r * MIN_NODE_SHARE ? { name: keep(g) ? "Operating expenses" : "Costs and expenses", value } : null;
+}
+
 /** The nodes and links of a flow, in columns: sources, revenue, gross profit and cost, operating income and expenses, net income and the rest. */
 function graph(f: IncomeFlow, money: (v: number) => string): { nodes: N[]; links: L[]; words: string[] } {
   const nodes: N[] = [];
@@ -463,9 +480,9 @@ function graph(f: IncomeFlow, money: (v: number) => string): { nodes: N[]; links
       nodes.push({ id: "oi", col: 3, name: "Other income", value: f.otherIncome, role: { kind: "profit" }, sub: [] });
     }
     const viaGrossCost = keep(g) ? g - viaGross : 0;
-    const opexTotal = viaGrossCost + (f.directCosts ?? 0);
-    if (opexTotal > r * MIN_NODE_SHARE) {
-      nodes.push({ id: "opex", col: 3, name: keep(g) ? "Operating expenses" : "Costs and expenses", value: opexTotal, role: { kind: "cost" }, sub: [`${((opexTotal / r) * 100).toFixed(1)}% of revenue`] });
+    const opex = opexTotal(f);
+    if (opex) {
+      nodes.push({ id: "opex", col: 3, name: opex.name, value: opex.value, role: { kind: "cost" }, sub: [`${((opex.value / r) * 100).toFixed(1)}% of revenue`] });
       if (viaGrossCost > r * MIN_NODE_SHARE) links.push({ from: "gross", to: "opex", value: viaGrossCost, role: { kind: "cost" } });
       if (keep(f.directCosts)) links.push({ from: "rev", to: "opex", value: f.directCosts, role: { kind: "cost" } });
     }
@@ -673,6 +690,9 @@ export function flowLines(f: IncomeFlow, money: (v: number) => string = (v) => f
   out.push({ label: "Revenue", value: money(r), detail: yoy(f.revenueGrowthPct) });
   if (isNum(f.costOfRevenue)) out.push({ label: "Cost of revenue", value: money(f.costOfRevenue), detail: m(f.costOfRevenue) });
   if (isNum(f.grossProfit)) out.push({ label: "Gross profit", value: money(f.grossProfit), detail: [m(f.grossProfit).replace("of revenue", "margin"), pts((f.grossProfit / r) * 100, f.before?.grossMarginPct)].filter(Boolean).join(", ") });
+  // The total the chart draws, then its own lines under it, so a company that files no split still shows it.
+  const opex = opexTotal(f);
+  if (opex) out.push({ label: opex.name, value: money(opex.value), detail: m(opex.value) });
   for (const p of f.opex) out.push({ label: p.name, value: money(p.value), detail: [m(p.value), yoy(p.growthPct ?? null)].filter(Boolean).join(", ") });
   if (isNum(f.operatingIncome)) out.push({ label: "Operating income", value: money(f.operatingIncome), detail: [m(f.operatingIncome).replace("of revenue", "margin"), pts((f.operatingIncome / r) * 100, f.before?.operatingMarginPct)].filter(Boolean).join(", ") });
   if (isNum(f.taxExpense)) out.push({ label: "Tax", value: money(f.taxExpense), detail: null });

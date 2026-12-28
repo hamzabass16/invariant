@@ -1,5 +1,9 @@
 # Changelog
 
+## 28 Dec 2026 (operating expenses in the income table)
+
+- The Table row under "Where the revenue went" now lists the operating expenses' total, as the chart draws it, between gross profit and operating income. A company that does not split its expenses, such as Mastercard, used to show no line for them in the table; it now shows the total and its share of revenue. Where the company files the split (research and development, sales and marketing and so on), those lines follow the total as before, so nothing is counted twice. With no gross profit line the total is called Costs and expenses, the chart's own name. The same line reaches the earnings report's page and PDF.
+
 ## 28 Dec 2026 (spin-off sales logged for you)
 
 - When you sell shares that came in a spin-off within 30 days of receiving them, Invariant now logs the sale on your Decision Log itself, as a spin-off disposal that names the company they came with. You have nothing to fill in, and you can edit or remove the entry like any other. Notifications says the sale was logged. A sale that already has an entry, from you or your agent, is never logged a second time, and sales from before this change are left as they are.
