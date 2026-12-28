@@ -174,7 +174,11 @@ export function marketSections(m: Methodology | null): Extract<Section, { kind: 
 export function readsSeriesOnly(m: Methodology | null, s: Section): boolean {
   if (s.kind !== "figures" || !s.figures.length) return false;
   const byId = new Map((m?.figures ?? []).map((f) => [f.id, f]));
-  return s.figures.every((id) => byId.get(id)?.expr.op === "series");
+  // A statistic read for each holding is a list by holding, not a return or risk tile: it is left to readsByHolding.
+  return s.figures.every((id) => {
+    const f = byId.get(id);
+    return f?.expr.op === "series" && (!f.by || f.by === "date");
+  });
 }
 
 /**

@@ -23,7 +23,7 @@ import { z } from "zod";
 import { whyNoClass } from "@/lib/class-register";
 import type { Book } from "@/lib/holdings";
 import { COMPARATORS, DIMENSION_FIELD, FIELDS, FUNDAMENTAL_FIELDS, PANEL_IDS, PANELS, PRACTICES, evalCtx, fieldAvailable, inputsFor, type EvalCtx, type FieldId, type PanelId } from "@/lib/ontology";
-import { classFilters, classifier, classNeeds, classSchema, computeExpr, figureSchema, formatUnit, needsWords, runTest, testWords, type ClassDef, type Expr, type Figure, type MeasureSpec, type Needs, type Point, type Result, type TestOutcome } from "@/lib/recipes";
+import { classFilters, classifier, classNeeds, classSchema, computeExpr, figureSchema, formatUnit, needsWords, runTest, SERIES_EACH_HOLDING, testWords, type ClassDef, type Expr, type Figure, type MeasureSpec, type Needs, type Point, type Result, type TestOutcome } from "@/lib/recipes";
 import { INPUTS, type InputId, type Module, type ProfileId } from "@/lib/setup";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -184,6 +184,8 @@ export function fieldsRead(f: Figure): FieldId[] {
   if (f.expr.op === "series") {
     out.add(f.expr.of === "nav" ? "nav_series" : f.expr.of === "holdings" ? "holding_closes" : "benchmark_series");
     if (f.expr.vs) out.add(f.expr.vs === "nav" ? "nav_series" : "benchmark_series");
+    // Each holding against the book reads the account's own series beside the closes.
+    if (SERIES_EACH_HOLDING.includes(f.expr.stat)) out.add("nav_series");
     return [...out];
   }
   for (const t of termsOf(f)) {

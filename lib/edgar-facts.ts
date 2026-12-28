@@ -1024,8 +1024,11 @@ const FIELD_READS: Partial<Record<FundamentalField, (Flow | Balance)[]>> = {
   fcf_conversion: ["cfo", "capex", "netIncome"],
   fcf_conversion_fy: ["cfo", "capex", "netIncome"],
   working_capital_swing_pct: ["assetsCurrent", "liabilitiesCurrent", "cash", "netIncome"],
+  gross_margin_change_pts: ["grossProfit", "costOfRevenue"],
+  fcf_conversion_change: ["cfo", "capex", "netIncome"],
   fcf_per_share_growth_pct: ["cfo", "capex"],
   roic_pct: ["operatingIncome", "equity", "debt"],
+  roic_change_pts: ["operatingIncome", "equity", "debt"],
   net_debt: ["debt", "cash"],
   cash_to_debt_pct: ["debt", "cash"],
   net_debt_to_ebitda: ["debt", "cash", "operatingIncome", "da"],
@@ -1063,7 +1066,7 @@ export function fundamentalsOf(t: FactsTable, price: number | null = null, price
   }
   for (const s of t.splits) notes.push(`per-share figures filed before ${s.filed} are on today's share count (a ${s.factor >= 1 ? `${s.factor}-for-1` : `1-for-${Math.round(1 / s.factor)}`} split)`);
   if (t.basis === "none") {
-    for (const f of ["revenue_growth_pct", "gross_margin_pct", "fcf_margin_pct", "fcf_conversion", "fcf_conversion_fy", "working_capital_swing_pct", "fcf_conversion_operating", "nonoperating_share_of_net_income_pct", "interest_cover", "interest_cover_net", "net_interest_expense", "cash_to_debt_pct", "net_debt", "loans_to_equity", "roic_pct", "invested_capital", "roic_ex_goodwill_pct", "goodwill_share_of_capital_pct", "operating_margin_pct", "operating_margin_change_pts", "net_debt_to_ebitda", "operating_leverage", "fcf_per_share_growth_pct", "eps_growth_pct", "pe_ratio", "forward_pe", "ps_ratio", "forward_ps", "pfcf_ratio", "forward_pfcf", "implied_growth_pct", "dividend_yield_pct", "payout_ratio_pct", "capital_returned_pct", "altman_z", "market_cap"] as const) miss(f, "no revenue or net income for a quarter or a year in the filings");
+    for (const f of ["revenue_growth_pct", "gross_margin_pct", "fcf_margin_pct", "fcf_conversion", "fcf_conversion_fy", "working_capital_swing_pct", "gross_margin_change_pts", "fcf_conversion_change", "roic_change_pts", "fcf_conversion_operating", "nonoperating_share_of_net_income_pct", "interest_cover", "interest_cover_net", "net_interest_expense", "cash_to_debt_pct", "net_debt", "loans_to_equity", "roic_pct", "invested_capital", "roic_ex_goodwill_pct", "goodwill_share_of_capital_pct", "operating_margin_pct", "operating_margin_change_pts", "net_debt_to_ebitda", "operating_leverage", "fcf_per_share_growth_pct", "eps_growth_pct", "pe_ratio", "forward_pe", "ps_ratio", "forward_ps", "pfcf_ratio", "forward_pfcf", "implied_growth_pct", "dividend_yield_pct", "payout_ratio_pct", "capital_returned_pct", "altman_z", "market_cap"] as const) miss(f, "no revenue or net income for a quarter or a year in the filings");
   } else {
     if (t.basis === "annual") notes.push(`figures are for ${t.period} against the year before: the company files no quarterly reports with the SEC`);
     const rev = ttm.revenue;
@@ -1077,6 +1080,10 @@ export function fundamentalsOf(t: FactsTable, price: number | null = null, price
       if (t.concept.costOfRevenue === INVENTORIES_EXPENSED.names[0]) notes.push("gross_margin_pct: revenue less the cost of inventories recognised as an expense; the filings report no cost of sales or gross profit line, so costs outside inventories are not taken out");
       else if (t.derived.some((d) => d.startsWith("gross profit"))) notes.push("gross_margin_pct: gross profit is revenue less cost of revenue; the filings report no gross profit line");
     }
+    // The trend: the margin against the same twelve months a year before, so a margin widening or narrowing is read, not only its level.
+    const priorGm = ratio(priorTtm.grossProfit, priorTtm.revenue);
+    if (gm === null || priorGm === null) miss("gross_margin_change_pts", "gross profit or revenue is not reported for both periods");
+    else values.gross_margin_change_pts = (gm - priorGm) * 100;
     // Free cash flow is cash from operations less purchases of property, equipment and intangibles (a filer with no intangibles line buys none).
     const fcf = ttm.cfo === null || ttm.capex === null ? null : ttm.cfo - ttm.capex - (ttm.intangiblesPurchases ?? 0);
     const priorFcf = priorTtm.cfo === null || priorTtm.capex === null ? null : priorTtm.cfo - priorTtm.capex - (priorTtm.intangiblesPurchases ?? 0);
@@ -1087,6 +1094,9 @@ export function fundamentalsOf(t: FactsTable, price: number | null = null, price
     const conv = ratio(fcf, ttm.netIncome);
     if (conv === null || (ttm.netIncome ?? 0) <= 0) miss("fcf_conversion", fcf === null ? "free cash flow cannot be derived" : "net income is not positive");
     else values.fcf_conversion = conv;
+    const priorConv = ratio(priorFcf, priorTtm.netIncome);
+    if (conv === null || priorConv === null || (ttm.netIncome ?? 0) <= 0 || (priorTtm.netIncome ?? 0) <= 0) miss("fcf_conversion_change", fcf === null || priorFcf === null ? "free cash flow cannot be derived for both periods" : "net income is not positive in both periods");
+    else values.fcf_conversion_change = conv - priorConv;
     // The same on the latest full fiscal year alone, for when the trailing twelve months carry a working-capital swing.
     const lastYear = t.years.at(-1);
     const yearly = (k: Flow) => (lastYear === undefined ? null : (t.annual[k][lastYear] ?? null));
@@ -1194,6 +1204,25 @@ export function fundamentalsOf(t: FactsTable, price: number | null = null, price
       else if (invested - acquired <= 0) miss("roic_ex_goodwill_pct", "invested capital less goodwill and intangibles is not positive");
       else values.roic_ex_goodwill_pct = ((ttm.operatingIncome * (1 - TAX_RATE)) / (invested - acquired)) * 100;
     }
+    // ROIC a year apart, both ends on the balances at the latest equity date and a year before it, so one line reported at one date and not the other is no trend.
+    const roicNowQ = equity?.quarter ?? null;
+    const roicThenQ = roicNowQ === null ? null : yearBack(roicNowQ);
+    const investedAt = (q: string): number | null => {
+      const eq = t.balances.equity[q];
+      if (eq === undefined) return null;
+      const b = (k: Balance) => t.balances[k][q] ?? 0;
+      const own = eq + (equityIncludesMinority ? 0 : b("minorityInterest"));
+      const debtAt = q in t.balances.debt ? b("debt") + (debtIsNoncurrent ? b("shortTermDebt") : 0) : b("shortTermDebt");
+      return own + debtAt + b("financeLeases") - b("cash") - b("marketableSecurities");
+    };
+    const roicUneven = roicNowQ !== null && roicThenQ !== null && (["debt", "shortTermDebt", "financeLeases", "cash", "marketableSecurities", "minorityInterest"] as const).find((k) => (roicNowQ in t.balances[k]) !== (roicThenQ in t.balances[k]));
+    const investedNow = roicNowQ === null ? null : investedAt(roicNowQ);
+    const investedThen = roicThenQ === null ? null : investedAt(roicThenQ);
+    if (ttm.operatingIncome === null || priorTtm.operatingIncome === null) miss("roic_change_pts", "operating income is not reported for both periods");
+    else if (investedNow === null || investedThen === null) miss("roic_change_pts", "equity is not reported at the latest balance and a year before it");
+    else if (roicUneven) miss("roic_change_pts", `${LABEL[roicUneven].toLowerCase()} is reported at one of the two balances and not the other`);
+    else if (investedNow <= 0 || investedThen <= 0) miss("roic_change_pts", "invested capital is not positive at both balances");
+    else values.roic_change_pts = ((ttm.operatingIncome * (1 - TAX_RATE)) / investedNow - (priorTtm.operatingIncome * (1 - TAX_RATE)) / investedThen) * 100;
     const ebitda = ttm.operatingIncome === null || ttm.da === null ? null : ttm.operatingIncome + ttm.da;
     if (ebitda === null || ebitda <= 0 || totalDebt === null) miss("net_debt_to_ebitda", ebitda === null ? "operating income or depreciation is not reported" : totalDebt === null ? "no debt concept reported" : "EBITDA is not positive");
     else values.net_debt_to_ebitda = (totalDebt - (cash?.value ?? 0)) / ebitda;

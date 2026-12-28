@@ -122,7 +122,7 @@ check("dividend yield", near(v.dividend_yield_pct, 0.8), String(v.dividend_yield
 check("payout ratio", near(v.payout_ratio_pct, 19.231), String(v.payout_ratio_pct));
 check("five-year dividend growth", near(v.dividend_growth_5y_pct, 9.856), String(v.dividend_growth_5y_pct));
 check("years of raises", v.dividend_years_raised === 5, String(v.dividend_years_raised));
-check("the only notes say which unreported lines were read as none", f.notes.length === 5 && f.notes.every((n) => /read as none|no goodwill|^altman_z: current assets|^working_capital_swing_pct: current assets/.test(n)), f.notes.join("; "));
+check("the only notes say which unreported lines were read as none", f.notes.length === 6 && f.notes.every((n) => /read as none|no goodwill|^altman_z: current assets|^working_capital_swing_pct: current assets|^roic_change_pts: equity is not reported/.test(n)), f.notes.join("; "));
 const noPrice = fundamentalsOf(t, null);
 check("without a price the P/E is null with a reason", noPrice.values.pe_ratio === null && noPrice.notes.some((n) => /pe_ratio.*price/.test(n)), noPrice.notes.join("; "));
 const thin = factsTable({ cik: 1, entityName: "Thin Co", facts: { "us-gaap": { Revenues: { units: { USD: [{ end: "2025-12-31", val: 10, frame: "CY2025" }] } } } } });
@@ -258,6 +258,36 @@ check("a filer reporting no current assets has no working-capital swing, and say
   check("a line reported at one balance and not the other is no swing, and says why", uneven.values.working_capital_swing_pct === null && uneven.notes.some((n) => /^working_capital_swing_pct: short-term debt is reported at one/i.test(n)), uneven.notes.filter((n) => n.startsWith("working_capital")).join("; "));
   const loss = fundamentalsOf(swingCo(-20e6, { 2024: 20e6, 2025: 50e6 }));
   check("with a loss there is no swing share and no last-year conversion, each saying why", loss.values.working_capital_swing_pct === null && loss.values.fcf_conversion_fy === null && loss.notes.some((n) => /^fcf_conversion_fy: net income for the last fiscal year is not positive/.test(n)), loss.notes.filter((n) => /^(fcf_conversion_fy|working_capital)/.test(n)).join("; "));
+  // The year-on-year trend beside each level: gross margin, FCF conversion and ROIC against the twelve months before.
+  const trendCo = (debt: Record<string, number>) =>
+    fundamentalsOf(
+      factsTable({
+        cik: 22,
+        entityName: "Trend Co (fictional)",
+        facts: {
+          "us-gaap": {
+            ...yearly("Revenues", { 2024: 1000e6, 2025: 1200e6 }),
+            ...yearly("GrossProfit", { 2024: 400e6, 2025: 540e6 }),
+            ...yearly("OperatingIncomeLoss", { 2024: 150e6, 2025: 200e6 }),
+            ...yearly("NetIncomeLoss", { 2024: 100e6, 2025: 150e6 }),
+            ...yearly("NetCashProvidedByUsedInOperatingActivities", { 2024: 130e6, 2025: 200e6 }),
+            ...yearly("PaymentsToAcquirePropertyPlantAndEquipment", { 2024: 30e6, 2025: 20e6 }),
+            ...atYearEnd("StockholdersEquity", { 2024: 800e6, 2025: 900e6 }),
+            ...atYearEnd("CashAndCashEquivalentsAtCarryingValue", { 2024: 100e6, 2025: 200e6 }),
+            ...atYearEnd("LongTermDebt", debt),
+          },
+        },
+      }),
+    );
+  // Gross margin 40% to 45%; FCF conversion 100/100 to 180/150; ROIC 150 x 0.79 over 1,000 to 200 x 0.79 over 1,000 (equity plus 300 of debt less cash).
+  const trend = trendCo({ 2024: 300e6, 2025: 300e6 });
+  check("the gross margin's change on a year, in points", near(trend.values.gross_margin_change_pts, 5), String(trend.values.gross_margin_change_pts));
+  check("FCF conversion's change on a year: 1.2 against 1.0", near(trend.values.fcf_conversion_change, 0.2), String(trend.values.fcf_conversion_change));
+  check("ROIC's change on a year, each end on its own balance: 15.8% against 11.85%", near(trend.values.roic_change_pts, 3.95), String(trend.values.roic_change_pts));
+  const trendUneven = trendCo({ 2025: 300e6 });
+  check("debt reported at one balance and not the other is no ROIC trend, and says why", trendUneven.values.roic_change_pts === null && trendUneven.notes.some((n) => /^roic_change_pts: debt is reported at one/i.test(n)), trendUneven.notes.filter((n) => n.startsWith("roic_change")).join("; "));
+  const trendLoss = fundamentalsOf(swingCo(-20e6, { 2024: 20e6, 2025: 50e6 }));
+  check("a year with a loss has no FCF conversion trend, and says why", trendLoss.values.fcf_conversion_change === null && trendLoss.notes.some((n) => /^fcf_conversion_change: net income is not positive in both periods/.test(n)), trendLoss.notes.filter((n) => n.startsWith("fcf_conversion_change")).join("; "));
 }
 // A company that moved from "Revenues" to the newer concept keeps every year, and a Jan-ending fiscal year lands in the year it mostly covers.
 const moved = factsTable({

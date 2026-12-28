@@ -1,5 +1,13 @@
 # Changelog
 
+## 28 Dec 2026 (each holding against your book)
+
+- A methodology can now read, for each listed holding, its beta to your own portfolio and its correlation with it, from the holding's daily closes and your account's value. A rule can then test each holding, for example that a diversifier moves with the book no more than a limit, and Methodology's checks name the holdings past it. A holding with too few closes has no reading, never a zero.
+
+## 28 Dec 2026 (trends on a year: gross margin, FCF conversion and ROIC)
+
+- A methodology can now test whether a holding's gross margin, FCF conversion and return on invested capital are improving, not only where they stand: three new figures from the filings, Gross margin change and ROIC change in points and FCF conversion change, each the trailing twelve months against the twelve months before. A figure the filings cannot give for both periods says why, never zero.
+
 ## 28 Dec 2026 (change what an agent's key may do)
 
 - On Account settings, Agents, each live key has Change what it may do: tick or untick its permissions and save. The key stays the same, so your agent keeps its connection and needs no new key. Once saved you get a short message to send the agent, saying it is already connected, what it was given or lost, and the new tools; the key is never in it. The key your alerts go through keeps Read alerts and Confirm alerts delivered until you choose another way under How alerts reach you.

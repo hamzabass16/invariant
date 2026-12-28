@@ -12,7 +12,7 @@ import { z } from "zod";
 
 import { bookSchema, type Book } from "../lib/holdings";
 import { navIndex } from "../lib/performance";
-import { benchmarksOf } from "../lib/screens";
+import { benchmarksOf, readsSeriesOnly } from "../lib/screens";
 import { classWaiting, computeFigure, contextFor, dashboardFor, draftSchema, evaluate, fieldsRead, findingCounts, graph, methodologySchema, starter, without, type Methodology } from "../lib/methodology";
 import { FIELD_IDS, FIELDS, describeOntology, evalCtx, fieldAvailable } from "../lib/ontology";
 import { applyRecords, dashboardWith, DEFAULT_PREFERENCES, moveNav, orderNav } from "../lib/preferences";
@@ -271,6 +271,29 @@ check("a figure over the holdings together reads their closes, not a benchmark",
 check("of: holdings is never asked of the market feed as a benchmark", (() => { const m = methodologySchema.parse({ ...mInd, figures: [...mInd.figures, { id: "co", label: "x", unit: "ratio", view: "tile", expr: { op: "series", stat: "avg_correlation", of: "holdings", period: "1y" } }] }); return !benchmarksOf(m).includes("holdings"); })());
 check("the average correlation reads in words", exprWords({ op: "series", stat: "avg_correlation", of: "holdings", period: "1y" }) === "average correlation between the holdings over the last year");
 check("the ontology describes the holdings' statistics", describeOntology().includes("avg_correlation") && describeOntology().includes("first_component_share") && describeOntology().includes("holding_closes"));
+// Each holding against the book: AAA moves as the account does, BBB twice as far, CCC apart from it, DDD has too few closes.
+const bookOf = (closes: Record<string, { date: string; value: number }[]>, nav = pathOf(zig)) => {
+  const seed = ctxInd.book.holdings[0];
+  const holdings = ["AAA", "BBB", "CCC", "DDD"].map((symbol, i) => ({ ...seed, id: `vs-${i}`, symbol, assetClass: "equity" as const }));
+  return { ...ctxInd, book: { ...ctxInd.book, holdings, transactions: [], series: { ...ctxInd.book.series!, nav, holdings: closes } } };
+};
+const vsBook = { AAA: pathOf(zig), BBB: pathOf((i) => 2 * zig(i)), CCC: pathOf(zag), DDD: pathOf(zig).slice(-5) };
+const eachVs = (stat: "beta_to_book" | "correlation_to_book", ctx = bookOf(vsBook), inputs: Parameters<typeof computeExpr>[3] = BOTH) => computeExpr({ op: "series", stat, of: "holdings", period: "3m" }, "ratio", ctx, inputs, "symbol");
+const valueOf = (r: ReturnType<typeof eachVs>, symbol: string) => (r.kind === "series" ? (r.points.find((p) => p.key === symbol)?.value ?? null) : null);
+const betas = eachVs("beta_to_book");
+check("each holding's beta to the book: 1 moving with it, 2 moving twice as far, 0 moving apart", near(valueOf(betas, "AAA"), 1, 1e-9) && near(valueOf(betas, "BBB"), 2, 1e-9) && near(valueOf(betas, "CCC"), 0, 1e-9), JSON.stringify(betas.kind === "series" ? betas.points : betas));
+const corrs = eachVs("correlation_to_book");
+check("each holding's correlation with the book: 1 for both that move with it, 0 for the one apart", near(valueOf(corrs, "AAA"), 1, 1e-9) && near(valueOf(corrs, "BBB"), 1, 1e-9) && near(valueOf(corrs, "CCC"), 0, 1e-9));
+check("a holding with too few closes beside the book has no reading, never a zero", corrs.kind === "series" && corrs.points.some((p) => p.key === "DDD" && p.value === null));
+const vsRule = runTest({ expr: { op: "series", stat: "correlation_to_book", of: "holdings", period: "3m" }, unit: "ratio", is: "lte", limit: 0.5, each: "symbol" }, bookOf(vsBook), BOTH);
+check("a rule on each holding's correlation names the ones that move with the book", vsRule.status === "fail" && same(vsRule.worst.map((p) => p.key).sort(), ["AAA", "BBB"]) && vsRule.tested === 3, JSON.stringify(vsRule));
+const noNav = eachVs("beta_to_book", bookOf(vsBook, []), []);
+check("with no account series the figure waits for it, naming it", noNav.kind === "series" && !noNav.points.length && noNav.needs.some((n) => n.field === "nav_series"));
+check("each holding against the book needs of: holdings and by: symbol", !figureSchema.safeParse({ id: "x", label: "x", unit: "ratio", view: "table", expr: { op: "series", stat: "beta_to_book", of: "holdings", period: "1y" } }).success && !figureSchema.safeParse({ id: "x", label: "x", unit: "ratio", view: "table", by: "symbol", expr: { op: "series", stat: "beta_to_book", of: "nav", period: "1y" } }).success && figureSchema.safeParse({ id: "x", label: "x", unit: "ratio", view: "table", by: "symbol", expr: { op: "series", stat: "correlation_to_book", of: "holdings", period: "1y" } }).success);
+const vsFigure = figureSchema.parse({ id: "vs", label: "Correlation to the book", unit: "ratio", view: "table", by: "symbol", expr: { op: "series", stat: "correlation_to_book", of: "holdings", period: "1y" } });
+check("each holding against the book reads the closes and the account's series", same([...fieldsRead(vsFigure)].sort(), ["holding_closes", "nav_series"]));
+check("a list by holding is not drawn as Performance's return and risk tiles", (() => { const m = methodologySchema.parse({ ...mInd, figures: [...mInd.figures, vsFigure] }); return !readsSeriesOnly(m, { kind: "figures", label: "x", figures: ["vs"] } as Parameters<typeof readsSeriesOnly>[1]); })());
+check("each holding against the book reads in words and the ontology describes it", exprWords({ op: "series", stat: "beta_to_book", of: "holdings", period: "1y" }) === "beta of each holding to the account's value over the last year" && describeOntology().includes("correlation_to_book"));
 const betaQqq = computeExpr({ op: "series", stat: "beta", of: "nav", vs: "QQQ", period: "1y" }, "ratio", ctxInd, BOTH);
 check("beta against a benchmark the book lacks waits, naming it", betaQqq.kind === "scalar" && betaQqq.value === null && betaQqq.needs.some((n) => n.field === "benchmark_series" && n.inputs === null && n.label.includes("QQQ")));
 check("a series figure reads the series fields", same(fieldsRead(fig(mInd, "beta-spy")), ["nav_series", "benchmark_series"]));
@@ -295,6 +318,7 @@ check("top needs a field", !figureSchema.safeParse({ id: "x", label: "x", unit: 
 check("the ontology describes series statistics and top", describeOntology().includes("growth_of_100") && describeOntology().includes("top: N"));
 // FCF conversion must also pass on the last fiscal year when working capital swings by more than a fifth of net income (self-fix gap:5b5b030335f56207).
 check("the ontology names the last fiscal year's FCF conversion and the working-capital swing", describeOntology().includes("fcf_conversion_fy") && describeOntology().includes("working_capital_swing_pct") && FIELDS.working_capital_swing_pct.object === "holdings");
+check("the ontology names the year-on-year trends of gross margin, FCF conversion and ROIC", (["gross_margin_change_pts", "fcf_conversion_change", "roic_change_pts"] as const).every((id) => describeOntology().includes(id) && FIELDS[id].object === "holdings"));
 {
   const backed = classSchema.parse({ id: "backed", label: "Cash-backed", minimumShare: 100, criteria: [{ field: "fcf_conversion", is: "gte", value: 1 }, { field: "fcf_conversion_fy", is: "gte", value: 1, given: [{ field: "working_capital_swing_pct", is: "gt", value: 20 }] }] });
   const ctxWc = contextFor(dani, today, null);
