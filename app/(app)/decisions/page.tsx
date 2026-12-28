@@ -10,6 +10,7 @@ import { PageBody } from "@/components/ui/page-body";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusPill } from "@/components/ui/status";
 import { DECISION_KINDS, DECISION_LABEL, decisionsFor, outcomeWords, sortedDecisions, type Decision, type DecisionKind } from "@/lib/decisions";
+import { SPINOFF_DISPOSAL_PREFIX } from "@/lib/alerts";
 import { deriveScreens } from "@/lib/screen-data";
 import { localDay, longDate } from "@/lib/time";
 import { screen } from "@/lib/workspace";
@@ -39,7 +40,7 @@ function Entry({ d }: { d: Decision }) {
             {d.symbol ? <span className="data text-footnote text-text-secondary">{d.symbol}</span> : null}
             {d.action ? <StatusPill tone="ok">{outcomeWords(d.action)}</StatusPill> : null}
             {d.via === "claude" ? <span className="text-caption text-text-tertiary">Written by your Claude</span> : null}
-            {d.via === "app" ? <span className="text-caption text-text-tertiary">Filed by the app from your trigger</span> : null}
+            {d.via === "app" ? <span className="text-caption text-text-tertiary">{d.action?.on.startsWith(SPINOFF_DISPOSAL_PREFIX) ? "Filed by the app as a spin-off disposal" : "Filed by the app from your trigger"}</span> : null}
             {d.via === "agent" ? <span className="text-caption text-text-tertiary">Filed by {d.agent ?? "your agent"} with your yes</span> : null}
           </div>
           <p className="mt-1 text-body font-medium">{d.title}</p>

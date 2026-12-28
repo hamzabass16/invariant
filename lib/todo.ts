@@ -164,10 +164,10 @@ export function todoFor(src: TodoSource): TodoItem[] {
       out.push({ key: `class:${symbol}`, group: "now", title: `Classify ${symbol}`, why, done: waiting.length ? `${symbol} placed by a class once its figures are read.` : `A class whose criteria ${symbol} meets, or a decision on it in the Decision Log.`, section: classSection, symbol, date: null, href: waiting.length && waiting.every((n) => n.inputs === null) ? "/setup" : holdingHref(symbol), act: waiting.length ? null : "vote", reading: null, decision: null });
     }
   }
-  // Now: sales in the last year with no Decision Log entry. Shares that came in a spin-off were never chosen, so selling them asks for no entry.
+  // Now: sales in the last year with no Decision Log entry. Shares that came in a spin-off were never chosen, so selling them within 30 days asks for no entry; a later sale asks like any other.
   const saleRule = m.rules.find((r) => !r.test && /\b(sale|sell|sold|exit)\b/i.test(r.text)) ?? null;
   const sales = new Map<string, { symbol: string; date: string }>();
-  for (const f of fillsOf(book)) if (f.side === "sell" && f.spunOffFrom === undefined) sales.set(`${f.symbol.toUpperCase()}:${f.date}`, { symbol: f.symbol.toUpperCase(), date: f.date });
+  for (const f of fillsOf(book)) if (f.side === "sell" && !f.spunOffExempt) sales.set(`${f.symbol.toUpperCase()}:${f.date}`, { symbol: f.symbol.toUpperCase(), date: f.date });
   for (const sale of sales.values()) {
     if (daysBetween(sale.date, today) > 365 || saleLogged(decisions, sale.symbol, sale.date)) continue;
     out.push({ key: `sale:${sale.symbol}:${sale.date}`, group: "now", title: `Log the sale of ${sale.symbol} on ${sale.date}`, why: saleRule ? `${saleRule.text} (${saleRule.section}). No entry names ${sale.symbol} within a week of the sale.` : `No Decision Log entry names ${sale.symbol} within a week of the sale.`, done: "An entry dated within a week of the sale, with the reason and the vote.", section: saleRule?.section ?? null, symbol: sale.symbol, date: null, href: `/decisions?kind=trade&symbol=${encodeURIComponent(sale.symbol)}&title=${encodeURIComponent(`Sold ${sale.symbol}`)}`, act: "log", reading: null, decision: null });

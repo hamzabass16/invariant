@@ -5,7 +5,7 @@ import { calendarFoundSchema, foundEvents, FOUND_PREFIX } from "@/lib/calendar-a
 import { econNotices } from "@/lib/econ-calendar";
 import { licensedOnly } from "@/lib/licences";
 import { econReachWords } from "@/lib/econ-exposure";
-import { alertsEmail, alertsFileSchema, BROKER_PREFIX, CUSTOM_AGENT_PREFIX, levelNotices, markEmailed, reconcile, toEmail, tradeWords, triggerReasons, triggerReasonText, VALUATION_LOW_PREFIX, valuationLowNotices, type AlertItem, type AlertsEmail, type AlertsFile } from "@/lib/alerts";
+import { alertsEmail, alertsFileSchema, BROKER_PREFIX, CUSTOM_AGENT_PREFIX, levelNotices, markEmailed, reconcile, spinoffDisposals, spinoffDisposalText, spinoffDisposalTitle, toEmail, tradeWords, triggerReasons, triggerReasonText, VALUATION_LOW_PREFIX, valuationLowNotices, type AlertItem, type AlertsEmail, type AlertsFile } from "@/lib/alerts";
 import { composeBook } from "@/lib/compose-book";
 import { decisionId, decisionSchema, decisionsFileSchema, withDecision, type DecisionsFile } from "@/lib/decisions";
 import { filingsFileSchema, type FilingsFile } from "@/lib/filings";
@@ -93,7 +93,9 @@ export async function checkAlerts(vault: Vault, email: string | null, now: Date 
   if (!rawBook) throw new SyncError("No figures have arrived yet, so there is nothing to check.", "no book in vault");
   const book = composeBook(rawBook, { records: records ?? EMPTY_RECORDS, filings, research, markets: await feed, methodology: setup.methodology })!;
   // A new trade behind which exactly one of the person's own triggers fired has that trigger as its reason, filed before the notices are read so the trade asks nothing (Hamza, 11 Dec 2026).
-  const decisions = keptDecisions === undefined ? null : await fileTriggerReasons(vault, book, keptDecisions, prev, records?.bySymbol ?? {}, nowIso);
+  const reasoned = keptDecisions === undefined ? null : await fileTriggerReasons(vault, book, keptDecisions, prev, records?.bySymbol ?? {}, nowIso);
+  // A sale of spin-off shares within 30 days of their arrival is logged by the app as a spin-off disposal (Hamza, 27 Dec 2026: "Yes, log them itself").
+  const decisions = keptDecisions === undefined ? null : await fileSpinoffDisposals(vault, book, reasoned, nowIso);
   // One methodology per portfolio: the whole book is read with none, and each portfolio's own rules add their notices under its name.
   const each = portfolios?.mode === "each" ? portfolios : null;
   const m = each ? null : setup.methodology;
@@ -241,6 +243,35 @@ async function fileTriggerReasons(vault: Vault, book: Book, decisions: Decisions
   }
   await vault.writeJson("decisions", decisionsFileSchema.parse(file));
   console.log(`[alerts] trade reasons filed from triggers: ${found.length}`);
+  return file;
+}
+
+/**
+ * Files each new sale of spin-off shares made within 30 days of their
+ * arrival as a "spin-off disposal" entry marked as the app's, naming the
+ * company they came with; the person edits or removes it on the Decision
+ * Log. A sale that already has an entry is left alone (`spinoffDisposals`).
+ */
+async function fileSpinoffDisposals(vault: Vault, book: Book, decisions: DecisionsFile | null, nowIso: string): Promise<DecisionsFile | null> {
+  const found = spinoffDisposals(book, decisions);
+  if (!found.length) return decisions;
+  let file = decisions;
+  for (const d of found) {
+    const entry = decisionSchema.parse({
+      id: decisionId(file, d.date),
+      date: d.date,
+      kind: "trade",
+      symbol: /^[A-Z0-9.\-]{1,40}$/.test(d.symbol) ? d.symbol : null,
+      title: spinoffDisposalTitle(d).slice(0, 120),
+      text: spinoffDisposalText(d).slice(0, 4000),
+      filedAt: nowIso,
+      action: { on: d.key, outcome: "sell", targetPct: null, by: null, votedClass: null, reading: null },
+      via: "app",
+    });
+    file = withDecision(file, entry, nowIso);
+  }
+  await vault.writeJson("decisions", decisionsFileSchema.parse(file));
+  console.log(`[alerts] spin-off disposals filed: ${found.length}`);
   return file;
 }
 

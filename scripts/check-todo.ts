@@ -86,6 +86,8 @@ const spun: Book = { ...dani, transactions: [...dani.transactions, { date: "2026
 const spunTitles = titles(todo(hcmp, spun));
 check("selling shares that came in a spin-off asks for no entry (Hamza, 27 Dec 2026)", !spunTitles.includes("Log the sale of MBGL on 2026-07-02"), JSON.stringify(spunTitles.filter((t) => /MBGL/.test(t))));
 check("once shares of it are bought, a sale of it is an ordinary one", spunTitles.includes("Log the sale of MBGL on 2026-09-02"));
+const spunLate: Book = { ...dani, transactions: [...dani.transactions, { date: "2026-07-01", account: "IBKR", kind: "spinoff", symbol: "MBGL", parent: "SPGI", quantity: 9.3973, price: null, amount: 0, currency: "USD" }, { date: "2026-08-10", account: "IBKR", kind: "sell", symbol: "MBGL", quantity: 9.3973, price: 60, amount: 563.84, currency: "USD" }] };
+check("a sale of spin-off shares more than 30 days after they came asks for an entry like any other (coordinator, 28 Dec 2026)", titles(todo(hcmp, spunLate)).includes("Log the sale of MBGL on 2026-08-10"));
 
 // --- Decisions answer items --------------------------------------------------------
 const item = (over: Partial<TodoItem>): TodoItem => ({ key: "cap:AAPL", group: "now", title: "Bring AAPL within its 35% cap", why: "40% now.", done: "", section: "1.1", symbol: "AAPL", date: null, href: "/holdings/AAPL", act: "trim", reading: null, decision: null, ...over });

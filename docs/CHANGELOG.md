@@ -1,5 +1,11 @@
 # Changelog
 
+## 28 Dec 2026 (spin-off sales logged for you)
+
+- When you sell shares that came in a spin-off within 30 days of receiving them, Invariant now logs the sale on your Decision Log itself, as a spin-off disposal that names the company they came with. You have nothing to fill in, and you can edit or remove the entry like any other. Notifications says the sale was logged. A sale that already has an entry, from you or your agent, is never logged a second time, and sales from before this change are left as they are.
+- A sale of spin-off shares more than 30 days after you received them now asks for a reason on Notifications and in the to-do list, and counts in the reasoned-trade score, the planned-trade share and the post-mortems like any other sale. The notice, Trades and the company's Trades page still say which spin-off the shares came from. The 30 days is fixed in the app for now.
+- The IBKR Flex guide on Setup now says, in the step where you tick the sections, to tick Corporate Actions too, and its line in the list says why: without it spin-offs don't come through, and the shares look bought. A query you made before can be edited in IBKR to add it; the next morning's fetch then reads the past year's.
+
 ## 27 Dec 2026 (shares from a spin-off)
 
 - Shares that arrive in a spin-off are now read from the IBKR statement as received, not bought, with the company they came with. Selling them no longer asks "Is there a reason?" on Notifications and no longer puts "Log the sale" on the to-do list; Notifications says instead that you received them, and later that you sold them, from that spin-off. On Trades the sale carries a Spin-off mark in place of No entry. Such a sale is also left out of the reasoned-trade score, the planned-trade share and the sale post-mortems. Once you buy shares of the same company, its sales are ordinary ones again.

@@ -11,13 +11,13 @@
  */
 import { z } from "zod";
 
-import type { DecisionsFile } from "@/lib/decisions";
+import { saleLogged, type DecisionsFile } from "@/lib/decisions";
 import type { Book, HoldingRecord, Transaction } from "@/lib/holdings";
 import { FIELDS, type FieldId } from "@/lib/ontology";
 import type { Notice } from "@/lib/screens";
 import type { StatementsFile } from "@/lib/statements";
 import { daysBetween, localMoment, longDate } from "@/lib/time";
-import { spinoffSales, spinoffWords } from "@/lib/trades";
+import { SPINOFF_DISPOSAL_DAYS, spinoffSaleDetails, spinoffSales, spinoffWords } from "@/lib/trades";
 import { HISTORY_LABEL, historyWords, type ValuationHistory } from "@/lib/valuation-history";
 
 export const ALERT_TONES = ["danger", "warn", "info", "ok"] as const;
@@ -514,7 +514,7 @@ export const SPINOFF_PREFIX = "spinoff:";
  * sale). Hamza, 27 Dec 2026: the MBGL shares SPGI spun off were sold the
  * next day and read as an ordinary sale owed a reason.
  */
-export function spinoffNotices(book: Book): Notice[] {
+export function spinoffNotices(book: Book, decisions: DecisionsFile | null = null): Notice[] {
   const spunOff = spinoffSales(book.transactions);
   const by = new Map<string, Notice>();
   const quantities = new Map<string, number>();
@@ -536,24 +536,84 @@ export function spinoffNotices(book: Book): Notice[] {
       date: book.asOf > t.date ? book.asOf : t.date,
       tone: "info",
       title: t.kind === "spinoff" ? `Received ${qty(quantity)} ${symbol} in ${from}` : `Sold ${qty(quantity)} ${symbol} from ${from}`,
-      detail: t.kind === "spinoff" ? `On ${longDate(t.date)} in ${t.account}. Not a purchase: they came with your ${parent ? `${parent} ` : ""}shares. A sale of them asks for no reason.` : `On ${longDate(t.date)} in ${t.account}. The shares came in ${from}, not from a purchase, so no reason is asked.`,
+      detail: t.kind === "spinoff" ? `On ${longDate(t.date)} in ${t.account}. Not a purchase: they came with your ${parent ? `${parent} ` : ""}shares. A sale of them within ${SPINOFF_DISPOSAL_DAYS} days asks for no reason.` : `On ${longDate(t.date)} in ${t.account}. The shares came in ${from}, not from a purchase, so no reason is asked.${disposalFiled(decisions, symbol, t.date) ? " Logged on the Decision Log as a spin-off disposal." : ""}`,
       href: "/trades",
     });
   }
   return [...by.values()];
 }
 
+/** The marker on a Decision Log entry the app filed for a spin-off disposal: `spinoff-disposal:SYMBOL:DATE`. */
+export const SPINOFF_DISPOSAL_PREFIX = "spinoff-disposal:";
+
+/** How long after the distribution a sale of spin-off shares asks for no reason and is logged by the app as a spin-off disposal (set in `lib/trades.ts`). */
+export { SPINOFF_DISPOSAL_DAYS };
+
+export type SpinoffDisposal = { key: string; symbol: string; date: string; received: string; parent: string; quantity: number; account: string };
+
+/**
+ * The sales the app logs by itself as a spin-off disposal (Hamza, 27 Dec
+ * 2026: "Yes, log them itself"): shares that came in a spin-off, sold within
+ * SPINOFF_DISPOSAL_DAYS of arriving. Only a sale still new (NEW_TRADE_DAYS),
+ * so an old one is never filed over the person's own record of it; and none
+ * that already has an entry naming the company within a week of it, the
+ * app's or anyone's, so a sale is never logged twice.
+ */
+export function spinoffDisposals(book: Book, decisions: DecisionsFile | null): SpinoffDisposal[] {
+  const sales = spinoffSaleDetails(book.transactions);
+  const by = new Map<string, SpinoffDisposal>();
+  for (const t of book.transactions) {
+    if (t.kind !== "sell" || t.quantity === 0) continue;
+    const symbol = t.symbol.trim().toUpperCase();
+    const sale = sales.get(`${symbol}:${t.date}`);
+    if (!sale) continue;
+    const age = daysBetween(t.date, book.asOf);
+    if (age < 0 || age > NEW_TRADE_DAYS || !sale.exempt) continue;
+    const key = `${SPINOFF_DISPOSAL_PREFIX}${symbol}:${t.date}`;
+    const got = by.get(key);
+    if (got) got.quantity += Math.abs(t.quantity);
+    else by.set(key, { key, symbol, date: t.date, received: sale.received, parent: sale.parent, quantity: Math.abs(t.quantity), account: t.account });
+  }
+  return [...by.values()].filter((d) => !disposalFiled(decisions, d.symbol, d.date));
+}
+
+/** Whether a spin-off sale already has an entry: the app's own, or any naming the company within a week of the sale. */
+function disposalFiled(decisions: DecisionsFile | null, symbol: string, date: string): boolean {
+  const key = `${SPINOFF_DISPOSAL_PREFIX}${symbol}:${date}`;
+  return (decisions?.entries ?? []).some((d) => d.action?.on === key) || saleLogged(decisions, symbol, date);
+}
+
+/** The title and words of the app's entry for a spin-off disposal. */
+export function spinoffDisposalTitle(d: SpinoffDisposal): string {
+  return `Spin-off disposal: sold ${qty(d.quantity)} ${d.symbol} from ${spinoffWords(d.parent)}`;
+}
+
+export function spinoffDisposalText(d: SpinoffDisposal): string {
+  const days = daysBetween(d.received, d.date);
+  return [
+    `Spin-off disposal. ${qty(d.quantity)} ${d.symbol} came ${d.parent ? `with the ${d.parent} shares` : "in a spin-off"} on ${longDate(d.received)} and were sold on ${longDate(d.date)} in ${d.account}, ${days === 0 ? "the same day" : `${days} day${days === 1 ? "" : "s"} later`}.`,
+    `Shares received in a spin-off were not bought, so their sale within ${SPINOFF_DISPOSAL_DAYS} days of the distribution needs no other reason.`,
+    "Filed by the app. Edit it to add your own words.",
+  ].join("\n\n");
+}
+
 /** Each new trade as a question on Notifications: the trade, and whether there was a reason; and what came by spin-off, said. */
 export function tradeNotices(book: Book, decisions: DecisionsFile | null): Notice[] {
-  return [...spinoffNotices(book), ...newTrades(book, decisions).map((t) => ({
-    key: t.key,
-    // Dated the day the broker's ledger showed it, so a Friday trade read on Monday is still news for the email.
-    date: book.asOf > t.date ? book.asOf : t.date,
-    tone: "info" as const,
-    title: `New trade: ${tradeWords(t).replace(/^./, (c) => c.toLowerCase())}`,
-    detail: `On ${longDate(t.date)} in ${t.account}. Is there a reason? Write it on Notifications and it is kept with ${t.underlying}.`,
-    href: "/notifications",
-  }))];
+  // A sale of spin-off shares after SPINOFF_DISPOSAL_DAYS asks like any other, and still says where the shares came from.
+  const spun = spinoffSaleDetails(book.transactions);
+  return [...spinoffNotices(book, decisions), ...newTrades(book, decisions).map((t) => {
+    const late = t.kind === "sell" ? spun.get(`${t.symbol.toUpperCase()}:${t.date}`) : undefined;
+    const from = late ? ` The shares came in ${spinoffWords(late.parent)} on ${longDate(late.received)}, ${daysBetween(late.received, t.date)} days before, past the ${SPINOFF_DISPOSAL_DAYS} days a spin-off sale needs no reason.` : "";
+    return {
+      key: t.key,
+      // Dated the day the broker's ledger showed it, so a Friday trade read on Monday is still news for the email.
+      date: book.asOf > t.date ? book.asOf : t.date,
+      tone: "info" as const,
+      title: `New trade: ${tradeWords(t).replace(/^./, (c) => c.toLowerCase())}${late ? ` from ${spinoffWords(late.parent)}` : ""}`,
+      detail: `On ${longDate(t.date)} in ${t.account}.${from} Is there a reason? Write it on Notifications and it is kept with ${t.underlying}.`,
+      href: "/notifications",
+    };
+  })];
 }
 
 // ---------------------------------------------------------------------------

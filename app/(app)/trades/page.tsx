@@ -188,7 +188,7 @@ export default async function TradesPage({ searchParams }: { searchParams: Promi
             }
             detail={`${longDate(f.date)}${f.price !== null ? ` at ${unit(f.price, f.currency)}` : ""}${fillCosts(f, ccy) ? ` · ${fillCosts(f, ccy)}` : ""}${f.spunOffFrom !== undefined ? ` · came in ${spinoffWords(f.spunOffFrom)}, not bought` : ""} · ${f.account}`}
             value={money(f.amount, ccy)}
-            trailing={f.spunOffFrom !== undefined ? <StatusPill tone="neutral">Spin-off</StatusPill> : hasLog && f.side === "sell" ? <StatusPill tone={saleLogged(ws.decisions, f.symbol, f.date) ? "ok" : "danger"}>{saleLogged(ws.decisions, f.symbol, f.date) ? "Logged" : "No entry"}</StatusPill> : undefined}
+            trailing={f.spunOffExempt ? <StatusPill tone="neutral">Spin-off</StatusPill> : hasLog && f.side === "sell" ? <StatusPill tone={saleLogged(ws.decisions, f.symbol, f.date) ? "ok" : "danger"}>{saleLogged(ws.decisions, f.symbol, f.date) ? "Logged" : "No entry"}</StatusPill> : undefined}
           />
         ))
       ) : (

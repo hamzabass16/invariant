@@ -3,7 +3,7 @@
  * the schema accepts, a book file round-trips, and every refusal is a
  * sentence. Run: npm run check:import
  */
-import { flexHistoryRuns, flexHistorySteps } from "../components/setup/flex-guide";
+import { FLEX_QUERY_STEPS, FLEX_SECTIONS, flexHistoryRuns, flexHistorySteps } from "../components/setup/flex-guide";
 import { readFileSync } from "node:fs";
 
 import { createHmac } from "node:crypto";
@@ -77,6 +77,7 @@ const spunBook = importBook(spinXml, "IBKR");
 const spunRows = spunBook.book.transactions.filter((t) => t.kind === "spinoff");
 check("a spin-off in Corporate Actions is shares received, not bought, with the company they came with; a split is not one", spunRows.length === 1 && spunRows[0].symbol === "MBGL" && spunRows[0].parent === "SPGI" && spunRows[0].quantity === 9.3973 && spunRows[0].amount === 0 && spunRows[0].date === "2026-07-01" && bookSchema.safeParse(spunBook.book).success, JSON.stringify(spunRows));
 check("a statement without Corporate Actions reads no spin-off", !flex.book.transactions.some((t) => t.kind === "spinoff"));
+check("the Flex guide tells the person to tick Corporate Actions, and why", FLEX_SECTIONS.some((sec) => sec.name === "Corporate Actions" && sec.gives.includes("spin-offs don't come through") && sec.gives.includes("Edit it in IBKR") && sec.needed) && FLEX_QUERY_STEPS.some((st) => st.title === "Tick the sections" && st.detail.includes("Corporate Actions")));
 
 const asJson = JSON.stringify(flex.book);
 const back = bookFromJson(asJson);

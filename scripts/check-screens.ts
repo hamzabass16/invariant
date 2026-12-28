@@ -10,7 +10,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 import { groupNav, initialsOf, NAV, NAV_GROUPS, navFor, SETTINGS, settingsHrefsFor, tabsFor } from "../components/app/nav-items";
 import { DEFAULT_NOTIFY } from "../lib/notify-setting";
-import { alertsEmail, alertsFileSchema, alertsView, dismiss, EMAIL_AGAIN_DAYS, emailWorthy, levelNotices, newsWorthy, markEmailed, newTrades, NEW_TRADE_DAYS, readIds, reconcile, reconcilePrefix, statementNotices, toEmail, TRADE_PREFIX, tradeNotices, tradeWords, triggerNotices, triggerReasonNotices, triggerReasons, triggerReasonText, triggersBefore, TRIGGER_REASON_PREFIX, TRIGGER_TRADE_DAYS, EMPTY_ALERTS, unreadAlerts, WATCH_PREFIX } from "../lib/alerts";
+import { alertsEmail, alertsFileSchema, alertsView, dismiss, spinoffDisposals, spinoffDisposalText, spinoffDisposalTitle, SPINOFF_DISPOSAL_DAYS, SPINOFF_DISPOSAL_PREFIX, EMAIL_AGAIN_DAYS, emailWorthy, levelNotices, newsWorthy, markEmailed, newTrades, NEW_TRADE_DAYS, readIds, reconcile, reconcilePrefix, statementNotices, toEmail, TRADE_PREFIX, tradeNotices, tradeWords, triggerNotices, triggerReasonNotices, triggerReasons, triggerReasonText, triggersBefore, TRIGGER_REASON_PREFIX, TRIGGER_TRADE_DAYS, EMPTY_ALERTS, unreadAlerts, WATCH_PREFIX } from "../lib/alerts";
+import { fillsOf } from "../lib/trades";
 import { COMMUNITY_PREFIX } from "../lib/community";
 import { parseScreenWordsResponse, screenClass, screenFilterWords } from "../lib/screen-words";
 import { screenWith } from "../lib/screener";
@@ -500,6 +501,22 @@ for (const width of [240, 311, 343, 480, 560, 900]) {
   const spun = { ...dani, asOf, transactions: [{ date: "2026-10-01", account: "IBKR", kind: "spinoff" as const, symbol: "MBGL", parent: "SPGI", quantity: 9.3973, price: null, amount: 0, currency: "USD" as const }, fill("2026-10-02", "sell", "MBGL", 9.3973), fill("2026-10-02", "sell", "SPGI", 1)] };
   const spunNotices = tradeNotices(spun, EMPTY_DECISIONS);
   check("shares from a spin-off and their sale are told, never asked about; the parent's own sale still asks (Hamza, 27 Dec 2026)", !newTrades(spun, EMPTY_DECISIONS).some((t) => t.symbol === "MBGL") && newTrades(spun, EMPTY_DECISIONS).some((t) => t.symbol === "SPGI") && spunNotices.some((n) => n.key === "spinoff:MBGL:2026-10-01:received" && n.title === "Received 9.3973 MBGL in the SPGI spin-off" && /came with your SPGI shares/.test(n.detail)) && spunNotices.some((n) => n.key === "spinoff:MBGL:2026-10-02:sold" && n.title === "Sold 9.3973 MBGL from the SPGI spin-off" && /no reason is asked/.test(n.detail)), JSON.stringify(spunNotices.map((n) => [n.key, n.title])));
+
+  // A sale of spin-off shares within 30 days is logged by the app as a spin-off disposal, once (Hamza, 27 Dec 2026: "Yes, log them itself").
+  const disposals = spinoffDisposals(spun, EMPTY_DECISIONS);
+  check("a spin-off sale within 30 days of the distribution is a disposal the app logs, naming the parent; the parent's own sale is not", disposals.length === 1 && disposals[0].key === `${SPINOFF_DISPOSAL_PREFIX}MBGL:2026-10-02` && disposals[0].parent === "SPGI" && disposals[0].received === "2026-10-01" && disposals[0].quantity === 9.3973 && SPINOFF_DISPOSAL_DAYS === 30, JSON.stringify(disposals));
+  const disposalText = spinoffDisposalText(disposals[0]);
+  check("the entry says what was sold, from which spin-off, and when", spinoffDisposalTitle(disposals[0]) === "Spin-off disposal: sold 9.3973 MBGL from the SPGI spin-off" && /came with the SPGI shares on 1 Oct 2026/.test(disposalText) && /1 day later/.test(disposalText) && /Edit it/.test(disposalText), disposalText);
+  const byApp = withDecision(EMPTY_DECISIONS, { id: "2026-10-02-01", date: "2026-10-02", kind: "trade", symbol: "MBGL", title: spinoffDisposalTitle(disposals[0]), text: disposalText, filedAt: "2026-10-12T08:00:00.000Z", action: { on: disposals[0].key, outcome: "sell", targetPct: null, by: null, votedClass: null, reading: null }, via: "app" }, "2026-10-12T08:00:00.000Z");
+  const byAgent = withDecision(EMPTY_DECISIONS, { id: "2026-10-02-01", date: "2026-10-02", kind: "trade", symbol: "MBGL", title: "Sold MBGL, a spin-off", text: "Did not choose it.", filedAt: "2026-10-12T08:00:00.000Z", action: null, via: "agent", agent: "Tensor", approved: "yes" }, "2026-10-12T08:00:00.000Z");
+  check("a sale with an entry already, the app's or one the person's agent filed, is never logged twice", spinoffDisposals(spun, byApp).length === 0 && spinoffDisposals(spun, byAgent).length === 0 && tradeNotices(spun, byApp).some((n) => n.key === "spinoff:MBGL:2026-10-02:sold" && /Logged on the Decision Log as a spin-off disposal/.test(n.detail)));
+  const late = { ...spun, transactions: [spun.transactions[0], fill("2026-11-05", "sell", "MBGL", 9.3973)], asOf: "2026-11-06" };
+  const old = { ...spun, asOf: "2026-12-27" };
+  check("a sale past 30 days is not a disposal, and a sale older than a fortnight is never filed over the person's own record of it", spinoffDisposals(late, EMPTY_DECISIONS).length === 0 && spinoffDisposals(old, EMPTY_DECISIONS).length === 0);
+  const lateNotices = tradeNotices(late, EMPTY_DECISIONS);
+  const lateAsk = lateNotices.find((n) => n.key === `${TRADE_PREFIX}MBGL:2026-11-05:sell`);
+  const lateFills = fillsOf(late);
+  check("a spin-off sale past 30 days asks for a reason like any other, still naming the parent, and is no longer told as exempt", newTrades(late, EMPTY_DECISIONS).some((t) => t.symbol === "MBGL") && lateAsk?.title === "New trade: sold 9.3973 MBGL from the SPGI spin-off" && /came in the SPGI spin-off on 1 Oct 2026, 35 days before, past the 30 days/.test(lateAsk.detail) && /Is there a reason\?/.test(lateAsk.detail) && !lateNotices.some((n) => n.key === "spinoff:MBGL:2026-11-05:sold") && lateFills.some((f) => f.symbol === "MBGL" && f.spunOffFrom === "SPGI" && f.spunOffExempt === undefined) && fillsOf(spun).some((f) => f.symbol === "MBGL" && f.spunOffFrom === "SPGI" && f.spunOffExempt === true), JSON.stringify(lateNotices.map((n) => [n.key, n.title, n.detail])));
 
   // A trade made on a trigger keeps the trigger as its reason (Hamza, 11 Dec 2026).
   const fired = (key: string, firedAt: string, title: string) => ({ id: `${key}@${firedAt}`, key, firedAt, clearedAt: null, tone: "warn" as const, title, detail: "", href: "/", figures: [], emailedAt: null, dismissedAt: null });

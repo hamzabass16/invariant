@@ -18,7 +18,7 @@ export const FLEX_SECTIONS: readonly { name: string; gives: string; needed: bool
   { name: "Net Asset Value (NAV) in Base", gives: "the account's value by day, for returns, drawdown and beta on Performance", needed: true },
   { name: "Cash Transactions", gives: "dividends, the tax withheld on them, interest and fees, for the Dividends screen and What each holding made; deposits and withdrawals, so the IRR and the time-weighted return never count money you added as a gain. Its list is of kinds, each ticked on its own: press Select All there too, or Deposits & Withdrawals is left out", needed: false },
   { name: "Transfers", gives: "cash and shares moved in or out from another IBKR account or another broker, each on its date, so a transfer is never read as a gain; without it an account funded by transfer shows a jump on the day the money arrived", needed: false },
-  { name: "Corporate Actions", gives: "shares that came in a spin-off, each marked as not bought, so selling them is never read as a sale owed a reason", needed: false },
+  { name: "Corporate Actions", gives: "shares received in a spin-off, marked as not bought and named with the company they came from. Without it spin-offs don't come through: the shares look bought, and selling them asks for a reason like any other sale. Made your query before this line was here? Edit it in IBKR, tick Corporate Actions and press Select All; the next morning's fetch reads the past year's spin-offs", needed: true },
   { name: "Option Exercises, Assignments and Expirations", gives: "what happened to each option; only if you trade options", needed: false },
   { name: "Change in NAV", gives: "the period's totals, as a check on the daily series: when its deposits and transfers add up to more than the rows list, Performance says which period to upload again", needed: false },
 ];
@@ -27,7 +27,7 @@ export const FLEX_QUERY_STEPS: readonly { title: string; detail: string }[] = [
   { title: "Open Flex Queries", detail: "Sign in to IBKR Client Portal. In the menu choose Performance & Reports, then Flex Queries. (In the older Account Management it is Reports, then Flex Queries.)" },
   { title: "Create an Activity Flex Query", detail: "Under Activity Flex Query press the plus sign (Create). Not Trade Confirmation: that one has no positions." },
   { title: "Name it", detail: "Query Name: Invariant. Leave everything else in the top block as it is." },
-  { title: "Tick the sections", detail: "In the Sections list tick the ones below. Each opens a list of fields: press Select All, then Save. Open Positions must include FX Rate to Base, which Select All covers, and under its Options both Summary and Lot." },
+  { title: "Tick the sections", detail: "In the Sections list tick the ones below. Each opens a list of fields: press Select All, then Save. Open Positions must include FX Rate to Base, which Select All covers, and under its Options both Summary and Lot. Tick Corporate Actions too, or shares you receive in a spin-off come in as if you bought them." },
   { title: "Delivery configuration", detail: "Format: XML. Period: Last 365 Calendar Days, so the daily value covers a year. Date Format: yyyy-MM-dd. Time Format: HH:mm:ss. Date/Time Separator: ; (semicolon). Leave Include Canceled Trades, Include Audit Trail Fields and Display Account Alias off. Profit and Loss: Default." },
   { title: "Save and run", detail: "Press Continue, then Create. Back on the Flex Queries list press the run arrow beside Invariant, choose Period: Last 365 Calendar Days and Format: XML, and press Run. IBKR downloads a file ending in .xml." },
   { title: "Upload it here", detail: "On this card press Upload a statement and pick that file; it is read at once. A check says when it is in, and the card shows what the statement carried, as of when. A new upload replaces the last. To have it fetched every morning instead, do part 2." },
@@ -75,7 +75,7 @@ export function flexHistorySteps(firstDay: string | null): Step[] {
     },
     { title: "Press Run, then upload the file here", detail: "IBKR downloads a file ending in .xml. Press Upload an earlier year below and pick it. Days the app already holds from a newer statement stay as they are." },
     { title: "Older account? Run the year before too", detail: "Do the same with the dates in the second row, and so on, until From is the day the account opened." },
-    { title: "Fixing a year you already uploaded", detail: "Run that year again with the same dates and upload it. It replaces what was kept for those days, so a box ticked later, such as Transfers, counts from then on." },
+    { title: "Fixing a year you already uploaded", detail: "Run that year again with the same dates and upload it. It replaces what was kept for those days, so a box ticked later, such as Transfers or Corporate Actions, counts from then on." },
   ];
 }
 

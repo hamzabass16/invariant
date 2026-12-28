@@ -40,19 +40,41 @@ export type Fill = {
   tax?: number;
   /** A sale of shares that came in a spin-off and were never bought: the company they came with ("" when the statement does not name it). */
   spunOffFrom?: string;
+  /** Such a sale within SPINOFF_DISPOSAL_DAYS of the shares arriving, which asks for no reason; one later asks like any other sale. */
+  spunOffExempt?: true;
 };
 
 const EPS = 1e-6;
 
 /**
- * The sales of shares that came in a spin-off rather than a purchase (Hamza,
- * 27 Dec 2026: "I didn't voluntarily own that company ... That should
- * probably be caught"), keyed SYMBOL:DATE, each with the company the shares
- * came with ("" when unnamed). A sale counts when its symbol arrived by
+ * How long after the distribution a sale of spin-off shares asks for no
+ * reason and is logged by the app as a spin-off disposal (Hamza, 27 Dec
+ * 2026, "Yes, log them itself", on the v3.7 draft's 30 days). Fixed in the
+ * app for now; a sale after it asks for a reason and counts like any other.
+ */
+export const SPINOFF_DISPOSAL_DAYS = 30;
+
+/**
+ * The sales of shares that came in a spin-off rather than a purchase and
+ * were sold within SPINOFF_DISPOSAL_DAYS of arriving (Hamza, 27 Dec 2026: "I
+ * didn't voluntarily own that company ... That should probably be caught"),
+ * keyed SYMBOL:DATE, each with the company the shares came with ("" when
+ * unnamed). These ask for no reason and are left out of the judgement of
+ * trades; a later sale of the same shares is an ordinary one, though it
+ * still names where the shares came from (`spinoffSaleDetails`).
+ */
+export function spinoffSales(transactions: readonly Transaction[]): Map<string, string> {
+  return new Map([...spinoffSaleDetails(transactions)].filter(([, d]) => d.exempt).map(([key, d]) => [key, d.parent]));
+}
+
+/**
+ * Every sale of shares that came in a spin-off, whenever sold, each with the
+ * day its shares arrived, the company they came with and whether it was
+ * within SPINOFF_DISPOSAL_DAYS. A sale counts when its symbol arrived by
  * spin-off in the same account on or before it and was never bought before
  * it; once shares of it are bought, a sale is an ordinary one.
  */
-export function spinoffSales(transactions: readonly Transaction[]): Map<string, string> {
+export function spinoffSaleDetails(transactions: readonly Transaction[]): Map<string, { parent: string; received: string; exempt: boolean }> {
   const received = new Map<string, { date: string; parent: string }>();
   const firstBuy = new Map<string, string>();
   for (const t of transactions) {
@@ -63,7 +85,7 @@ export function spinoffSales(transactions: readonly Transaction[]): Map<string, 
     }
     if (sideOf(t) === "buy" && t.quantity !== 0 && (!firstBuy.has(key) || t.date < firstBuy.get(key)!)) firstBuy.set(key, t.date);
   }
-  const out = new Map<string, string>();
+  const out = new Map<string, { parent: string; received: string; exempt: boolean }>();
   if (!received.size) return out;
   for (const t of transactions) {
     if (sideOf(t) !== "sell" || t.quantity === 0) continue;
@@ -71,7 +93,7 @@ export function spinoffSales(transactions: readonly Transaction[]): Map<string, 
     const key = `${t.account}|${symbol}`;
     const from = received.get(key);
     const bought = firstBuy.get(key);
-    if (from && from.date <= t.date && !(bought && bought <= t.date)) out.set(`${symbol}:${t.date}`, from.parent);
+    if (from && from.date <= t.date && !(bought && bought <= t.date)) out.set(`${symbol}:${t.date}`, { parent: from.parent, received: from.date, exempt: daysBetween(from.date, t.date) <= SPINOFF_DISPOSAL_DAYS });
   }
   return out;
 }
@@ -114,7 +136,7 @@ function realizedBase(t: Transaction, amount: number, book: Book): number | null
 /** The ledger's fills in date order (ties keep the statement's order); fills nothing can convert are left out. */
 export function fillsOf(book: Book): Fill[] {
   const out: { fill: Fill; i: number }[] = [];
-  const spunOff = spinoffSales(book.transactions);
+  const spunOff = spinoffSaleDetails(book.transactions);
   book.transactions.forEach((t, i) => {
     const side = sideOf(t);
     if (!side) return;
@@ -125,8 +147,9 @@ export function fillsOf(book: Book): Fill[] {
     const realized = side === "sell" && t.realized !== undefined ? realizedBase(t, amount, book) : null;
     const commission = t.commission === undefined ? null : atFillRate(t.commission, t, amount, book);
     const tax = t.tax === undefined ? null : atFillRate(t.tax, t, amount, book);
-    const parent = side === "sell" ? spunOff.get(`${t.symbol.trim().toUpperCase()}:${t.date}`) : undefined;
-    out.push({ i, fill: { date: t.date, symbol: t.symbol, side, quantity, price: t.price, amount, account: t.account, currency: t.currency, ...(realized !== null ? { realized } : {}), ...(commission !== null ? { commission } : {}), ...(tax !== null ? { tax } : {}), ...(parent !== undefined ? { spunOffFrom: parent } : {}) } });
+    const spin = side === "sell" ? spunOff.get(`${t.symbol.trim().toUpperCase()}:${t.date}`) : undefined;
+    const parent = spin?.parent;
+    out.push({ i, fill: { date: t.date, symbol: t.symbol, side, quantity, price: t.price, amount, account: t.account, currency: t.currency, ...(realized !== null ? { realized } : {}), ...(commission !== null ? { commission } : {}), ...(tax !== null ? { tax } : {}), ...(parent !== undefined ? { spunOffFrom: parent } : {}), ...(spin?.exempt ? { spunOffExempt: true as const } : {}) } });
   });
   return out.sort((a, b) => a.fill.date.localeCompare(b.fill.date) || a.i - b.i).map((x) => x.fill);
 }

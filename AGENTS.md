@@ -387,11 +387,21 @@ price or payment code is added), and the public face is the demo.
   didn't voluntarily own that company"; the Flex query's Corporate Actions,
   type SO, `spinoffsOf` in `lib/adapters/ibkr-flex.ts`, a `spinoff`
   transaction with its `parent`) are not bought: a sale of them before any
-  buy of the symbol (`spinoffSales` in `lib/trades.ts`, the fill's
-  `spunOffFrom`) asks for no reason and no Decision Log entry, is told on
+  buy of the symbol within `SPINOFF_DISPOSAL_DAYS` (30, fixed in
+  `lib/trades.ts` for now) of arriving (`spinoffSales`, the fill's
+  `spunOffExempt`) asks for no reason and no Decision Log entry, is told on
   Notifications (`spinoffNotices`, keyed `spinoff:`), marked Spin-off on
   Trades, and left out of the reasoned and planned trades and the
-  post-mortems. They and their slots are tables in `lib/ontology.ts` (`SCREENS`,
+  post-mortems; one sold later asks for its reason and counts like any
+  other sale (coordinator, 28 Dec 2026, on the exemption Hamza agreed),
+  still naming the company it came with (`spinoffSaleDetails`, the fill's
+  `spunOffFrom`, the trade notice's words). One sold within the 30 days is
+  logged by the app itself as a "spin-off disposal" naming the parent
+  (Hamza, 27 Dec 2026: "Yes, log them itself"; `spinoffDisposals` in
+  `lib/alerts.ts`, filed by the alerts check, `via: "app"`, `action.on`
+  under `SPINOFF_DISPOSAL_PREFIX`), only while the sale is new
+  (`NEW_TRADE_DAYS`) and has no entry naming the company within a week, so
+  it is never logged twice. They and their slots are tables in `lib/ontology.ts` (`SCREENS`,
   `SLOTS`), each with the condition that draws it (`SHOWN_WHEN`);
   `lib/screens.ts` reads the methodology and the book and says what is on,
   and derives caps, weights, signals, clocks and notices from the
