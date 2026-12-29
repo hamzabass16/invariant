@@ -120,16 +120,17 @@ export function FirstSetup({ mode, drive, name }: { mode: "demo" | "drive"; driv
   return (
     <form action={action} className="lg:grid lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] lg:gap-10">
       {/* The rail: every stage, the current one lit, the ones done checked. */}
-      <ol className="mb-6 flex gap-2 overflow-x-auto lg:mb-0 lg:block lg:space-y-1" aria-label="Stages">
+            {/* On a phone the stages not being answered show their number alone, so the rail fits the screen's width (Hamza, 28 Dec 2026). */}
+      <ol className="mb-6 flex flex-wrap gap-1 lg:mb-0 lg:block lg:space-y-1" aria-label="Stages">
         {stages.map((s, i) => {
           const done = i < stage || (s.id === "files" && !!drive?.linked);
           const now = i === stage;
           return (
-            <li key={s.id} className={cn("flex shrink-0 items-start gap-3 rounded-card px-3 py-2.5 lg:px-3", now ? "bg-accent-subtle" : "")}>
+            <li key={s.id} className={cn("flex min-w-0 items-start gap-3 rounded-card px-2 py-2.5 lg:px-3", now ? "bg-accent-subtle" : "")}>
               <span className={cn("data mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border text-caption", done ? "border-ok bg-ok text-text" : now ? "border-accent text-accent-text" : "border-hairline-strong text-text-tertiary")} aria-hidden>
                 {done ? <Check className="size-3.5" strokeWidth={3} /> : i + 1}
               </span>
-              <span className="min-w-0">
+              <span className={cn("min-w-0", now ? "" : "sr-only lg:not-sr-only")}>
                 <span className={cn("block text-subhead font-medium", now ? "text-text" : done ? "text-text-secondary" : "text-text-tertiary")}>{s.label}</span>
                 <span className="hidden text-caption text-text-tertiary lg:block">{s.why}</span>
               </span>

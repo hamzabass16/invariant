@@ -13,7 +13,10 @@ import { cn } from "@/lib/utils";
  * series moved together, gilt where they moved apart, the surface at zero;
  * the coefficient in every cell, so colour is never the only carrier. The
  * benchmarks close the rows and columns behind a rule. Wide books scroll
- * inside the card, never the page. A screen reader reads every pair as a table.
+ * inside the card on a laptop; on a phone the squares shrink to fit the screen
+ * and the pair tapped is read out under the map, the most correlated pair
+ * until then (Hamza, 28 Dec 2026: no sideways swipe). A screen reader reads
+ * every pair as a table.
  */
 export function CorrelationMatrixChart({
   matrix,
@@ -61,16 +64,16 @@ export function CorrelationMatrixChart({
         ))}
       </div></div>
       <div className="-mx-1 overflow-x-auto px-1 pb-1">
-        <table className="mx-auto border-separate border-spacing-[3px]" onPointerLeave={() => setHover(null)}>
+        <table className="mx-auto w-full table-fixed border-separate border-spacing-[2px] sm:w-auto sm:table-auto sm:border-spacing-[3px]" onPointerLeave={() => setHover(null)}>
           <caption className="sr-only">Correlation of daily returns, from {matrix.from} to {matrix.to}</caption>
           <thead>
             <tr>
-              <th scope="col" className="sticky left-0 z-10 bg-surface" />
+              <th scope="col" className="sticky left-0 z-10 w-11 bg-surface sm:w-auto" />
               {matrix.rows.map((c, j) => (
                 <th
                   key={c.symbol}
                   scope="col"
-                  className={cn("data h-8 min-w-[3.25rem] px-1 text-center text-caption font-medium", c.kind === "benchmark" ? "text-text-tertiary" : "text-text-secondary", lit(-1, j) && "text-text", ruled(j) && "border-l border-hairline-strong")}
+                  className={cn("data h-12 px-0 text-center align-bottom text-[10px] font-medium [writing-mode:vertical-rl] rotate-180 sm:h-8 sm:min-w-[3.25rem] sm:rotate-0 sm:px-1 sm:align-middle sm:text-caption sm:[writing-mode:horizontal-tb]", c.kind === "benchmark" ? "text-text-tertiary" : "text-text-secondary", lit(-1, j) && "text-text", ruled(j) && "border-l border-hairline-strong")}
                 >
                   {c.symbol}
                 </th>
@@ -82,7 +85,7 @@ export function CorrelationMatrixChart({
               <tr key={row.symbol}>
                 <th
                   scope="row"
-                  className={cn("data sticky left-0 z-10 bg-surface pr-2 text-right text-caption font-medium", row.kind === "benchmark" ? "text-text-tertiary" : "text-text-secondary", lit(i, -1) && "text-text", ruled(i) && "border-t border-hairline-strong")}
+                  className={cn("data sticky left-0 z-10 truncate bg-surface pr-1 text-right text-[10px] font-medium sm:pr-2 sm:text-caption", row.kind === "benchmark" ? "text-text-tertiary" : "text-text-secondary", lit(i, -1) && "text-text", ruled(i) && "border-t border-hairline-strong")}
                 >
                   {row.symbol}
                 </th>
@@ -96,8 +99,9 @@ export function CorrelationMatrixChart({
                       title={label}
                       aria-label={label}
                       onPointerEnter={() => setHover([i, j])}
+                      onClick={() => setHover([i, j])}
                       className={cn(
-                        "data h-9 min-w-[3.25rem] rounded-[6px] text-center text-caption motion-safe:transition-[outline-color]",
+                        "data h-6 rounded-[4px] text-center text-caption motion-safe:transition-[outline-color] sm:h-9 sm:min-w-[3.25rem] sm:rounded-[6px]",
                         diag ? "text-text-tertiary" : "text-text",
                         hover && hover[0] === i && hover[1] === j ? "outline outline-1 outline-text" : "outline outline-1 outline-transparent",
                         ruled(j) && "border-l border-hairline-strong",
@@ -105,7 +109,7 @@ export function CorrelationMatrixChart({
                       )}
                       style={{ background: diag ? "var(--surface-3)" : r === null ? "transparent" : fill(r) }}
                     >
-                      {diag ? "1" : r === null ? "–" : r.toFixed(2)}
+                      <span className="hidden sm:inline">{diag ? "1" : r === null ? "–" : r.toFixed(2)}</span>
                     </td>
                   );
                 })}
@@ -114,6 +118,15 @@ export function CorrelationMatrixChart({
           </tbody>
         </table>
       </div>
+      <p className="mt-2 text-center text-footnote text-text-secondary sm:hidden" aria-live="polite">
+        {(() => {
+          const [i, j] = hover && hover[0] !== hover[1] ? hover : pairs.length ? [matrix.rows.findIndex((x) => x.symbol === pairs[0].a), matrix.rows.findIndex((x) => x.symbol === pairs[0].b)] : [-1, -1];
+          const r = i >= 0 && j >= 0 ? matrix.r[i][j] : null;
+          if (i < 0 || j < 0) return "Tap a square for its figure.";
+          const words = `${matrix.rows[i].symbol} and ${matrix.rows[j].symbol}: ${r === null ? "too few common sessions" : `${r.toFixed(2)}, ${describeR(r)}`}`;
+          return hover ? words : `Most together, ${words}. Tap a square for its figure.`;
+        })()}
+      </p>
       <div className="mx-auto mt-3 flex max-w-md items-center gap-3 text-caption text-text-secondary" aria-hidden>
         <span className="data">−1</span>
         <span className="h-2 flex-1 rounded-full" style={{ background: "linear-gradient(90deg, color-mix(in oklab, var(--viz-2) 72%, var(--surface-2)), var(--surface-2), color-mix(in oklab, var(--viz) 72%, var(--surface-2)))" }} />

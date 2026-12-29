@@ -115,7 +115,8 @@ function TableRow({ r, set }: { r: CreditRow; set: CreditPoint["set"] }) {
         <Link href={companyHref(r.symbol) as Route} className="data font-semibold hover:text-accent-text">
           {r.symbol}
         </Link>
-        <span className="text-text-tertiary">{r.name ? ` · ${r.name}` : ""}{set === "held" ? " · held" : set === "watched" ? " · watchlist" : ""}</span>
+        <span className="hidden text-text-tertiary sm:inline">{r.name ? ` · ${r.name}` : ""}</span>
+        <span className="text-text-tertiary">{set === "held" ? " · held" : set === "watched" ? " · watchlist" : ""}</span>
       </td>
       <td className="data py-1.5 text-right">{r.z!.toFixed(2)}</td>
       <td className="py-1.5 text-right">
@@ -181,7 +182,8 @@ export function CreditStressCard({ stress, badge }: { stress: CreditStress; badg
               <span className="hidden text-caption text-text-tertiary group-open:inline">Close</span>
             </summary>
             <div className="overflow-x-auto pb-2">
-              <table className="w-full min-w-[560px] text-footnote">
+              {/* On a phone the ticker stands alone and the headings wrap, so the table fits the screen (Hamza, 28 Dec 2026). */}
+              <table className="w-full text-footnote sm:min-w-[560px]">
                 <thead>
                   <tr className="text-left text-caption text-text-tertiary">
                     <th className="py-1.5 font-normal">Company</th>

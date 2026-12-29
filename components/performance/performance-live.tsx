@@ -344,7 +344,50 @@ export function PerformanceLive(p: PerformanceLiveProps) {
 
       {idx && on("monthly") && grid.years.length ? (
         <ListSection header="Monthly returns" trailing={fresh} footer={`Percent, time-weighted, from each month's last point. ${benchmarkNote}`}>
-          <div className="overflow-x-auto px-4 py-3">
+          {/* On a phone each year is two half-year tables, the year's return under each line's name, so no month is read by swiping sideways (Hamza, 28 Dec 2026). */}
+          <div className="space-y-3 px-3 py-3 sm:hidden">
+            {grid.years.map((y) =>
+              [MONTHS.slice(0, 6), MONTHS.slice(6)].map((half, h) => (
+                <table key={`${y.year}-${h}`} className="data w-full table-fixed text-caption">
+                  <caption className="sr-only">{`Monthly returns in ${y.year}, ${h ? "July to December" : "January to June"}, for the account and the benchmarks`}</caption>
+                  <thead>
+                    <tr className="text-text-tertiary">
+                      <th scope="col" className="w-[4.75rem] py-1 pr-1 text-left font-medium text-text-secondary">
+                        {y.year}
+                      </th>
+                      {half.map((mo) => (
+                        <th key={mo} scope="col" className="py-1 pl-1 text-right font-medium">
+                          {mo}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {gridSeries.map((g) => {
+                      const total = g.key === "account" ? y.total.account : y.total.benchmarks[g.key] ?? null;
+                      return (
+                        <tr key={g.key} className="border-t border-hairline">
+                          <th scope="row" className="truncate py-1 pr-1 text-left font-normal text-text-tertiary">
+                            {g.label}
+                            {h === 0 ? <span className={cn("block", total === null ? "text-text-tertiary" : total >= 0 ? "text-ok" : "text-danger")}>{total === null ? "n/a" : signedPct(total, 1)}</span> : null}
+                          </th>
+                          {y.months.slice(h * 6, h * 6 + 6).map((c, i) => {
+                            const v = c ? (g.key === "account" ? c.account : c.benchmarks[g.key] ?? null) : null;
+                            return (
+                              <td key={i} className={cn("py-1 pl-1 text-right align-top", v === null ? "text-text-tertiary" : v > 0 ? "text-ok" : v < 0 ? "text-danger" : "")}>
+                                {v === null ? (c ? "n/a" : "") : v.toFixed(1)}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )),
+            )}
+          </div>
+          <div className="hidden overflow-x-auto px-4 py-3 sm:block">
             <table className="data w-full text-footnote">
               <caption className="sr-only">Monthly returns by year for the account and the benchmarks</caption>
               <thead>

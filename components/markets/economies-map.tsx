@@ -29,7 +29,7 @@ export function EconomiesMap({ data, badge }: { data: Economies; badge?: React.R
         Policy rates from the BIS, broad money from the OECD, the rest from {data.annualSource} for {data.year}, a projection. In each column blue is the stronger reading among these economies and red the weaker, by rank; grey columns have no better direction.
       </p>
       <div className="-mx-4 mt-3 overflow-x-auto px-4 pb-1">
-        <table className="w-full min-w-[760px] border-separate border-spacing-[2px] text-footnote">
+        <table className="phone-stack phone-pad w-full min-w-[760px] border-separate border-spacing-[2px] text-footnote">
           <caption className="sr-only">Major economies by policy rate, current account, government debt, growth, interest growth and broad money</caption>
           <thead>
             <tr>
@@ -55,7 +55,7 @@ export function EconomiesMap({ data, badge }: { data: Economies; badge?: React.R
                   const s = cellStrength(data.rows, c.key, r);
                   const note = c.key === "policyRate" && r.policyRate ? `${r.policyArea}, ${r.policyRate.date}` : c.key === "money" && r.money ? `${r.moneyArea}, ${r.money.date}` : null;
                   return (
-                    <td key={c.key} title={note ?? undefined} className="data rounded-[4px] px-2 py-2 text-right" style={{ background: v === null ? "var(--surface-2)" : fill(s), color: v === null ? "var(--text-tertiary)" : ink(s) }}>
+                    <td key={c.key} data-label={`${c.label} (${c.unit})`} title={note ?? undefined} className="data rounded-[4px] px-2 py-2 text-right" style={{ background: v === null ? "var(--surface-2)" : fill(s), color: v === null ? "var(--text-tertiary)" : ink(s) }}>
                       {show(v, c.unit, c.key)}
                     </td>
                   );

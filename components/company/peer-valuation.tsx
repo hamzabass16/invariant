@@ -28,16 +28,17 @@ export function PeerValuation({ symbol, comparison: c, consensus, linkable }: { 
       </p>
       {anyRead ? (
         <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[34rem] border-collapse text-footnote">
+          {/* On a phone each "vs" sits under its figure, so the table fits the screen (Hamza, 28 Dec 2026). */}
+          <table className="w-full border-collapse text-footnote sm:min-w-[34rem]">
             <caption className="sr-only">{symbol}&apos;s multiples against its peers&apos; median and its sector as a whole</caption>
             <thead>
               <tr className="border-b border-hairline text-caption text-text-secondary">
                 <th scope="col" className="py-2 pr-3 text-left font-medium">Multiple</th>
                 <th scope="col" className="px-2 py-2 text-right font-medium">{symbol}</th>
                 <th scope="col" className="px-2 py-2 text-right font-medium">Peers&apos; median <InfoTip id="peers-median" label="the peers' median" text={EXTRA_INFO.peers_median} side="below" align="end" /></th>
-                <th scope="col" className="px-2 py-2 text-right font-medium">vs peers</th>
+                <th scope="col" className="hidden px-2 py-2 text-right font-medium sm:table-cell">vs peers</th>
                 <th scope="col" className="px-2 py-2 text-right font-medium">Sector, whole <InfoTip id="sector-whole" label="the sector as a whole" text={EXTRA_INFO.sector_whole} side="below" align="end" /></th>
-                <th scope="col" className="py-2 pl-2 text-right font-medium">vs sector</th>
+                <th scope="col" className="hidden py-2 pl-2 text-right font-medium sm:table-cell">vs sector</th>
               </tr>
             </thead>
             <tbody>
@@ -51,13 +52,15 @@ export function PeerValuation({ symbol, comparison: c, consensus, linkable }: { 
                   <td className="data px-2 py-2 text-right">
                     {x(r.peersMedian)}
                     {r.peersN ? <span className="text-caption text-text-tertiary"> ({r.peersN})</span> : null}
+                    <span className="block text-caption text-text-secondary sm:hidden">{signed(r.vsPeersPct)}</span>
                   </td>
-                  <td className="data px-2 py-2 text-right text-text-secondary">{signed(r.vsPeersPct)}</td>
+                  <td className="data hidden px-2 py-2 text-right text-text-secondary sm:table-cell">{signed(r.vsPeersPct)}</td>
                   <td className="data px-2 py-2 text-right">
                     {x(r.sectorWhole)}
                     {r.sectorMedian !== null ? <span className="block text-caption text-text-tertiary">median {r.sectorMedian.toFixed(1)}x</span> : null}
+                    <span className="block text-caption text-text-secondary sm:hidden">{signed(r.vsSectorPct)}</span>
                   </td>
-                  <td className="data py-2 pl-2 text-right text-text-secondary">{signed(r.vsSectorPct)}</td>
+                  <td className="data hidden py-2 pl-2 text-right text-text-secondary sm:table-cell">{signed(r.vsSectorPct)}</td>
                 </tr>
               ))}
               <tr>
@@ -65,7 +68,12 @@ export function PeerValuation({ symbol, comparison: c, consensus, linkable }: { 
                   Fwd P/E, analysts <InfoTip id="peers-consensus" label="the analysts' forward P/E" text={EXTRA_INFO.consensus_ntm} side="above" align="start" />
                 </th>
                 <td className="data px-2 py-2 text-right font-semibold">{x(consensus?.pe ?? null)}</td>
-                <td colSpan={4} className="py-2 pl-2 text-left text-caption text-text-tertiary">
+                <td colSpan={4} className="hidden py-2 pl-2 text-left text-caption text-text-tertiary sm:table-cell">
+                  {consensus ? `${consensus.words} Their estimate, read ${consensus.readAt.slice(0, 10)}; not read for the peers.` : "No analysts' consensus is read for this company yet."}
+                </td>
+              </tr>
+              <tr className="sm:hidden">
+                <td colSpan={4} className="pb-2 text-left text-caption text-text-tertiary">
                   {consensus ? `${consensus.words} Their estimate, read ${consensus.readAt.slice(0, 10)}; not read for the peers.` : "No analysts' consensus is read for this company yet."}
                 </td>
               </tr>

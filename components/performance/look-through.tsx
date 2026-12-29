@@ -39,14 +39,16 @@ function Cell({ g, field }: { g: LookGroup; field: string }) {
   );
 }
 
-type Col = { head: React.ReactNode; dot?: string };
+/** A column: its heading, its colour where it names a series, and `wide` where its cells read as sentences, so a phone gives them a line of their own. */
+type Col = { head: React.ReactNode; dot?: string; wide?: boolean };
 type Row = { head: React.ReactNode; cells: { node: React.ReactNode; style?: React.CSSProperties }[] };
 
 function Table({ caption, corner, cols, rows, badge, note }: { caption: string; corner: string; cols: Col[]; rows: Row[]; badge?: React.ReactNode; note: string }) {
   return (
     <div className="card overflow-x-auto px-4 py-3">
       {badge ? <div className="mb-2 flex justify-end">{badge}</div> : null}
-      <table className="w-full min-w-max border-separate border-spacing-[3px] text-footnote">
+      {/* On a phone each row is a block, each figure beside its column's name (phone-stack in globals.css). */}
+      <table className="phone-stack phone-pad w-full min-w-max border-separate border-spacing-[3px] text-footnote">
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="text-left text-text-tertiary">
@@ -65,12 +67,12 @@ function Table({ caption, corner, cols, rows, badge, note }: { caption: string; 
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={i}>
+            <tr key={i} className="border-hairline max-sm:border-t">
               <th scope="row" className="sticky left-0 z-10 whitespace-nowrap bg-surface py-1.5 pr-3 text-left font-normal">
                 {r.head}
               </th>
               {r.cells.map((c, j) => (
-                <td key={j} className="data whitespace-nowrap rounded-[6px] px-2 py-1.5 text-right align-top" style={c.style}>
+                <td key={j} data-label={typeof cols[j]?.head === "string" ? (cols[j].head as string) : undefined} data-wide={cols[j]?.wide ? "" : undefined} className="data whitespace-nowrap rounded-[6px] px-2 py-1.5 text-right align-top" style={c.style}>
                   {c.node}
                 </td>
               ))}
@@ -106,7 +108,7 @@ function AgainstFund({ a, m, classKey, badge }: { a: { fund: string; rows: FundG
         caption={`Your book against ${a.fund} on each figure your methodology tests, judged by the levels your classes test`}
         corner="Figure"
         badge={badge}
-        cols={[{ head: "Your book", dot: SERIES.book }, { head: a.fund, dot: SERIES[a.fund] }, { head: "Gap" }, { head: "Your classes test" }, { head: "Where it stands" }, { head: "Pulling it the wrong way most" }]}
+        cols={[{ head: "Your book", dot: SERIES.book }, { head: a.fund, dot: SERIES[a.fund] }, { head: "Gap" }, { head: "Your classes test", wide: true }, { head: "Where it stands", wide: true }, { head: "Pulling it the wrong way most", wide: true }]}
         rows={a.rows.map((r) => ({
           head: label(r.field),
           cells: [

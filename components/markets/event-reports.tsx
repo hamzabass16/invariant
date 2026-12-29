@@ -36,12 +36,12 @@ export function EventReports({ reports, chosen, note, demo }: { reports: MacroRe
   return (
     <section id="event-reports" className="mb-8 scroll-mt-20">
       <h2 className="section-header mb-2 px-4">After each event</h2>
-      <nav className="mb-3 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="Event reports">
+      <nav className="mb-3 flex flex-wrap gap-2 px-1 pb-1" aria-label="Event reports">
         {reports.slice(0, 12).map((x) => {
           const on = x.key === r.key;
           return (
             <Link key={x.key} href={`/calendar?event=${encodeURIComponent(x.key)}#event-reports` as Route} scroll={false} aria-current={on ? "page" : undefined} className={cn("inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] px-3 text-subhead font-medium transition-colors", on ? "bg-accent text-white" : "bg-surface-2 text-text hover:opacity-80")}>
-              <span className="max-w-[12rem] truncate">{x.name}</span>
+              <span className="max-w-[9rem] truncate sm:max-w-[12rem]">{x.name}</span>
               <span className={cn("data text-caption", on ? "opacity-80" : "text-text-tertiary")}>{x.session.slice(5)}</span>
             </Link>
           );

@@ -26,17 +26,18 @@ export function SecondSetup({ d, step }: { d: SetupData; step: WelcomeStep }) {
   return (
     <div className="lg:grid lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] lg:gap-10">
       {/* The rail: every step, the current one lit, the ones before checked. */}
-      <ol className="mb-6 flex gap-2 overflow-x-auto lg:mb-0 lg:block lg:space-y-1" aria-label="Steps">
+      {/* On a phone the steps not open show their number alone, so the rail fits the screen's width (Hamza, 28 Dec 2026). */}
+      <ol className="mb-6 flex flex-wrap gap-1 lg:mb-0 lg:block lg:space-y-1" aria-label="Steps">
         {WELCOME_STEPS.map((s, j) => {
           const done = j < i;
           const now = j === i;
           return (
-            <li key={s.id} className="shrink-0">
-              <Link href={href(s)} className={cn("flex items-start gap-3 rounded-xl px-3 py-2 transition-colors lg:py-2.5", now ? "bg-accent-subtle" : "hover:bg-surface-2")} aria-current={now ? "step" : undefined}>
+            <li key={s.id} className="min-w-0">
+              <Link href={href(s)} className={cn("flex items-start gap-3 rounded-xl px-2 py-2 lg:px-3 transition-colors lg:py-2.5", now ? "bg-accent-subtle" : "hover:bg-surface-2")} aria-current={now ? "step" : undefined}>
                 <span className={cn("data mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-caption font-semibold", done ? "bg-ok text-white" : now ? "bg-accent text-white" : "bg-surface-3 text-text-tertiary")} aria-hidden>
                   {done ? <Check className="size-3.5" strokeWidth={3} /> : j + 1}
                 </span>
-                <span className="min-w-0">
+                <span className={cn("min-w-0", now ? "" : "sr-only lg:not-sr-only")}>
                   <span className={cn("block text-subhead font-medium", now ? "text-text" : "text-text-secondary")}>{s.label}</span>
                   <span className="hidden text-caption text-text-tertiary lg:block">{s.why}</span>
                 </span>

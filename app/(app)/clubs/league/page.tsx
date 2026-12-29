@@ -67,7 +67,7 @@ export default async function LeaguePage() {
           <section aria-labelledby="league" className="mb-8">
             <h2 id="league" className="section-header mb-2 px-1">The table</h2>
             <div className="card overflow-x-auto">
-              <table className="w-full min-w-[640px] text-footnote">
+              <table className="phone-stack w-full min-w-[640px] text-footnote [&>tbody>tr]:max-sm:px-3">
                 <thead>
                   <tr className="border-b border-hairline text-left text-caption text-text-tertiary">
                     <th className="px-3 py-2 font-medium">#</th>
@@ -83,22 +83,22 @@ export default async function LeaguePage() {
                 <tbody>
                   {rows.map((r, i) => (
                     <tr key={r.clubId} className="border-b border-hairline last:border-0">
-                      <td className="data px-3 py-2 text-text-tertiary">{i + 1}</td>
-                      <td className="px-3 py-2">
+                      <td data-label="Rank" className="data px-3 py-2 text-text-tertiary">{i + 1}</td>
+                      <td data-title="" className="px-3 py-2">
                         <span className="font-medium">{r.club}</span>
                         {r.about ? <span className="block text-caption text-text-tertiary">{r.about}</span> : null}
                       </td>
-                      <td className="px-3 py-2">
+                      <td data-label="Competition" data-wide="" className="px-3 py-2">
                         {r.competition}
                         <span className="ml-2 inline-block align-middle">
                           <StatusPill tone={r.summary.final ? "neutral" : "ok"}>{r.summary.final ? "Final" : "Running"}</StatusPill>
                         </span>
                       </td>
-                      <td className="data px-3 py-2 text-right">{r.summary.entries}</td>
-                      <td className={cn("data px-3 py-2 text-right", tone(r.summary.medianReturnPct))}>{r.summary.medianReturnPct === null ? "none" : signedPct(r.summary.medianReturnPct, 2)}</td>
-                      <td className={cn("data px-3 py-2 text-right", tone(r.summary.medianAgainstSpyPts))}>{pts(r.summary.medianAgainstSpyPts)}</td>
-                      <td className="data px-3 py-2 text-right">{r.summary.bestReturnPct === null ? "none" : signedPct(r.summary.bestReturnPct, 2)}</td>
-                      <td className="data px-3 py-2 text-right">{longDate(r.summary.asOf)}</td>
+                      <td data-label="Entries" className="data px-3 py-2 text-right">{r.summary.entries}</td>
+                      <td data-label="Median return" className={cn("data px-3 py-2 text-right", tone(r.summary.medianReturnPct))}>{r.summary.medianReturnPct === null ? "none" : signedPct(r.summary.medianReturnPct, 2)}</td>
+                      <td data-label="Median against SPY" className={cn("data px-3 py-2 text-right", tone(r.summary.medianAgainstSpyPts))}>{pts(r.summary.medianAgainstSpyPts)}</td>
+                      <td data-label="Best" className="data px-3 py-2 text-right">{r.summary.bestReturnPct === null ? "none" : signedPct(r.summary.bestReturnPct, 2)}</td>
+                      <td data-label="As of" className="data px-3 py-2 text-right">{longDate(r.summary.asOf)}</td>
                     </tr>
                   ))}
                 </tbody>

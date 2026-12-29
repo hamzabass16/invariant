@@ -89,6 +89,19 @@ export const GRID_COLUMNS: Record<Exclude<GridTab, "overview">, GridColumn[]> = 
   ],
 };
 
+/**
+ * The tabs past Overview on a phone (Hamza, 28 Dec 2026: "fit Holding / Price /
+ * Day / Market Value columns within phone width with no horizontal swipe") go
+ * two figures to a cell, one over the other, as the day's move and its money
+ * already do.
+ */
+/** A tab's columns two to a cell, in order; an odd last column stands alone. */
+export function phonePairs(cols: readonly GridColumn[]): [GridColumn, GridColumn | null][] {
+  const out: [GridColumn, GridColumn | null][] = [];
+  for (let i = 0; i < cols.length; i += 2) out.push([cols[i], cols[i + 1] ?? null]);
+  return out;
+}
+
 /** The filings' fields the tabs read; the page hands only these to the browser. */
 export const GRID_FIELDS = ["pe_ratio", "forward_pe", "consensus_forward_pe", "ps_ratio", "pfcf_ratio", "revenue_growth_pct", "eps_growth_pct", "operating_margin_pct", "roic_pct", "dividend_yield_pct", "net_debt_to_ebitda"] as const;
 

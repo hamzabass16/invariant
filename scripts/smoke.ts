@@ -14,7 +14,7 @@ import { chromium, type BrowserContext } from "playwright";
 
 import { DEFAULT_PREFERENCES, EMPTY_RECORDS } from "../lib/preferences";
 
-import { emptySides } from "./fill-audit";
+import { emptySides, sidewaysBoxes } from "./fill-audit";
 
 const BASE = process.env.SMOKE_URL ?? "http://localhost:3100";
 const SHOTS = process.env.SMOKE_SHOTS;
@@ -133,6 +133,11 @@ async function main() {
           return out;
         });
         if (overlapping.length) failures.push(`${where}: chart labels overlap: ${overlapping.slice(0, 5).join(", ")}`);
+        // Nothing on a phone is read by swiping sideways (Hamza, 28 Dec 2026): a table fits the screen's width.
+        if (size.width < 640) {
+          const sideways = await sidewaysBoxes(page);
+          if (sideways.length) failures.push(`${where}: swipes sideways: ${sideways.map((b) => `${b.what} "${b.where}" by ${b.by}px`).join("; ")}`);
+        }
         // No page leaves a side of itself empty beside its content (Hamza, 3 Dec 2026).
         if (size.width >= 1024) {
           const empty = await emptySides(page);

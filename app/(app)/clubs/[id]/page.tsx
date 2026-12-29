@@ -71,7 +71,7 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
     <>
       <PageHeader title={club.name} subtitle={`${ROLE_WORDS[role]} · ${members.length} ${members.length === 1 ? "member" : "members"}${club.about ? ` · ${club.about}` : ""}`} action={<Link href={"/clubs" as Route} className="text-subhead text-accent-text">All clubs</Link>} />
       <PageBody>
-        <nav className="mb-5 flex w-fit max-w-full overflow-x-auto rounded-full border border-hairline p-0.5 [scrollbar-width:none]" aria-label="Club">
+        <nav className="mb-5 flex w-fit max-w-full flex-wrap gap-y-0.5 rounded-[1.125rem] border border-hairline p-0.5" aria-label="Club">
           {TABS.map((t) => (
             <a key={t.id} href={`/clubs/${id}${t.id === "material" ? "" : `?tab=${t.id}`}`} aria-current={t.id === tab ? "page" : undefined} className={cn("shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-footnote font-medium transition-colors", t.id === tab ? "bg-text text-bg" : "text-text-secondary hover:text-text")}>
               {t.id === "competitions" ? `${t.label} · ${competitions.length}` : t.id === "members" ? `${t.label} · ${members.length}` : t.label}
@@ -356,7 +356,7 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
               <section className="mb-8" aria-labelledby="picks">
                 <h2 id="picks" className="section-header mb-2 px-1">How the library&apos;s picks did</h2>
                 <div className="card overflow-x-auto">
-                  <table className="w-full min-w-[520px] text-footnote">
+                  <table className="phone-stack w-full min-w-[520px] text-footnote [&>tbody>tr]:max-sm:px-3">
                     <thead>
                       <tr className="border-b border-hairline text-left text-caption text-text-tertiary">
                         <th className="px-3 py-2 font-medium">Ticker</th>
@@ -370,10 +370,10 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
                       {picks.rows.map((r) => (
                         <tr key={r.symbol} className="border-b border-hairline last:border-0">
                           <td className="data px-3 py-2 font-semibold">{r.symbol}</td>
-                          <td className="px-3 py-2">{`${longDate(r.since)} · ${r.author}`}</td>
-                          <td className={cn("data px-3 py-2 text-right", tone(r.movePct))}>{r.movePct === null ? "not read" : signedPct(r.movePct)}</td>
-                          <td className="data px-3 py-2 text-right">{r.spyPct === null ? "not read" : signedPct(r.spyPct)}</td>
-                          <td className={cn("data px-3 py-2 text-right", tone(r.againstPts))}>{r.againstPts === null ? "" : `${r.againstPts >= 0 ? "+" : ""}${r.againstPts.toFixed(1)} pts`}</td>
+                          <td data-label="First pitched" data-wide="" className="px-3 py-2">{`${longDate(r.since)} · ${r.author}`}</td>
+                          <td data-label="Since" className={cn("data px-3 py-2 text-right", tone(r.movePct))}>{r.movePct === null ? "not read" : signedPct(r.movePct)}</td>
+                          <td data-label="SPY" className="data px-3 py-2 text-right">{r.spyPct === null ? "not read" : signedPct(r.spyPct)}</td>
+                          <td data-label="Against SPY" className={cn("data px-3 py-2 text-right", tone(r.againstPts))}>{r.againstPts === null ? "" : `${r.againstPts >= 0 ? "+" : ""}${r.againstPts.toFixed(1)} pts`}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -761,7 +761,7 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
                 <h2 id="grades" className="section-header mb-2 px-1">Grades, for the instructor</h2>
                 {course.columns.length ? (
                   <div className="card overflow-x-auto">
-                    <table className="w-full min-w-[480px] text-footnote">
+                    <table className="phone-stack w-full min-w-[480px] text-footnote [&>tbody>tr]:max-sm:px-3">
                       <thead>
                         <tr className="border-b border-hairline text-left text-caption text-text-tertiary">
                           <th className="px-3 py-2 font-medium">Student</th>
@@ -776,9 +776,9 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
                           <tr key={st.name} className="border-b border-hairline last:border-0">
                             <td className="px-3 py-2">{st.name}</td>
                             {st.grades.map((g, i) => (
-                              <td key={i} className="data px-3 py-2 text-right">{g === null ? "" : g}</td>
+                              <td key={i} data-label={course.columns[i]?.name} className="data px-3 py-2 text-right">{g === null ? "" : g}</td>
                             ))}
-                            <td className="data px-3 py-2 text-right font-semibold">{st.average ?? ""}</td>
+                            <td data-label="Average" className="data px-3 py-2 text-right font-semibold">{st.average ?? ""}</td>
                           </tr>
                         ))}
                       </tbody>

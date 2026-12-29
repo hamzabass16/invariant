@@ -111,3 +111,35 @@ export async function emptySides(page: Page): Promise<EmptySide[]> {
     { minRun: MIN_RUN_PX, minCols: MIN_EMPTY_COLUMNS },
   );
 }
+
+/** A box on the page a phone has to swipe sideways to read: what it is, where it sits and by how much it is wider than the screen gives it. */
+export type SidewaysBox = { what: string; where: string; by: number };
+
+/**
+ * Every box that scrolls sideways inside the page at phone width (Hamza,
+ * 28 Dec 2026: "minimise horizontal swiping across the whole app"). A table
+ * in an `overflow-x: auto` box wider than its card is one; so is a strip of
+ * pills. A box marked `data-swipe` is one the reader is meant to swipe
+ * (a month's calendar, a chart drawn wider than a phone) and is left out.
+ */
+export async function sidewaysBoxes(page: Page): Promise<SidewaysBox[]> {
+  await page.evaluate("window.__name = window.__name || ((f) => f)");
+  return page.evaluate(() => {
+    const out: { what: string; where: string; by: number }[] = [];
+    for (const el of Array.from(document.querySelectorAll("main *"))) {
+      const s = getComputedStyle(el);
+      if (s.overflowX !== "auto" && s.overflowX !== "scroll") continue;
+      if (el.closest("[data-swipe]") || s.display === "none" || el.clientWidth === 0) continue;
+      const by = el.scrollWidth - el.clientWidth;
+      if (by <= 2) continue;
+      const inner = el.querySelector("table, svg, [role=tablist]");
+      const what = inner ? inner.tagName.toLowerCase() + (inner.getAttribute("role") ? `[role=${inner.getAttribute("role")}]` : "") : el.tagName.toLowerCase();
+      const caption = el.querySelector("caption")?.textContent?.trim();
+      const section = el.closest("section, [aria-label]");
+      const heading = section?.querySelector("h1, h2, h3")?.textContent?.trim();
+      const where = (caption || section?.getAttribute("aria-label") || heading || "").slice(0, 70);
+      out.push({ what, where, by });
+    }
+    return out;
+  });
+}

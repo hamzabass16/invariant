@@ -31,7 +31,7 @@ export default async function OpenDataPage() {
       {!problem && !pooled.rows.length ? <p className="mt-6 card px-4 py-4 text-subhead text-text-secondary">Too few people have given open data yet to publish any of it.</p> : null}
       {pooled.rows.length ? (
         <div className="mt-6 overflow-x-auto">
-          <table className="w-full min-w-[520px] text-left text-subhead">
+          <table className="phone-stack w-full min-w-[520px] text-left text-subhead">
             <thead className="text-footnote text-text-tertiary">
               <tr>
                 <th className="py-2 pr-3 font-normal">Methodologies</th>
@@ -45,10 +45,10 @@ export default async function OpenDataPage() {
               {pooled.rows.map((r) => (
                 <tr key={r.family} className="border-t border-hairline">
                   <td className="py-2 pr-3">{FAMILY_WORDS[r.family]}</td>
-                  <td className="data py-2 pr-3">{r.people}</td>
-                  <td className="data py-2 pr-3">{n(r.medianRulesKeptPct)}</td>
-                  <td className="data py-2 pr-3">{r.withBreachPct === null ? "not read" : `${r.withBreachPct}% of people`}</td>
-                  <td className="data py-2 pr-3">{n(r.medianReasonedPct)}</td>
+                  <td data-label="People" className="data py-2 pr-3">{r.people}</td>
+                  <td data-label="Rules kept, median" className="data py-2 pr-3">{n(r.medianRulesKeptPct)}</td>
+                  <td data-label="A rule broken" className="data py-2 pr-3">{r.withBreachPct === null ? "not read" : `${r.withBreachPct}% of people`}</td>
+                  <td data-label="Trades with a reason, median" className="data py-2 pr-3">{n(r.medianReasonedPct)}</td>
                 </tr>
               ))}
             </tbody>

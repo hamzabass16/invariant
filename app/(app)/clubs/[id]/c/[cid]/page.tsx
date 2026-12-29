@@ -50,7 +50,7 @@ export default async function CompetitionPage({ params }: { params: Promise<{ id
           <section aria-labelledby="board" className="mb-8">
             <h2 id="board" className="section-header mb-2 px-1">Leaderboard</h2>
             <div className="card overflow-x-auto">
-              <table className="w-full min-w-[620px] text-footnote">
+              <table className="phone-stack w-full min-w-[620px] text-footnote [&>tbody>tr]:max-sm:px-3">
                 <thead>
                   <tr className="border-b border-hairline text-left text-caption text-text-tertiary">
                     <th className="px-3 py-2 font-medium">#</th>
@@ -67,16 +67,16 @@ export default async function CompetitionPage({ params }: { params: Promise<{ id
                 <tbody>
                   {board.rows.map((r, i) => (
                     <tr key={r.name} className={cn("border-b border-hairline last:border-0", r.you && "bg-accent-subtle")}>
-                      <td className="data px-3 py-2 text-text-tertiary">{i + 1}</td>
-                      <td className="px-3 py-2 font-medium">{r.name}{r.you ? " (you)" : ""}</td>
-                      <td className="data px-3 py-2 text-right">{usd(r.value)}</td>
-                      <td className={cn("data px-3 py-2 text-right", tone(r.returnPct))}>{signedPct(r.returnPct, 2)}</td>
-                      <td className={cn("data px-3 py-2 text-right", tone(r.againstSpyPts))}>{r.againstSpyPts === null ? "no SPY close" : `${r.againstSpyPts >= 0 ? "+" : ""}${r.againstSpyPts.toFixed(2)} pts`}</td>
-                      <td className="data px-3 py-2 text-right">{r.holdings}</td>
-                      <td className="data px-3 py-2 text-right">{r.largestWeightPct.toFixed(1)}%</td>
-                      <td className="data px-3 py-2 text-right">{r.reasoned} of {r.trades}</td>
+                      <td data-label="Rank" className="data px-3 py-2 text-text-tertiary">{i + 1}</td>
+                      <td data-title="" className="px-3 py-2 font-medium">{r.name}{r.you ? " (you)" : ""}</td>
+                      <td data-label="Value" className="data px-3 py-2 text-right">{usd(r.value)}</td>
+                      <td data-label="Return" className={cn("data px-3 py-2 text-right", tone(r.returnPct))}>{signedPct(r.returnPct, 2)}</td>
+                      <td data-label="Against SPY" className={cn("data px-3 py-2 text-right", tone(r.againstSpyPts))}>{r.againstSpyPts === null ? "no SPY close" : `${r.againstSpyPts >= 0 ? "+" : ""}${r.againstSpyPts.toFixed(2)} pts`}</td>
+                      <td data-label="Holdings" className="data px-3 py-2 text-right">{r.holdings}</td>
+                      <td data-label="Largest" className="data px-3 py-2 text-right">{r.largestWeightPct.toFixed(1)}%</td>
+                      <td data-label="Trades with a reason" className="data px-3 py-2 text-right">{r.reasoned} of {r.trades}</td>
                       {c.course ? (
-                        <td className="data px-3 py-2 text-right" title={gradeOf(c, r)?.parts.join("; ")}>
+                        <td data-label="Grade" className="data px-3 py-2 text-right" title={gradeOf(c, r)?.parts.join("; ")}>
                           {gradeOf(c, r)?.score ?? "no trades"}
                         </td>
                       ) : null}
@@ -84,9 +84,9 @@ export default async function CompetitionPage({ params }: { params: Promise<{ id
                   ))}
                   <tr className="text-text-secondary">
                     <td className="px-3 py-2" />
-                    <td className="px-3 py-2">SPY over the same days</td>
+                    <td data-title="" className="px-3 py-2">SPY over the same days</td>
                     <td className="px-3 py-2" />
-                    <td className={cn("data px-3 py-2 text-right", tone(board.spyPct))}>{board.spyPct === null ? "not read" : signedPct(board.spyPct, 2)}</td>
+                    <td data-label="Return" className={cn("data px-3 py-2 text-right", tone(board.spyPct))}>{board.spyPct === null ? "not read" : signedPct(board.spyPct, 2)}</td>
                     <td colSpan={c.course ? 5 : 4} />
                   </tr>
                 </tbody>

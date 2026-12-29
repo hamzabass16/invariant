@@ -365,7 +365,7 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
                     </summary>
                     {r.steps.length ? (
                       <div className="mt-2 overflow-x-auto">
-                        <table className="w-full text-caption">
+                        <table className="phone-stack w-full text-caption">
                           <thead className="text-text-tertiary">
                             <tr>
                               <th className="py-1 pr-3 text-left font-medium">Step</th>
@@ -381,12 +381,12 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
                             {r.steps.map((s, i) => (
                               <tr key={`${s.id}-${i}`} className="border-t border-hairline">
                                 <td className="py-1 pr-3 capitalize">{s.id}</td>
-                                <td className="py-1 pr-3">{s.model ? <TierChip tier={/haiku/.test(s.model) ? "haiku" : /opus/.test(s.model) ? "opus" : /sonnet/.test(s.model) ? "sonnet" : "none"} /> : <span className="text-text-tertiary">App</span>}</td>
-                                <td className="data py-1 pr-3 text-right">{s.read}</td>
-                                <td className="data py-1 pr-3 text-right">{s.kept}</td>
-                                <td className="data py-1 pr-3 text-right">{s.model ? `${s.tokensIn.toLocaleString("en-US")}, ${s.tokensOut.toLocaleString("en-US")}${s.searches ? `, ${s.searches} searches` : ""}` : ""}</td>
-                                <td className="data py-1 pr-3 text-right">{s.model ? usd(s.costUsd) : ""}</td>
-                                <td className="py-1 text-text-tertiary">{s.note ?? ""}</td>
+                                <td data-label="Model" className="py-1 pr-3">{s.model ? <TierChip tier={/haiku/.test(s.model) ? "haiku" : /opus/.test(s.model) ? "opus" : /sonnet/.test(s.model) ? "sonnet" : "none"} /> : <span className="text-text-tertiary">App</span>}</td>
+                                <td data-label="Read" className="data py-1 pr-3 text-right">{s.read}</td>
+                                <td data-label="Kept" className="data py-1 pr-3 text-right">{s.kept}</td>
+                                <td data-label="Tokens in, out" data-wide="" className="data py-1 pr-3 text-right">{s.model ? `${s.tokensIn.toLocaleString("en-US")}, ${s.tokensOut.toLocaleString("en-US")}${s.searches ? `, ${s.searches} searches` : ""}` : ""}</td>
+                                <td data-label="Cost" className="data py-1 pr-3 text-right">{s.model ? usd(s.costUsd) : ""}</td>
+                                <td data-label="Note" data-wide="" className="py-1 text-text-tertiary">{s.note ?? ""}</td>
                               </tr>
                             ))}
                           </tbody>

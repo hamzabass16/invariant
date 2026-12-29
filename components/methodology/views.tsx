@@ -34,8 +34,9 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export function ViewTabs({ current, counts, base }: { current: View; counts: Partial<Record<View, number | null>>; base: string }) {
   const views = VIEWS.filter((v) => counts[v] !== undefined && (v !== "gaps" || (counts.gaps ?? 0) > 0));
   return (
-    <nav aria-label="Parts of the methodology" className="-mx-4 mb-6 overflow-x-auto px-4 lg:mx-0 lg:px-0">
-      <ul className="inline-flex min-w-max gap-1 rounded-xl bg-surface-2 p-1">
+    // The parts wrap onto a second line on a phone rather than scroll sideways (Hamza, 28 Dec 2026).
+    <nav aria-label="Parts of the methodology" className="mb-6">
+      <ul className="inline-flex max-w-full flex-wrap gap-1 rounded-xl bg-surface-2 p-1">
         {views.map((v) => (
           <li key={v}>
             <Link

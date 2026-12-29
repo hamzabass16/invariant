@@ -1,5 +1,11 @@
 # Changelog
 
+## 29 Dec 2026 (tables fit a phone)
+
+- On a phone no table needs a sideways swipe any more. The Dashboard's holdings table shows the ticker alone (the company page has the name), so that column is only as wide as the ticker and Overview fits all its readings in one table: the weight under the ticker, the day's move under the price, the day's money under the market value, and Avg price and Your fair value with today's price against each in percent and its line. The money of those two gaps stays on a laptop's table. Performance, Valuation and Fundamentals show their columns two to a cell, one figure over the other. A laptop's table is unchanged.
+- Holdings' positions keep four columns on a phone, with YTD, six months and since bought on a line under each position. Monthly returns show each year as two half-years. The correlation matrix fits the screen; tap a square for its figure.
+- The Screener, the major economies, the look-through by class and by holding, the open data, the club library, grades, league and competition boards and an agent's run steps show each row as a block on a phone, every figure beside its column's name. Credit stress, the value map and peers drop or fold a column to fit. The Methodology tabs, the club's tabs, the event reports and the Welcome steps wrap instead of scrolling.
+
 ## 29 Dec 2026 ("Did you know?" tips and the widgets page)
 
 - Eight "Did you know?" tips in all, one at a time, at least three days apart: your own Claude (day 3), the phone widgets (5), the notification after the close (7), newsletters (10), search and the eye (12), your own agents (14), a research PDF on a thesis (18), Trade check, the Decision Log and the to-do (21), and Community (30). A tip for something you have already done is never shown.

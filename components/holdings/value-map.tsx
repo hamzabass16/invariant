@@ -168,7 +168,8 @@ export function ValueMapCard({ map, basis, hrefFor, badge }: { map: ValueMap; ba
               <span className="hidden text-caption text-text-tertiary group-open:inline">Close</span>
             </summary>
             <div className="overflow-x-auto pb-2">
-              <table className="w-full min-w-[520px] text-footnote">
+              {/* On a phone the years go under each growth figure, so the table fits the screen (Hamza, 28 Dec 2026). */}
+              <table className="w-full text-footnote sm:min-w-[520px]">
                 <thead>
                   <tr className="text-left text-caption text-text-tertiary">
                     <th className="py-1.5 font-normal">Company</th>
@@ -193,8 +194,8 @@ export function ValueMapCard({ map, basis, hrefFor, badge }: { map: ValueMap; ba
                           {p.fwdPe.toFixed(1)}
                           <span className="text-caption text-text-tertiary">{p.peBasis === "analysts" ? " A" : " F"}</span>
                         </td>
-                        <td className="data py-1.5 text-right">{p.projected ? `${p.projected.pct.toFixed(1)}% · ${p.projected.years}y` : "–"}</td>
-                        <td className="data py-1.5 text-right">{p.delivered ? `${p.delivered.pct.toFixed(1)}% · ${p.delivered.years.toFixed(0)}y` : "–"}</td>
+                        <td className="data py-1.5 pl-2 text-right">{p.projected ? <Years pct={p.projected.pct} years={`${p.projected.years}`} /> : "–"}</td>
+                        <td className="data py-1.5 pl-2 text-right">{p.delivered ? <Years pct={p.delivered.pct} years={p.delivered.years.toFixed(0)} /> : "–"}</td>
                         <td className="data py-1.5 text-right">{pg === null ? "–" : pg.toFixed(2)}</td>
                       </tr>
                     );
@@ -214,5 +215,16 @@ export function ValueMapCard({ map, basis, hrefFor, badge }: { map: ValueMap; ba
       ) : null}
       <p className="mt-2 text-caption text-text-tertiary">{basis === "projected" ? "Growth from the analysts' consensus on Nasdaq, never the app's forecast. " : ""}One lens on valuation, not a verdict. Not investment advice.</p>
     </section>
+  );
+}
+
+/** A growth figure with the years it covers: beside it on a laptop, under it on a phone. */
+function Years({ pct, years }: { pct: number; years: string }) {
+  return (
+    <>
+      {`${pct.toFixed(1)}%`}
+      <span className="hidden sm:inline">{` · ${years}y`}</span>
+      <span className="block text-caption text-text-tertiary sm:hidden">{`${years}y`}</span>
+    </>
   );
 }

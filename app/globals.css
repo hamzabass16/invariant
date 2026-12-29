@@ -1345,3 +1345,99 @@ main .term-grid > .term-cell > .card:not(.fixed):not(.absolute) {
   line-height: 1rem;
   color: var(--text-secondary);
 }
+
+/*
+ * A table that is wider than a phone is read there as one block a row (Hamza,
+ * 28 Dec 2026: "minimise horizontal swiping across the whole app"): its first
+ * cell as the row's title across the top, then each figure beside its column's
+ * name (`data-label` on the cell), two to a line; a cell marked `data-wide`
+ * takes a line of its own. The column headings are kept for a screen reader. From
+ * 640px the table is drawn as a table again.
+ */
+@media (max-width: 639.98px) {
+  table.phone-stack,
+  table.phone-stack > tbody,
+  table.phone-stack > tfoot {
+    display: block;
+    width: 100%;
+    min-width: 0 !important;
+  }
+  table.phone-stack > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  table.phone-stack > tbody > tr,
+  table.phone-stack > tfoot > tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1rem;
+    row-gap: 0.125rem;
+    padding-block: 0.5rem;
+  }
+  table.phone-stack > tbody > tr > *,
+  table.phone-stack > tfoot > tr > * {
+    display: flex;
+    min-width: 0;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0 !important;
+    text-align: right;
+    position: static !important;
+    white-space: normal;
+  }
+  table.phone-stack > tbody > tr > :first-child,
+  table.phone-stack > tfoot > tr > :first-child {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    text-align: left;
+    padding-bottom: 0.125rem !important;
+    max-width: none !important;
+  }
+  table.phone-stack > tbody > tr > [data-label]::before,
+  table.phone-stack > tfoot > tr > [data-label]::before {
+    content: attr(data-label);
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-family: var(--font-sans);
+    font-weight: 400;
+    color: var(--text-tertiary);
+    text-align: left;
+  }
+  table.phone-stack > tbody > tr > :empty:not([data-label]) {
+    display: none;
+  }
+  /* A table whose cells are shaded keeps a little room inside each cell. */
+  table.phone-stack.phone-pad > tbody > tr > *:not(:first-child),
+  table.phone-stack.phone-pad > tbody > tr > :first-child[data-label] {
+    padding: 0.25rem 0.5rem !important;
+  }
+}
+@media (max-width: 639.98px) {
+  table.phone-stack > tbody > tr > [data-wide] {
+    grid-column: 1 / -1;
+  }
+  table.phone-stack > tbody > tr > [data-wide] > * {
+    text-align: right;
+  }
+}
+@media (max-width: 639.98px) {
+  /* A row whose title is not its first cell (a rank before a name) names it with `data-title`. */
+  table.phone-stack > tbody > tr > [data-title] {
+    grid-column: 1 / -1;
+    order: -1;
+    justify-content: flex-start;
+    text-align: left;
+  }
+  table.phone-stack > tbody > tr > :first-child[data-label] {
+    grid-column: auto;
+    justify-content: space-between;
+    text-align: right;
+    padding-bottom: 0 !important;
+  }
+}

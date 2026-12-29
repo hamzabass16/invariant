@@ -11,7 +11,8 @@ import { movedTo } from "@/lib/figure-range";
 import type { RangeSpec } from "@/lib/markets";
 import { money } from "@/lib/holdings";
 import { livePositions, type LiveQuote } from "@/lib/live";
-import { ALLOCATION_TOP, cellOf, dayMovers, foldAllocation, GRID_COLUMNS, GRID_ROWS_SHOWN, GRID_TAB_LABEL, GRID_TABS, gridFair, gridRows, type AllocationSlice, type GridColumn, type GridExtra, type GridRow, type GridTab } from "@/lib/portfolio-grid";
+import { parseOcc } from "@/lib/options";
+import { ALLOCATION_TOP, cellOf, dayMovers, foldAllocation, GRID_COLUMNS, GRID_ROWS_SHOWN, GRID_TAB_LABEL, GRID_TABS, gridFair, gridRows, phonePairs, type AllocationSlice, type GridColumn, type GridExtra, type GridRow, type GridTab } from "@/lib/portfolio-grid";
 import type { Positions } from "@/lib/positions";
 import { cn } from "@/lib/utils";
 
@@ -183,13 +184,21 @@ export function PortfolioGrid({ positions, extras, allocation, ccy, worthRange, 
           <h3 className="term-label">{`Holdings · ${rows.length}`}</h3>
           <div role="tablist" aria-label="Holdings view" className="flex flex-wrap gap-1">
             {GRID_TABS.map((t) => (
-              <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cn("rounded-full px-2.5 py-1 text-footnote", tab === t ? "bg-surface-2 text-text-primary" : "text-text-secondary hover:text-text-primary")}>
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={tab === t}
+                onClick={() => setTab(t)}
+                className={cn("rounded-full px-2.5 py-1 text-footnote", tab === t ? "bg-surface-2 text-text-primary" : "text-text-secondary hover:text-text-primary")}
+              >
                 {GRID_TAB_LABEL[t]}
               </button>
             ))}
           </div>
         </div>
-        <div className="-mx-1 overflow-x-auto">
+        <PhoneHoldings rows={shown} tab={tab} ccy={ccy} />
+        <div className="-mx-1 hidden overflow-x-auto md:block">
           <table className={cn("w-full text-footnote", tab === "overview" ? "min-w-[720px]" : "min-w-[600px]")}>
             <caption className="sr-only">{`Your holdings, ${GRID_TAB_LABEL[tab]}`}</caption>
             <thead>
@@ -231,29 +240,17 @@ export function PortfolioGrid({ positions, extras, allocation, ccy, worthRange, 
                       </td>
                       <td className="data px-1 py-1.5 text-right">{money(r.value, ccy)}</td>
                       <td className="data px-1 py-1.5 text-right">
-                        {r.avg === null ? DASH : priceText(r.avg, r.currency, ccy)}
-                        {r.avgGapPct === null ? null : (
-                          <>
-                            <span className={cn("block text-caption", tone(r.avgGapPct, 1))} title={r.currency !== ccy && r.totalPnl !== null ? `In ${ccy}, with the ${r.currency} move since you bought` : undefined}>{r.totalPnl === null ? signedPct(r.avgGapPct, 1) : `${signedPct(r.avgGapPct, 1)} · ${signedMoney(r.totalPnl, ccy)}`}</span>
-                            <GapTrack pct={r.avgGapPct} overIsGain className="my-0.5 ml-auto block" />
-                          </>
-                        )}
+                        <AvgPrice r={r} ccy={ccy} />
                       </td>
                       <td className="data px-1 py-1.5 text-right">
-                        {r.fair === null ? DASH : priceText(r.fair, r.currency, ccy)}
-                        {r.fairGapPct === null || r.fairGapMoney === null ? null : (
-                          <>
-                            <span className={cn("block text-caption", gapTone(r.fairGapPct))}>{`${signedPct(r.fairGapPct, 1)} · ${signedMoney(r.fairGapMoney, ccy)}`}</span>
-                            <GapTrack pct={r.fairGapPct} className="my-0.5 ml-auto block" />
-                          </>
-                        )}
+                        <FairValue r={r} ccy={ccy} />
                       </td>
                       <td className="data px-1 py-1.5 text-right">{`${r.weight.toFixed(1)}%`}</td>
                     </>
                   ) : (
                     GRID_COLUMNS[tab].map((c) => (
                       <td key={c.id} className="data px-1 py-1.5 text-right">
-                        {c.id === "fairGapPct" ? <span className={gapTone(r.fairGapPct)}>{r.fairGapPct === null ? "–" : signedPct(r.fairGapPct, 1)}</span> : <Move value={cellOf(r, c.id)} kind={c.kind} ccy={ccy} />}
+                        <Figure r={r} c={c} ccy={ccy} />
                       </td>
                     ))
                   )}
@@ -263,7 +260,7 @@ export function PortfolioGrid({ positions, extras, allocation, ccy, worthRange, 
           </table>
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-footnote">
-          <span className="text-text-tertiary">{tab === "valuation" || tab === "fundamentals" ? "From the filings; Fwd P/E is the analysts' where read, else the filings' carried a year. A dash is a figure not read." : "Avg price is what you paid per share; your fair value is the base case of your own valuation. Under each, today's price against it in percent and money, and a line from the price (the dot) to it (the tick), blue where that is in your favour: over your average, under your fair value."}</span>
+          <span className="text-text-tertiary">{tab === "valuation" || tab === "fundamentals" ? "From the filings; Fwd P/E is the analysts' where read, else the filings' carried a year. A dash is a figure not read." : "Avg price is what you paid per share; your fair value is the base case of your own valuation. Under each, today's price against it in percent, with its money on a wider screen, and a line from the price (the dot) to it (the tick), blue where that is in your favour: over your average, under your fair value."}</span>
           <span className="flex gap-3">
             {rows.length > GRID_ROWS_SHOWN ? (
               <button type="button" onClick={() => setAll((v) => !v)} className="text-accent-text">
@@ -297,6 +294,158 @@ export function PortfolioGrid({ positions, extras, allocation, ccy, worthRange, 
         </div>
       </div>
     </section>
+  );
+}
+
+/** What was paid per share, with the gain on it in percent and money and its gap line. */
+function AvgPrice({ r, ccy }: { r: GridRow; ccy: string }) {
+  return (
+    <>
+      {r.avg === null ? DASH : priceText(r.avg, r.currency, ccy)}
+      {r.avgGapPct === null ? null : (
+        <>
+          <span className={cn("block text-caption", tone(r.avgGapPct, 1))} title={r.currency !== ccy && r.totalPnl !== null ? `In ${ccy}, with the ${r.currency} move since you bought` : undefined}>{r.totalPnl === null ? signedPct(r.avgGapPct, 1) : `${signedPct(r.avgGapPct, 1)} · ${signedMoney(r.totalPnl, ccy)}`}</span>
+          <GapTrack pct={r.avgGapPct} overIsGain className="my-0.5 ml-auto block" />
+        </>
+      )}
+    </>
+  );
+}
+
+/** The person's fair value per share, with the price against it in percent and money and its gap line. */
+function FairValue({ r, ccy }: { r: GridRow; ccy: string }) {
+  return (
+    <>
+      {r.fair === null ? DASH : priceText(r.fair, r.currency, ccy)}
+      {r.fairGapPct === null || r.fairGapMoney === null ? null : (
+        <>
+          <span className={cn("block text-caption", gapTone(r.fairGapPct))}>{`${signedPct(r.fairGapPct, 1)} · ${signedMoney(r.fairGapMoney, ccy)}`}</span>
+          <GapTrack pct={r.fairGapPct} className="my-0.5 ml-auto block" />
+        </>
+      )}
+    </>
+  );
+}
+
+/** One figure of a tab's column, in its own reading. */
+function Figure({ r, c, ccy }: { r: GridRow; c: GridColumn; ccy: string }) {
+  if (c.id === "fairGapPct") return <span className={gapTone(r.fairGapPct)}>{r.fairGapPct === null ? "–" : signedPct(r.fairGapPct, 1)}</span>;
+  return <Move value={cellOf(r, c.id)} kind={c.kind} ccy={ccy} />;
+}
+
+/**
+ * The holdings on a phone (Hamza, 28 and 29 Dec 2026): the ticker alone, since
+ * the company's page, a tap away, names it, so its column is only as wide as
+ * the ticker and every column as narrow as its figures, and all seven of
+ * Overview's readings fit the screen with no sideways swipe: the weight under
+ * the ticker, the day's move under the price, the day's money under the market
+ * value, and under the average price and the fair value the price against each
+ * in percent with its gap line. The money of those gaps is left to a laptop's
+ * table. The other tabs go two figures to a cell, the first over the second, as
+ * the headings say.
+ */
+function PhoneHoldings({ rows, tab, ccy }: { rows: GridRow[]; tab: GridTab; ccy: string }) {
+  const head = (key: string, top: string, under: string | null = null) => (
+    <th key={key} scope="col" className="py-1.5 pl-1.5 text-right align-bottom font-normal">
+      {top}
+      {under ? <span className="block text-text-tertiary">{under}</span> : null}
+    </th>
+  );
+  const under = "block text-caption";
+  const pairs = tab === "overview" ? [] : phonePairs(GRID_COLUMNS[tab]);
+  return (
+    <table className="w-full text-caption md:hidden">
+      <caption className="sr-only">{`Your holdings, ${GRID_TAB_LABEL[tab]}`}</caption>
+      <thead>
+        <tr className="border-b border-hairline text-text-secondary">
+          <th scope="col" className="w-px whitespace-nowrap py-1.5 pr-0.5 text-left align-bottom font-normal">
+            Holding
+            {tab === "overview" ? <span className="block text-text-tertiary">Weight</span> : null}
+          </th>
+          {tab === "overview" ? [head("price", "Price", "Day"), head("value", "Market value", "Day"), head("avg", "Avg price", "Gain"), head("fair", "Your fair value", "Gap")] : pairs.map(([a, b]) => head(a.id, a.label, b?.label ?? null))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={`${r.symbol}|${r.currency}`} className="border-b border-hairline align-top last:border-b-0">
+            <th scope="row" className="w-px whitespace-nowrap py-1.5 pr-0.5 text-left font-normal">
+              <PhoneSymbol symbol={r.symbol} />
+              {tab === "overview" ? <span className="data block text-text-secondary">{`${r.weight.toFixed(1)}%`}</span> : null}
+            </th>
+            {tab === "overview" ? (
+              <>
+                <td className="data py-1.5 pl-1.5 text-right">
+                  {priceText(r.price, r.currency, ccy)}
+                  <span className={under}>
+                    <Move value={r.dayPct} kind="pct" ccy={ccy} />
+                  </span>
+                </td>
+                <td className="data py-1.5 pl-1.5 text-right">
+                  {money(r.value, ccy)}
+                  <span className={under}>{r.dayPnl === null ? DASH : <Move value={r.dayPnl} kind="money" ccy={ccy} />}</span>
+                </td>
+                <td className="data py-1.5 pl-1.5 text-right">
+                  {r.avg === null ? DASH : priceText(r.avg, r.currency, ccy)}
+                  {r.avgGapPct === null ? null : (
+                    <>
+                      <span className={cn(under, tone(r.avgGapPct, 1))}>{signedPct(r.avgGapPct, 1)}</span>
+                      <GapTrack pct={r.avgGapPct} overIsGain className="ml-auto mt-0.5 block h-2.5 w-14" />
+                    </>
+                  )}
+                </td>
+                <td className="data py-1.5 pl-1.5 text-right">
+                  {r.fair === null ? DASH : priceText(r.fair, r.currency, ccy)}
+                  {r.fairGapPct === null ? null : (
+                    <>
+                      <span className={cn(under, gapTone(r.fairGapPct))}>{signedPct(r.fairGapPct, 1)}</span>
+                      <GapTrack pct={r.fairGapPct} className="ml-auto mt-0.5 block h-2.5 w-14" />
+                    </>
+                  )}
+                </td>
+              </>
+            ) : (
+              pairs.map(([a, b]) => (
+                <td key={a.id} className="data py-1.5 pl-1.5 text-right">
+                  <Figure r={r} c={a} ccy={ccy} />
+                  {b ? (
+                    <span className={under}>
+                      <Figure r={r} c={b} ccy={ccy} />
+                    </span>
+                  ) : null}
+                </td>
+              ))
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * A holding's symbol in the phone's narrow first column: an option as its
+ * underlying over its side, strike and expiry ("NVDA", "C 140", "18 Dec"; the
+ * year only when it is not this one), and a long code such as an ISIN broken
+ * across lines, so no symbol widens the column past a ticker's width.
+ */
+function PhoneSymbol({ symbol }: { symbol: string }) {
+  const o = parseOcc(symbol);
+  const link = (text: string, wrap = false) => (
+    <Link href={companyHref(symbol) as Route} aria-label={symbol} className={cn("data block text-footnote font-semibold hover:underline", wrap && "break-all whitespace-normal")}>
+      {text}
+    </Link>
+  );
+  if (!o) return link(symbol, symbol.length > 6);
+  const [y, m, d] = o.expiry.split("-");
+  const year = y === String(new Date().getFullYear()) ? "" : ` ${y.slice(2)}`;
+  return (
+    <>
+      {link(o.underlying)}
+      <span className="data block text-text-secondary">{`${o.right} ${o.strike.toLocaleString("en-US", { maximumFractionDigits: 2, useGrouping: false })}`}</span>
+      <span className="data block text-text-secondary">{`${Number(d)} ${SHORT_MONTHS[Number(m) - 1]}${year}`}</span>
+    </>
   );
 }
 
