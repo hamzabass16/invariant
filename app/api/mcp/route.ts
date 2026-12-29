@@ -1,6 +1,6 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 
-import { AGENT_INSTRUCTIONS, CALLS_PER_DAY, CALLS_PER_MINUTE, keyFromHeaders, type AgentCall } from "@/lib/agent-keys";
+import { AGENT_INSTRUCTIONS, CALLS_PER_DAY, CALLS_PER_MINUTE, isWidgetKey, keyFromHeaders, type AgentCall } from "@/lib/agent-keys";
 import { checkAgentKey, recordAgentCall } from "@/lib/agent-keys-run";
 import { handleRpc, PROTOCOL_VERSIONS, type McpKit } from "@/lib/mcp";
 import { challenge, resourceOf } from "@/lib/mcp-auth";
@@ -58,6 +58,8 @@ async function agentPost(req: NextRequest, token: string, origin: string) {
   const checked = await checkAgentKey(token);
   if (!checked.ok) return json({ error: "invalid_token", error_description: checked.why }, 401, { "www-authenticate": 'Bearer error="invalid_token"' });
   const { key, grant } = checked;
+  // The phone widgets' key reads /api/widget and nothing here.
+  if (isWidgetKey(key.scopes)) return json({ error: "insufficient_scope", error_description: "This is a widget key. It reads the phone widgets alone." }, 403);
   if (!(await mayConnect(grant.email))) return json({ error: "access_denied", error_description: "The account behind this key may no longer use Invariant." }, 403);
   const version = req.headers.get("mcp-protocol-version");
   if (version && !(PROTOCOL_VERSIONS as readonly string[]).includes(version)) return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: `Protocol version ${version} is not offered.` } }, 400);

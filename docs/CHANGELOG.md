@@ -1,5 +1,10 @@
 # Changelog
 
+## 28 Dec 2026 (iPhone widgets)
+
+- Invariant can now sit on an iPhone's Home Screen and Lock Screen, through Scriptable, a free app; no paid app or developer account is needed. Account settings has a new Phone widgets card: make a widget key, copy the script, and follow the seven steps it lists. One script draws four widgets, chosen with the widget's Parameter: today (your book's day front and centre, the S&P 500 beside it and how far ahead or behind you are, in points), holdings (your listed holdings by ticker with their day, the largest first, and on the large size the day's risers and fallers), news (the headlines on your holdings) and resonance (the score, what keeps it from 100, the decisions owed and the first one to answer). Each comes small, medium and large, and today and resonance also on the Lock Screen.
+- The widget key reads the widgets' one answer and nothing else, opens only your own folder, is held to the agents' limits and stops when you revoke it. Each read is listed beside it. The widgets show percentages, tickers and counts; the day's change in money is off unless you turn it on in the script, and never on the Lock Screen, which anyone holding the phone can see. iOS decides when a widget is drawn again; the script asks for every 15 minutes while the market is open and every hour otherwise.
+
 ## 28 Dec 2026 (splits, mergers and symbol changes)
 
 - Splits, reverse splits, stock dividends, mergers (for shares, for cash, or both), symbol changes and write-offs in your IBKR statement's Corporate Actions are now read for what they did. Before, the app treated the shares a split added as nothing and the shares a merger gave you as having no purchase, so a sale after a split showed a large loss, a merged company kept its old lots open, and the new symbol had none.

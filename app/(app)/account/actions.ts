@@ -139,6 +139,35 @@ export async function makeAgentKeyAction(_prev: KeyState, form: FormData): Promi
   }
 }
 
+/**
+ * Makes the key the phone widgets read with (lib/widget.ts): the same kind of
+ * key as an agent's, behind the same sign-in, but with the widget's scope
+ * alone, so it reaches GET /api/widget and nothing else. Shown once.
+ */
+export async function makeWidgetKeyAction(): Promise<KeyState> {
+  const none = { token: null, id: null, name: null, endpoint: null, setup: null };
+  const ws = await getWorkspace();
+  if (ws.mode === "demo") return { error: "The demo makes no keys.", ...none };
+  const { WIDGET_KEY_NAME, WIDGET_SCOPE } = await import("@/lib/agent-keys");
+  const [{ mayConnect, originOf }, { sessionTokens }, { linkedDriveRefresh }, { headers }] = await Promise.all([import("@/lib/mcp-run"), import("@/lib/session-tokens"), import("@/lib/vault"), import("next/headers")]);
+  const tokens = await sessionTokens();
+  const refresh = (tokens?.tokens.refresh && tokens.tokens.folder ? tokens.tokens.refresh : null) ?? (await linkedDriveRefresh());
+  if (!refresh) return { error: "Your sign-in carries no Drive access to lend a key. Sign out and sign in again, or link your Drive on Welcome.", ...none };
+  if (!(await mayConnect(ws.operator.email))) return { error: "This address may not connect widgets on this deployment.", ...none };
+  try {
+    const { makeAgentKey } = await import("@/lib/agent-keys-run");
+    const made = await makeAgentKey({ email: ws.operator.email, provider: tokens?.provider ?? "google", refresh }, WIDGET_KEY_NAME, [WIDGET_SCOPE]);
+    revalidatePath("/account");
+    return { error: null, token: made.token, id: made.row.id, name: made.row.name, endpoint: `${originOf(await headers())}/api/widget`, setup: null };
+  } catch (e) {
+    if (e instanceof SyncError) {
+      console.error(`[account] ${e.logDetail ?? "failed"}`);
+      return { error: e.message, ...none };
+    }
+    throw e;
+  }
+}
+
 export type ScopesState = { error: string | null; id: string | null; message: string | null; saved: string | null; scopes?: string[] | null };
 
 /**
@@ -155,15 +184,18 @@ export async function updateAgentKeyScopesAction(_prev: ScopesState, form: FormD
   const id = String(form.get("id") ?? "");
   if (ws.mode === "demo") return { error: "The demo makes no keys.", id, ...none };
   if (!/^[a-f0-9]{12}$/.test(id)) return { error: "That is not one of your keys.", id, ...none };
-  const { SCOPE_IDS, agentUpdateMessage, scopeChange } = await import("@/lib/agent-keys");
+  const { SCOPE_IDS, WIDGET_SCOPE, agentUpdateMessage, isWidgetKey, scopeChange } = await import("@/lib/agent-keys");
   const ticked = form.getAll("scope").map(String);
-  const scopes = SCOPE_IDS.filter((s) => ticked.includes(s));
+  // The widget's scope is never an agent's, and a widget key is never widened into an agent's.
+  const scopes = SCOPE_IDS.filter((s) => s !== WIDGET_SCOPE && ticked.includes(s));
   if (!scopes.length) return { error: "Tick at least one. To stop the agent altogether, revoke the key.", id, ...none };
   if (ws.preferences.notify.agent === id && !(scopes.includes("alerts:read") && scopes.includes("notifications:deliver"))) {
     return { error: "Your alerts go through this agent, which needs Read alerts and Confirm alerts delivered. Choose another way under How alerts reach you first, or keep both.", id, ...none };
   }
   try {
     const run = await import("@/lib/agent-keys-run");
+    const current = (await run.listAgentKeys(ws.operator.email)).find((k) => k.id === id);
+    if (current && isWidgetKey(current.scopes)) return { error: "That is the widget key: it reads the widgets alone and cannot be changed. Make an agent's key instead.", id, ...none };
     const done = await run.updateAgentKeyScopes(ws.operator.email, id, scopes);
     if (!done) return { error: "That key is not yours, or it was revoked.", id, ...none };
     revalidatePath("/account");

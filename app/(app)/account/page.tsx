@@ -1,17 +1,19 @@
-import { Bot, Gift, KeyRound, LogOut, Mail, UserRound } from "lucide-react";
+import { Bot, Gift, KeyRound, LogOut, Mail, Smartphone, UserRound } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 
 import { AgentKeyMaker } from "@/components/account/agent-key-maker";
 import { KeyScopes } from "@/components/account/key-scopes";
 import { NotifyForm } from "@/components/account/notify-form";
+import { WidgetKeyMaker } from "@/components/account/widget-key-maker";
 import { ActionForm } from "@/components/app/action-form";
 import { CopyButton } from "@/components/app/copy-button";
 import { ThemeChoice } from "@/components/customise/controls";
 import { ListLinkRow, ListRow, ListSection } from "@/components/ui/list";
 import { PageBody } from "@/components/ui/page-body";
 import { PageHeader } from "@/components/ui/page-header";
-import { AGENT_SCOPES, agentSetupMessage, DEFAULT_SCOPES, keyStateWords, MAX_KEYS, OUTCOME_WORDS, sameNameKey } from "@/lib/agent-keys";
+import { AGENT_SCOPES, agentFormScopes, agentSetupMessage, DEFAULT_SCOPES, isWidgetKey, keyStateWords, MAX_KEYS, OUTCOME_WORDS, sameNameKey } from "@/lib/agent-keys";
+import { WIDGET_VIEWS, widgetScript } from "@/lib/widget-script";
 import { AGENT_STALE_HOURS, notifyWords } from "@/lib/agent-notify";
 import { confirmedNow } from "@/lib/notify-setting";
 import { PLAN_WORDS } from "@/lib/plans";
@@ -19,7 +21,7 @@ import { localDay, localMoment } from "@/lib/time";
 import { AgentGuides } from "@/components/account/agent-guides";
 import { getWorkspace } from "@/lib/workspace";
 
-import { changePasswordAction, deleteAccountAction, makeAgentKeyAction, revokeAgentKeyAction, updateAgentKeyScopesAction, setDonateAction, setImproveAction, setNotifyAction, signOutAction } from "./actions";
+import { changePasswordAction, deleteAccountAction, makeAgentKeyAction, makeWidgetKeyAction, revokeAgentKeyAction, updateAgentKeyScopesAction, setDonateAction, setImproveAction, setNotifyAction, signOutAction } from "./actions";
 
 export const metadata = { title: "Account settings · Invariant" };
 
@@ -50,14 +52,19 @@ export default async function AccountPage() {
   const keysRun = demo ? null : await import("@/lib/agent-keys-run");
   const keysOn = !!keysRun?.agentKeysAvailable();
   const keys = keysOn ? await keysRun!.listAgentKeys(ws.operator.email).catch(() => null) : null;
-  const live = (keys ?? []).filter((k) => !k.revokedAt);
-  const endpoint = keysOn ? `${(await import("@/lib/mcp-run")).originOf(await (await import("next/headers")).headers())}/api/mcp` : null;
+  const allLive = (keys ?? []).filter((k) => !k.revokedAt);
+  // The phone widgets' key has its own card: the agents' list holds the agents alone.
+  const live = allLive.filter((k) => !isWidgetKey(k.scopes));
+  const widgetKeys = allLive.filter((k) => isWidgetKey(k.scopes));
+  const origin = keysOn ? (await import("@/lib/mcp-run")).originOf(await (await import("next/headers")).headers()) : null;
+  const endpoint = origin ? `${origin}/api/mcp` : null;
+  const widgetCalls = keysOn ? await Promise.all(widgetKeys.map((k) => keysRun!.agentCalls(ws.operator.email, k.id).catch(() => []))) : [];
   const calls = keysOn ? await Promise.all(live.map((k) => keysRun!.agentCalls(ws.operator.email, k.id).catch(() => []))) : [];
   const deliverers = live.filter((k) => k.scopes.includes("alerts:read") && k.scopes.includes("notifications:deliver"));
   const notify = ws.preferences.notify;
   const now = new Date();
   const scopeTitle = (id: string) => AGENT_SCOPES.find((s) => s.id === id)?.title ?? id;
-  const scopeChoices = AGENT_SCOPES.map((x) => ({ id: x.id, title: x.title, words: x.words, writes: x.writes }));
+  const scopeChoices = agentFormScopes().map((x) => ({ id: x.id, title: x.title, words: x.words, writes: x.writes }));
   // Two live keys of one name: the older is marked, to be revoked once the agent says the newer works.
   const newerTwin = (k: (typeof live)[number]): string | null => {
     const newest = sameNameKey(live, k.name);
@@ -173,7 +180,71 @@ export default async function AccountPage() {
                       </ActionForm>
                     </div>
                   ))}
-                  <AgentKeyMaker action={makeAgentKeyAction} liveIds={keys === null ? null : live.map((k) => k.id)} live={live.map((k) => ({ id: k.id, name: k.name }))} full={live.length >= MAX_KEYS} scopes={AGENT_SCOPES.map((x) => ({ id: x.id, title: x.title, words: x.words, writes: x.writes, ticked: (DEFAULT_SCOPES as readonly string[]).includes(x.id) }))} />
+                  <AgentKeyMaker action={makeAgentKeyAction} liveIds={keys === null ? null : live.map((k) => k.id)} live={live.map((k) => ({ id: k.id, name: k.name }))} full={allLive.length >= MAX_KEYS} scopes={agentFormScopes().map((x) => ({ id: x.id, title: x.title, words: x.words, writes: x.writes, ticked: (DEFAULT_SCOPES as readonly string[]).includes(x.id) }))} />
+                </div>
+              )}
+            </section>
+
+            <section className="mb-8" id="widgets">
+              <h2 className="section-header mb-2 px-1">Phone widgets</h2>
+              {demo ? (
+                <p className="card px-4 py-4 text-subhead text-text-secondary">The demo makes no keys.</p>
+              ) : !keysOn || !origin ? (
+                <p className="card px-4 py-4 text-subhead text-text-secondary">This deployment cannot keep widget keys: it needs its database and AUTH_SECRET.</p>
+              ) : (
+                <div className="space-y-3">
+                  <p className="px-1 text-footnote text-text-secondary">
+                    Your day, the S&amp;P 500 against your holdings, your holdings as a table, your news and Resonance on the Home Screen and the Lock Screen of an iPhone, through Scriptable, a free app. The widget key reads those and nothing else: no amount unless you turn it on in the script, no account, no order. Revoke it and the widgets stop at once.
+                  </p>
+                  {widgetKeys.map((k, n) => (
+                    <div key={k.id} className="card space-y-2 px-4 py-4">
+                      <div className="flex items-start gap-3">
+                        <Smartphone className="size-5 shrink-0 text-text-secondary" aria-hidden />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-subhead">
+                            {k.name} <span className="font-mono text-footnote text-text-tertiary">{k.id}</span>
+                          </p>
+                          <p className="text-footnote text-text-secondary">
+                            {keyStateWords(k, now, AGENT_STALE_HOURS)}. Made {k.createdAt.slice(0, 10)}.
+                          </p>
+                        </div>
+                      </div>
+                      {widgetCalls[n]?.length ? (
+                        <details>
+                          <summary className="cursor-pointer text-footnote text-accent-text">Its last {widgetCalls[n].length} reads</summary>
+                          <ul className="mt-2 space-y-1 font-mono text-footnote text-text-secondary">
+                            {widgetCalls[n].map((c, i) => (
+                              <li key={i}>
+                                {c.at.slice(0, 16).replace("T", " ")} UTC · {OUTCOME_WORDS[c.outcome]}
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      ) : null}
+                      <ActionForm action={revokeAgentKeyAction} label="Revoke" doneLabel="Revoked" variant="secondary" size="sm">
+                        <input type="hidden" name="id" value={k.id} />
+                      </ActionForm>
+                    </div>
+                  ))}
+                  <WidgetKeyMaker action={makeWidgetKeyAction} liveIds={keys === null ? null : widgetKeys.map((k) => k.id)} full={allLive.length >= MAX_KEYS} another={widgetKeys.length > 0} />
+                  <div className="card space-y-2 px-4 py-4">
+                    <p className="text-subhead">The script</p>
+                    <p className="text-footnote text-text-secondary">It holds this app&apos;s address and nothing of yours. The key is asked for on its first run and kept in the iPhone&apos;s Keychain.</p>
+                    <CopyButton text={widgetScript(origin)} label="Copy the script" />
+                  </div>
+                  <details className="card px-4 py-4">
+                    <summary className="cursor-pointer text-subhead">How to add them</summary>
+                    <ol className="mt-2 list-decimal space-y-1 pl-5 text-footnote text-text-secondary">
+                      <li>On the iPhone, install Scriptable from the App Store. It is free.</li>
+                      <li>On the iPhone, open this page and press Copy the script.</li>
+                      <li>In Scriptable, press + at the top right, paste the script, tap the title at the top to name it Invariant, and press Done.</li>
+                      <li>Back on this page, press Make the widget key, then Copy the key.</li>
+                      <li>In Scriptable, tap Invariant to run it. Paste the key when it asks and press Save. It then offers a preview of each widget.</li>
+                      <li>Home Screen: press and hold an empty spot, press Edit, then Add Widget. Find Scriptable, choose a size and press Add Widget. Press and hold the new widget, press Edit Widget, set Script to Invariant and Parameter to one of {WIDGET_VIEWS.join(", ")}. Empty is today.</li>
+                      <li>Lock Screen: press and hold the Lock Screen, press Customize, then Lock Screen. Tap the widget row, add Scriptable, tap it, set Script to Invariant and Parameter to today or resonance.</li>
+                    </ol>
+                    <p className="mt-2 text-footnote text-text-secondary">iOS decides when a widget is drawn again; the script asks for every 15 minutes while the market is open and every hour otherwise. The Lock Screen is seen by anyone who picks up the phone: it shows your day and Resonance in percent, never an amount.</p>
+                  </details>
                 </div>
               )}
             </section>

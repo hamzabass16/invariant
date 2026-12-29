@@ -72,7 +72,24 @@ export const AGENT_SCOPES = [
     tools: ["log_decision"],
     writes: true,
   },
+  {
+    id: "widget:read",
+    title: "Show your phone's widgets",
+    words: "The day's move in percent, the S&P 500's, your holdings by ticker with their day and weight, the Resonance score, the first decision owed, the open alerts and your holdings' headlines, for the widgets on your phone. No tool, no net worth, no value or quantity; the day's change in money only if you turn it on in the script.",
+    // The widget's own answer (`/api/widget`, lib/widget.ts), not an MCP tool: a key made for the widget reaches nothing else.
+    tools: [],
+    writes: false,
+  },
 ] as const;
+
+/** The scope a phone widget's key carries, alone (Hamza, 28 Dec 2026). */
+export const WIDGET_SCOPE = "widget:read";
+/** The name a widget key is made under, shown beside it on Account settings. */
+export const WIDGET_KEY_NAME = "iPhone widgets";
+/** The scopes an agent's form offers: the widget's is made on its own card, never ticked beside an agent's. */
+export const agentFormScopes = () => AGENT_SCOPES.filter((s) => s.id !== WIDGET_SCOPE);
+/** Whether a key was made for the widgets alone. */
+export const isWidgetKey = (scopes: readonly string[]) => scopes.length === 1 && scopes[0] === WIDGET_SCOPE;
 
 export type AgentScope = (typeof AGENT_SCOPES)[number]["id"];
 export const SCOPE_IDS = AGENT_SCOPES.map((s) => s.id) as [AgentScope, ...AgentScope[]];
@@ -106,9 +123,9 @@ export const agentNameSchema = z
   .max(40, "A name of 40 characters at most.")
   .regex(/^[\p{L}\p{N} ._'()-]+$/u, "Letters, numbers, spaces and . _ ' ( ) - only.");
 
-/** The scopes a form ticked, in the table's order; the three reads when none. */
+/** The scopes an agent's form ticked, in the table's order; the three reads when none. The widget's scope is never an agent's. */
 export function scopesFrom(ticked: readonly string[]): AgentScope[] {
-  const got = SCOPE_IDS.filter((s) => ticked.includes(s));
+  const got = SCOPE_IDS.filter((s) => s !== WIDGET_SCOPE && ticked.includes(s));
   return got.length ? got : [...DEFAULT_SCOPES];
 }
 

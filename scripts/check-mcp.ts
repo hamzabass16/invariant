@@ -12,6 +12,8 @@ import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 import { openRulesDocument } from "../lib/open-rules";
+import { againstWords, moversOf, widgetPayload, REFRESH_CLOSED_MINUTES, REFRESH_OPEN_MINUTES, WIDGET_HOLDINGS } from "../lib/widget";
+import { widgetScript } from "../lib/widget-script";
 import { SKILL_NAME, skillMarkdown } from "../lib/invariant-skill";
 import { crc32, storedZip } from "../lib/zip-store";
 
@@ -46,7 +48,7 @@ import { RESEARCH_INSTRUCTIONS, RESEARCH_TOOLS, type ResearchSource } from "../l
 import { CONNECTOR_TOOLS } from "../lib/connector-tools";
 import { AGENT_ONLY_TOOLS, agentTools, MCP_TOOLS, SCOPE_TOOLS_KNOWN, type McpSource } from "../lib/mcp-tools";
 import { AGENT_GUIDES } from "../lib/agent-guides";
-import { AGENT_INSTRUCTIONS, AGENT_SCOPES, agentReplaceMessage, agentSetupMessage, agentUpdateMessage, DEFAULT_SCOPES, sameNameKey, scopeChange, grantKey, keyFromHeaders, keyMayCall, newKey, openGrant, parseKey, sameHash, scopesFrom, sealGrant, secretHash } from "../lib/agent-keys";
+import { AGENT_INSTRUCTIONS, AGENT_SCOPES, agentFormScopes, agentReplaceMessage, agentSetupMessage, agentUpdateMessage, DEFAULT_SCOPES, isWidgetKey, WIDGET_SCOPE, sameNameKey, scopeChange, grantKey, keyFromHeaders, keyMayCall, newKey, openGrant, parseKey, sameHash, scopesFrom, sealGrant, secretHash } from "../lib/agent-keys";
 import { agentQueue, emailCarries, healthOf, holdLimit, notifyFrom, tierOf } from "../lib/agent-notify";
 import { confirmedNow, DEFAULT_NOTIFY, versionOf, withConfirmed, withSaved, type Notify } from "../lib/notify-setting";
 import { addedReads, resultsToRead, ROUTINE_DAILY_DAYS, routineSchedule, withThesisReads } from "../lib/theses";
@@ -470,6 +472,7 @@ function openRulesAndSkill() {
 
 run().then(researchServer).then(agentChecks).then(() => {
   openRulesAndSkill();
+  widgetChecks();
   if (failures.length) {
     console.error(`check:mcp FAILED (${passed} passed, ${failures.length} failed)\n  ${failures.join("\n  ")}`);
     process.exit(1);
@@ -842,4 +845,39 @@ async function agentChecks() {
     check("agents: the setup message and the instructions ask the agent to show the entry and file it only after the person's yes", withLog.includes("log_decision") && /only after I say yes/.test(withLog) && !agentSetupMessage("Tensor", "https://app.example/api/mcp", ["portfolio:read"]).includes("log_decision") && AGENT_INSTRUCTIONS.includes("log_decision"));
     check("agents: the Decision Log screen marks an agent's entry and shows the person's yes", /d\.via === "agent"/.test(readFileSync("app/(app)/decisions/page.tsx", "utf8")) && /d\.approved/.test(readFileSync("app/(app)/decisions/page.tsx", "utf8")));
   }
+}
+
+/** Phone widgets (Hamza, 28 Dec 2026): a key with the widget's scope reads the widget's answer and no tool; the answer holds no amount unasked. */
+function widgetChecks() {
+  const scope = AGENT_SCOPES.find((sc) => sc.id === WIDGET_SCOPE);
+  check("widgets: the widget's scope offers no tool and writes nothing", !!scope && scope.tools.length === 0 && !scope.writes && agentTools([WIDGET_SCOPE]).length === 0);
+  check("widgets: an agent's form never offers or keeps the widget's scope", !agentFormScopes().some((sc) => (sc.id as string) === WIDGET_SCOPE) && !(scopesFrom([WIDGET_SCOPE, "portfolio:read"]) as string[]).includes(WIDGET_SCOPE) && scopesFrom([WIDGET_SCOPE]).join() === DEFAULT_SCOPES.join());
+  check("widgets: a widget key is one with the widget's scope alone", isWidgetKey([WIDGET_SCOPE]) && !isWidgetKey([WIDGET_SCOPE, "portfolio:read"]) && !isWidgetKey(DEFAULT_SCOPES));
+  const route = readFileSync("app/api/widget/route.ts", "utf8");
+  check("widgets: the answer needs the key in a header, checks its scope, the allowlist and the limits, logs each read and is never cached", /keyFromHeaders\(req\.headers\.get\("authorization"\)/.test(route) && /WIDGET_SCOPE/.test(route) && /mayConnect/.test(route) && /CALLS_PER_MINUTE/.test(route) && /recordAgentCall\(key\.id, "widget"/.test(route) && /private, no-store/.test(route) && !/searchParams/.test(route));
+  check("widgets: the MCP server refuses a widget key", /isWidgetKey\(key\.scopes\)/.test(readFileSync("app/api/mcp/route.ts", "utf8")));
+  check("widgets: the words never say beat", againstWords(0.44) === "Ahead of the S&P 500 by 0.44 pts" && againstWords(-1.2) === "Behind the S&P 500 by 1.20 pts" && againstWords(0.001) === "Level with the S&P 500" && !/beat/i.test(againstWords(5)));
+  const rows = [{ symbol: "AAA", pct: 2 }, { symbol: "BBB", pct: -3 }, { symbol: "CCC", pct: null }, { symbol: "DDD", pct: 0.5 }, { symbol: "EEE", pct: -0.1 }].map((r) => ({ ...r, weight: 5 }));
+  const m = moversOf(rows, 2);
+  check("widgets: the movers are the largest each way, a holding with no move neither", m.up.map((r) => r.symbol).join() === "AAA,DDD" && m.down.map((r) => r.symbol).join() === "BBB,EEE");
+  const weights = Array.from({ length: 15 }, (_, n) => ({ symbol: `S${n}`, weight: n + 1 }));
+  const base = { now: new Date("2026-12-28T15:00:00Z"), origin: "https://app.example", ccy: "USD", weights, spx: 0.5, nasdaq: 0.8, waits: null, notes: ["The account behind USD 12,345 could not be read"], todoPath: "/todo" };
+  const p = widgetPayload({ ...base, open: true, day: { session: "2026-12-28", changePct: 1.234, change: 1234.5, pricedPct: 96.4, rows: [{ symbol: "S14", changePct: 2 }], source: "live" }, resonance: { score: 80, kept: 8, measured: 10, breaches: 1, owed: 2 }, todo: { title: "Trim MA by $1,054 to its cap", section: "3.1" }, alerts: [{ title: "MA is $745 over its cap." }, { title: "Results tomorrow" }], news: [{ symbol: "S14", title: "A headline", url: "/company/S14", source: "SEC", at: "2026-12-28T12:00:00Z" }] });
+  check("widgets: the holdings are the largest by weight, tickers with their day and weight alone", p.holdings.length === WIDGET_HOLDINGS && p.holdings[0].symbol === "S14" && p.holdings[0].pct === 2 && p.holdings[1].pct === null && Object.keys(p.holdings[0]).join() === "symbol,pct,weight");
+  check("widgets: the day against the S&P 500 is the app's subtraction", p.day.pct === 1.23 && p.against.pts === 0.73 && p.against.words === "Ahead of the S&P 500 by 0.73 pts" && p.refreshMinutes === REFRESH_OPEN_MINUTES);
+  check("widgets: Resonance carries its distance to 100", p.resonance?.toFull === 20 && p.resonance.owed === 2);
+  check("widgets: any amount in the to-do, the alerts and the notes is masked", !/\d,\d{3}|\$\d/.test(JSON.stringify({ t: p.todo, a: p.alerts, n: p.notes })) && p.alerts.open === 2);
+  check("widgets: a link inside the app opens the app", p.news[0].url === "https://app.example/company/S14" && p.links.todo === "https://app.example/todo");
+  const none = widgetPayload({ ...base, open: false, day: null, spx: null, resonance: null, waits: "Waits for a confirmed methodology.", todo: null, alerts: [], news: [] });
+  check("widgets: what was not read is null and says so, never a zero", none.day.pct === null && none.day.change === null && none.against.pts === null && none.resonance === null && none.waits !== null && none.refreshMinutes === REFRESH_CLOSED_MINUTES);
+  const script = widgetScript("https://app.example");
+  let parses = true;
+  try {
+    const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (body: string) => unknown;
+    new AsyncFunction(script);
+  } catch {
+    parses = false;
+  }
+  check("widgets: the script parses, holds the app's address and no key, reads the key from the Keychain and sends it as a header", parses && script.includes('const APP = "https://app.example"') && !/ivk_[a-f0-9]{12}_/.test(script) && script.includes("Keychain.get(KEY)") && script.includes('Authorization: "Bearer "') && !/\?key=|token=/.test(script));
+  check("widgets: amounts are off by default and the Lock Screen draws none", /const SHOW_AMOUNTS = false;/.test(script) && !/function lock[\s\S]*?money\(/.test(script.slice(script.indexOf("function lock"), script.indexOf("function problemWidget"))));
 }
