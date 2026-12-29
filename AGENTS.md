@@ -1075,6 +1075,16 @@ price or payment code is added), and the public face is the demo.
   Home Screen only when turned on; `againstWords` never says beat;
   `REFRESH_OPEN_MINUTES` and `REFRESH_CLOSED_MINUTES` ask iOS, which
   decides. The public demo answers without a key from the showcase.
+  The day split into points (Hamza, 29 Dec 2026: "how much of that 0.5%
+  came from each holding ... the same thing as well for the S&P"):
+  `bookSplit` from the Dashboard's own day rows (`bookDay`, `liveBook`) and
+  `spxSplit` from `indexDrivers` on the session so far, else the kept close,
+  each through `splitOf` (contributions put in hundredths by the largest
+  remainders so they add up to the total exactly, the `WIDGET_PARTS` largest
+  either way, `rest[n]` what the others add), and each holding's `pts`
+  (`pointsBySymbol`); the S&P 500's parts add up to their own sum, its own
+  move beside it. Views `moved` and `sp500`, a Pts column on today and
+  holdings, and what moved the S&P 500 on their large sizes.
   `npm run check:mcp`.
 - **No Quartr in the app** (Hamza, 4 Nov 2026: "remove it just in
   general"). No Setup card, prompt, address or tool names it, which

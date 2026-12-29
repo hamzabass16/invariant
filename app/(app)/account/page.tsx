@@ -194,7 +194,7 @@ export default async function AccountPage() {
               ) : (
                 <div className="space-y-3">
                   <p className="px-1 text-footnote text-text-secondary">
-                    Your day, the S&amp;P 500 against your holdings, your holdings as a table, your news and Resonance on the Home Screen and the Lock Screen of an iPhone, through Scriptable, a free app. The widget key reads those and nothing else: no amount unless you turn it on in the script, no account, no order. Revoke it and the widgets stop at once.
+                    Your day, the S&amp;P 500 against your holdings, your holdings as a table, what each holding and each S&amp;P 500 company added to the day in points, your news and Resonance on the Home Screen and the Lock Screen of an iPhone, through Scriptable, a free app. The widget key reads those and nothing else: no amount unless you turn it on in the script, no account, no order. Revoke it and the widgets stop at once.
                   </p>
                   {widgetKeys.map((k, n) => (
                     <div key={k.id} className="card space-y-2 px-4 py-4">
@@ -241,7 +241,7 @@ export default async function AccountPage() {
                       <li>Back on this page, press Make the widget key, then Copy the key.</li>
                       <li>In Scriptable, tap Invariant to run it. Paste the key when it asks and press Save. It then offers a preview of each widget.</li>
                       <li>Home Screen: press and hold an empty spot, press Edit, then Add Widget. Find Scriptable, choose a size and press Add Widget. Press and hold the new widget, press Edit Widget, set Script to Invariant and Parameter to one of {WIDGET_VIEWS.join(", ")}. Empty is today.</li>
-                      <li>Lock Screen: press and hold the Lock Screen, press Customize, then Lock Screen. Tap the widget row, add Scriptable, tap it, set Script to Invariant and Parameter to today or resonance.</li>
+                      <li>Lock Screen: press and hold the Lock Screen, press Customize, then Lock Screen. Tap the widget row, add Scriptable, tap it, set Script to Invariant and Parameter to today, moved, sp500 or resonance.</li>
                     </ol>
                     <p className="mt-2 text-footnote text-text-secondary">iOS decides when a widget is drawn again; the script asks for every 15 minutes while the market is open and every hour otherwise. The Lock Screen is seen by anyone who picks up the phone: it shows your day and Resonance in percent, never an amount.</p>
                   </details>

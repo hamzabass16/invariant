@@ -10,8 +10,9 @@
  * the last answer in Scriptable's own cache on the phone, so a widget shows
  * the last reading, marked with its time, when the network is away.
  *
- * One script, four views, chosen with the widget's Parameter in Edit Widget:
- * today (the default), holdings, news, resonance. Each draws small, medium
+ * One script, six views, chosen with the widget's Parameter in Edit Widget:
+ * today (the default), holdings, moved (the day by holding, in points),
+ * sp500 (what moved the S&P 500, in points), news, resonance. Each draws small, medium
  * and large on the Home Screen and the three Lock Screen shapes, where the
  * day's change in money is never drawn.
  *
@@ -19,12 +20,12 @@
  */
 
 /** The views a widget's Parameter chooses, the first the default. */
-export const WIDGET_VIEWS = ["today", "holdings", "news", "resonance"] as const;
+export const WIDGET_VIEWS = ["today", "holdings", "moved", "sp500", "news", "resonance"] as const;
 
 export function widgetScript(origin: string): string {
   return `// Invariant widgets for Scriptable. Made by ${origin}/account#widgets
-// Parameter (Edit Widget): today, holdings, news or resonance. Empty is today.
-// Read-only: percentages, tickers, the score and counts. Not investment advice.
+// Parameter (Edit Widget): today, holdings, moved, sp500, news or resonance. Empty is today.
+// Read-only: percentages, points, tickers, the score and counts. Not investment advice.
 
 const APP = ${JSON.stringify(origin)};
 // Set to true to show the day's change in money on the Home Screen. Never on the Lock Screen.
@@ -35,7 +36,7 @@ ${SCRIPT_BODY}`;
 const SCRIPT_BODY = String.raw`
 const KEY = "invariant-widget-key";
 const CACHE = "invariant-widget.json";
-const VIEWS = ["today", "holdings", "news", "resonance"];
+const VIEWS = ["today", "holdings", "moved", "sp500", "news", "resonance"];
 
 const C = (light, dark) => Color.dynamic(new Color(light), new Color(dark));
 const BG = C("#f7f7f5", "#0a0a0b");
@@ -193,14 +194,127 @@ function indexLine(stack, label, n, size) {
   text(r, pct(n), mono(size || 12, "medium"), tone(n));
 }
 
-function holdingRows(stack, list, n, size, withWeight) {
-  for (const h of list.slice(0, n)) {
-    const r = row(stack, 6);
-    cell(r, 48, h.symbol, mono(size, "semibold"), INK);
-    r.addSpacer();
-    text(r, pct(h.pct), mono(size, "medium"), tone(h.pct));
-    if (withWeight) cell(r, 44, h.weight.toFixed(1) + "%", mono(size - 1), TER, true);
+// Points: what a holding or a company added to the whole's move, in percentage points.
+const hundredths = (n) => Math.round(n * 100);
+const sp = (n) => (n === null || n === undefined ? "–" : (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(2));
+// What the parts not drawn add, so the rows drawn and this add up to the total to the hundredth.
+const restOf = (total, shown) => (hundredths(total) - shown.reduce((s, p) => s + (p === null ? 0 : hundredths(p)), 0)) / 100;
+// The largest parts either way, in the order of the day: on a day up the most added first, on a day down the most taken away first.
+const largest = (split, n) => (split ? split.parts.slice(0, n).slice().sort((a, b) => (split.total < 0 ? a.pts - b.pts : b.pts - a.pts)) : []);
+
+function rule(stack, vertical) {
+  // A stack with a spacer fills its side, so the line runs the whole width or height.
+  const r = stack.addStack();
+  r.backgroundColor = RULE;
+  if (vertical) {
+    r.layoutVertically();
+    r.size = new Size(1, 0);
+  } else {
+    r.size = new Size(0, 1);
   }
+  r.addSpacer();
+  return r;
+}
+
+// A bar from the middle: right for what added, left for what took away.
+function bar(stack, value, max, width, height) {
+  const b = row(stack, 0);
+  b.size = new Size(width, height || 6);
+  const half = width / 2;
+  const len = max > 0 && value ? Math.max(1, Math.min(half, (Math.abs(value) / max) * half)) : 0;
+  const left = b.addStack();
+  left.size = new Size(half, height || 6);
+  left.addSpacer();
+  if (value < 0 && len) {
+    const f = left.addStack();
+    f.size = new Size(len, height || 6);
+    f.backgroundColor = DOWN;
+    f.cornerRadius = 1.5;
+  }
+  const right = b.addStack();
+  right.size = new Size(half, height || 6);
+  if (value > 0 && len) {
+    const f = right.addStack();
+    f.size = new Size(len, height || 6);
+    f.backgroundColor = UP;
+    f.cornerRadius = 1.5;
+  }
+  right.addSpacer();
+  return b;
+}
+
+// One table row. cols: which cells, each [width, kind].
+function tableRow(stack, cols, r, size, max) {
+  const line = row(stack, 6);
+  for (const [width, kind] of cols) {
+    if (kind === "sym") cell(line, width, r.symbol, mono(size, "semibold"), INK);
+    else if (kind === "label") cell(line, width, r.label, sans(size - 1), SUB);
+    else if (kind === "gap") line.addSpacer();
+    else if (kind === "bar") {
+      if (width) bar(line, r.pts, max, width, 6);
+      else line.addSpacer();
+    } else if (kind === "pct") cell(line, width, pct(r.pct), mono(size, "medium"), tone(r.pct), true);
+    else if (kind === "pts") cell(line, width, sp(r.pts), mono(size, "semibold"), tone(r.pts), true);
+    else if (kind === "none") {
+      const e = line.addStack();
+      e.size = new Size(width, 1);
+    } else if (kind === "wt") cell(line, width, r.weight === null || r.weight === undefined ? "" : r.weight.toFixed(1) + "%", mono(size - 1), TER, true);
+  }
+  return line;
+}
+
+function tableHead(stack, cols, names) {
+  const line = row(stack, 6);
+  cols.forEach(([width, kind], i) => {
+    if (kind === "gap" || (kind === "bar" && !width)) return line.addSpacer();
+    cell(line, width, names[i] || "", sans(10, "medium"), TER, kind === "pct" || kind === "pts" || kind === "wt");
+  });
+  return line;
+}
+
+// A rest row: its label under the tickers and its points, no day and no bar, since it is many parts and not one.
+const restCols = (cols) => cols.map(([w, k]) => (k === "sym" ? [w, "label"] : k === "pct" || k === "wt" || (k === "bar" && w) ? [w, "none"] : [w, k]));
+
+// The holdings by weight with their day and points, then what the rest add, so the column adds up to the day.
+function holdingsTable(stack, d, list, cols, size, withRest, restLabel) {
+  const max = Math.max(0.01, ...list.map((h) => Math.abs(h.pts || 0)));
+  for (const h of list) tableRow(stack, cols, h, size, max);
+  if (withRest && d.bookSplit) {
+    const rest = restOf(d.bookSplit.total, list.map((h) => h.pts));
+    tableRow(stack, restCols(cols), { label: restLabel || "Others", pts: rest }, size, max);
+  }
+}
+
+// The largest parts of a split in the order of the day, then what the rest add.
+function splitTable(stack, split, n, cols, size, restLabel) {
+  const shown = largest(split, n);
+  const max = Math.max(0.01, ...shown.map((p) => Math.abs(p.pts)));
+  for (const p of shown) tableRow(stack, cols, p, size, max);
+  const rest = restOf(split.total, shown.map((p) => p.pts));
+  tableRow(stack, restCols(cols), { label: restLabel, pts: rest }, size, max);
+}
+
+// The S&P 500 in short: the most it gained from and lost to, two columns.
+function spxBrief(stack, d, rows) {
+  const s = d.spxSplit;
+  const head = row(stack, 4);
+  text(head, "What moved the S&P 500", sans(12, "semibold"), SUB);
+  head.addSpacer();
+  text(head, pct(s ? s.actual : d.indices.spx), mono(12, "semibold"), tone(s ? s.actual : d.indices.spx));
+  if (!s) return text(stack, "Not in yet for this session.", sans(12), TER);
+  // The largest movers either way, by size, down the first column and on into the second, so both halves fill.
+  const shown = s.parts.slice(0, rows * 2);
+  const max = Math.max(0.01, ...shown.map((p) => Math.abs(p.pts)));
+  const t = row(stack, 12);
+  t.topAlignContent();
+  const cols = [[42, "sym"], [56, "bar"], [0, "gap"], [40, "pts"]];
+  const a = column(t, 2);
+  for (const p of shown.slice(0, rows)) tableRow(a, cols, p, 12, max);
+  const b = column(t, 2);
+  for (const p of shown.slice(rows)) tableRow(b, cols, p, 12, max);
+  const rest = restOf(s.total, shown.map((p) => p.pts));
+  const foot = row(stack, 4);
+  text(foot, "Rest of the index " + sp(rest) + " · parts add to " + pct(s.total), sans(11), TER);
 }
 
 function newsRows(stack, list, n, lines) {
@@ -214,17 +328,19 @@ function newsRows(stack, list, n, lines) {
   }
 }
 
-function rule(stack, vertical) {
-  const r = stack.addStack();
-  r.backgroundColor = RULE;
-  r.size = vertical ? new Size(1, 0) : new Size(0, 1);
-  return r;
-}
-
 function scoreWords(d) {
   if (!d.resonance) return d.waits || "Waits for a confirmed methodology.";
   if (d.resonance.score === null) return "No rule can be measured yet";
   return d.resonance.toFull === 0 ? "Every measured rule kept" : d.resonance.toFull + " to 100";
+}
+
+function mostLine(stack, d) {
+  const top = d.bookSplit && d.bookSplit.parts[0];
+  if (!top) return;
+  const r = row(stack, 4);
+  text(r, "Most", sans(11), TER);
+  text(r, top.symbol, mono(11, "semibold"), INK);
+  text(r, sp(top.pts) + " pt", mono(11, "medium"), tone(top.pts));
 }
 
 // ---------------------------------------------------------------------------
@@ -233,19 +349,21 @@ function scoreWords(d) {
 function today(w, d, fam, stale) {
   if (fam === "small") {
     header(w, d, stale, "Today");
-    w.addSpacer();
+    w.addSpacer(6);
     text(w, "Your book", sans(12), SUB);
     hero(w, d, 30);
-    w.addSpacer(6);
+    w.addSpacer(4);
     indexLine(w, "S&P 500", d.indices.spx);
     text(w, against(d.against.pts), sans(11), TER);
+    mostLine(w, d);
+    w.addSpacer();
     return;
   }
   if (fam === "medium") {
-    const body = row(w, 12);
+    const body = row(w, 10);
     body.topAlignContent();
     const left = column(body, 2);
-    left.size = new Size(128, 0);
+    left.size = new Size(118, 0);
     header(left, d, stale, "Today");
     left.addSpacer();
     text(left, "Your book", sans(12), SUB);
@@ -254,82 +372,210 @@ function today(w, d, fam, stale) {
     indexLine(left, "S&P 500", d.indices.spx);
     text(left, against(d.against.pts), sans(11), TER);
     rule(body, true);
-    const right = column(body, 3);
-    text(right, "Holdings", sans(12, "semibold"), SUB);
-    holdingRows(right, d.holdings, 6, 12, true);
+    const right = column(body, 2);
+    const cols = [[44, "sym"], [0, "gap"], [50, "pct"], [42, "pts"]];
+    tableHead(right, cols, ["Holding", "", "Day", "Pts"]);
+    holdingsTable(right, d, d.holdings.slice(0, 6), cols, 12, true);
     return;
   }
   // large
   header(w, d, stale, "Today");
-  w.addSpacer(8);
+  w.addSpacer(4);
   const top = row(w, 12);
   top.topAlignContent();
   const a = column(top, 0);
   text(a, "Your book", sans(12), SUB);
-  hero(a, d, 34);
+  hero(a, d, 32);
   top.addSpacer();
-  const b = column(top, 3);
-  b.size = new Size(140, 0);
+  const b = column(top, 2);
+  b.size = new Size(150, 0);
   indexLine(b, "S&P 500", d.indices.spx, 13);
   indexLine(b, "Nasdaq", d.indices.nasdaq, 13);
   text(b, against(d.against.pts), sans(11), TER);
-  w.addSpacer(8);
+  w.addSpacer(6);
   rule(w, false);
-  w.addSpacer(8);
-  const table = row(w, 14);
+  w.addSpacer(6);
+  const shown = d.holdings.slice(0, 12);
+  const half = Math.ceil(shown.length / 2);
+  const cols = [[40, "sym"], [0, "gap"], [48, "pct"], [40, "pts"]];
+  const table = row(w, 12);
   table.topAlignContent();
-  const half = Math.ceil(Math.min(d.holdings.length, 10) / 2);
-  holdingRows(column(table, 4), d.holdings, half, 12, true);
-  holdingRows(column(table, 4), d.holdings.slice(half), half, 12, true);
-  w.addSpacer(8);
+  const c1 = column(table, 2);
+  tableHead(c1, cols, ["Holding", "", "Day", "Pts"]);
+  holdingsTable(c1, d, shown.slice(0, half), cols, 12, false);
+  const c2 = column(table, 2);
+  tableHead(c2, cols, ["Holding", "", "Day", "Pts"]);
+  holdingsTable(c2, d, shown.slice(half), cols, 12, false);
+  if (d.bookSplit) {
+    const rest = restOf(d.bookSplit.total, shown.map((h) => h.pts));
+    const r = row(w, 4);
+    text(r, (d.holdings.length > shown.length ? "Other holdings " + sp(rest) + " pts" : "Points add up to your day") + " · Day " + pct(d.bookSplit.total), sans(11), TER);
+  }
+  w.addSpacer(6);
   rule(w, false);
-  w.addSpacer(8);
+  w.addSpacer(6);
+  spxBrief(w, d, 3);
+  w.addSpacer(6);
+  rule(w, false);
+  w.addSpacer(6);
   const res = row(w, 6);
   text(res, "Resonance", sans(12, "semibold"), SUB);
   text(res, d.resonance && d.resonance.score !== null ? String(d.resonance.score) : "–", mono(13, "bold"), INK);
   text(res, scoreWords(d), sans(12), TER);
   res.addSpacer();
   if (d.resonance && d.resonance.owed) text(res, d.resonance.owed + " owed", sans(12, "medium"), WARN);
-  w.addSpacer(6);
-  if (d.news.length) newsRows(w, d.news, 1, 2);
-  else text(w, d.todo ? d.todo.title : "Nothing asks for a decision now.", sans(12), SUB, 2);
+  w.addSpacer();
 }
 
 function holdings(w, d, fam, stale) {
   header(w, d, stale, fam === "small" ? "Holdings" : "Holdings today");
-  w.addSpacer(6);
+  w.addSpacer(4);
   if (!d.holdings.length) {
     text(w, "No listed holdings yet.", sans(13), SUB, 2);
+    w.addSpacer();
     return;
   }
   if (fam === "small") {
-    holdingRows(w, d.holdings, 6, 12, false);
+    const cols = [[38, "sym"], [0, "gap"], [44, "pct"], [36, "pts"]];
+    const t = column(w, 1);
+    tableHead(t, cols, ["", "", "Day", "Pts"]);
+    holdingsTable(t, d, d.holdings.slice(0, 6), cols, 11, true);
     w.addSpacer();
     return;
   }
   if (fam === "medium") {
-    const t = row(w, 14);
+    const cols = [[40, "sym"], [0, "gap"], [48, "pct"], [40, "pts"]];
+    const t = row(w, 12);
     t.topAlignContent();
-    holdingRows(column(t, 3), d.holdings, 5, 13, false);
+    const a = column(t, 2);
+    tableHead(a, cols, ["Holding", "", "Day", "Pts"]);
+    holdingsTable(a, d, d.holdings.slice(0, 6), cols, 12, false);
     rule(t, true);
-    holdingRows(column(t, 3), d.holdings.slice(5), 5, 13, false);
+    const b = column(t, 2);
+    tableHead(b, cols, ["Holding", "", "Day", "Pts"]);
+    // The left column's six and the right's five, then what the rest add, so the points add up to the day.
+    holdingsTable(b, d, d.holdings.slice(6, 11), cols, 12, false);
+    if (d.bookSplit) {
+      const rest = restOf(d.bookSplit.total, d.holdings.slice(0, 11).map((h) => h.pts));
+      tableRow(b, [[40, "label"], [0, "gap"], [48, "none"], [40, "pts"]], { label: "Others", pts: rest }, 12, 1);
+    }
     w.addSpacer();
     return;
   }
-  const t = row(w, 14);
-  t.topAlignContent();
-  holdingRows(column(t, 4), d.holdings, 12, 13, true);
-  w.addSpacer(8);
+  const cols = [[46, "sym"], [102, "bar"], [54, "pct"], [44, "pts"], [40, "wt"]];
+  const t = column(w, 2);
+  tableHead(t, cols, ["Holding", "", "Day", "Pts", "Weight"]);
+  holdingsTable(t, d, d.holdings.slice(0, 12), cols, 12, true, d.holdings.length > 12 ? "Others" : "Rest");
+  w.addSpacer(6);
   rule(w, false);
+  w.addSpacer(6);
+  spxBrief(w, d, 3);
+  w.addSpacer();
+}
+
+function moved(w, d, fam, stale) {
+  const s = d.bookSplit;
+  header(w, d, stale, fam === "large" ? "Your day by holding" : "Your day", fam === "small");
+  if (!s) {
+    w.addSpacer(6);
+    text(w, "The day's prices are not in yet.", sans(13), SUB, 3);
+    w.addSpacer();
+    return;
+  }
+  if (fam === "small") {
+    hero(w, d, 26);
+    w.addSpacer(4);
+    splitTable(column(w, 1), s, 4, [[42, "sym"], [0, "gap"], [44, "pts"]], 12, "Others");
+    w.addSpacer();
+    return;
+  }
+  if (fam === "medium") {
+    const body = row(w, 10);
+    body.topAlignContent();
+    const left = column(body, 2);
+    left.size = new Size(104, 0);
+    left.addSpacer(2);
+    hero(left, d, 26);
+    left.addSpacer(4);
+    indexLine(left, "S&P 500", d.indices.spx, 11);
+    text(left, against(d.against.pts), sans(11), TER, 2);
+    rule(body, true);
+    const right = column(body, 1);
+    splitTable(right, s, 6, [[42, "sym"], [84, "bar"], [0, "gap"], [44, "pts"]], 12, "Others");
+    return;
+  }
+  w.addSpacer(4);
+  const top = row(w, 12);
+  top.topAlignContent();
+  const a = column(top, 0);
+  text(a, "Your book", sans(12), SUB);
+  hero(a, d, 32);
+  top.addSpacer();
+  const b = column(top, 2);
+  b.size = new Size(150, 0);
+  indexLine(b, "S&P 500", d.indices.spx, 13);
+  text(b, against(d.against.pts), sans(11), TER);
   w.addSpacer(8);
-  const m = row(w, 14);
-  m.topAlignContent();
-  const up = column(m, 3);
-  text(up, "Rose most", sans(12, "semibold"), SUB);
-  holdingRows(up, d.movers.up, 3, 12, false);
-  const down = column(m, 3);
-  text(down, "Fell most", sans(12, "semibold"), SUB);
-  holdingRows(down, d.movers.down, 3, 12, false);
+  // The bar takes what the ticker and the two figures leave, so the figures end at the right edge.
+  const cols = [[46, "sym"], [142, "bar"], [58, "pct"], [48, "pts"]];
+  const t = column(w, 3);
+  tableHead(t, cols, ["Holding", "", "Its day", "Pts"]);
+  splitTable(t, s, 10, cols, 13, "Others");
+  w.addSpacer(6);
+  text(w, (s.others ? "Others: the other " + s.others + " holdings. " : "") + "Points: each holding's weight at the close before times its move." + (s.unpriced ? " " + s.unpriced + " with no price count as unchanged." : ""), sans(10), TER, 3);
+  w.addSpacer();
+}
+
+function sp500(w, d, fam, stale) {
+  const s = d.spxSplit;
+  header(w, d, stale, fam === "large" ? "What moved the S&P 500" : "S&P 500", fam === "small");
+  if (!s) {
+    w.addSpacer(6);
+    text(w, "What moved the S&P 500 is not in yet.", sans(13), SUB, 3);
+    w.addSpacer();
+    return;
+  }
+  const actual = s.actual;
+  const gap = actual !== null && Math.abs(hundredths(actual) - hundredths(s.total)) >= 1;
+  if (fam === "small") {
+    text(w, pct(actual === null ? s.total : actual), mono(26, "bold"), tone(actual === null ? s.total : actual));
+    w.addSpacer(4);
+    splitTable(column(w, 1), s, 4, [[42, "sym"], [0, "gap"], [44, "pts"]], 12, "Rest");
+    w.addSpacer();
+    return;
+  }
+  if (fam === "medium") {
+    const body = row(w, 10);
+    body.topAlignContent();
+    const left = column(body, 2);
+    left.size = new Size(104, 0);
+    left.addSpacer(2);
+    text(left, pct(actual === null ? s.total : actual), mono(26, "bold"), tone(actual === null ? s.total : actual));
+    left.addSpacer(4);
+    text(left, gap ? "Parts add to " + pct(s.total) + ", by market value" : "By market value at the close before", sans(11), TER, 3);
+    rule(body, true);
+    const right = column(body, 1);
+    splitTable(right, s, 6, [[42, "sym"], [84, "bar"], [0, "gap"], [44, "pts"]], 12, "Rest");
+    return;
+  }
+  w.addSpacer(4);
+  const top = row(w, 12);
+  top.topAlignContent();
+  const a = column(top, 0);
+  text(a, "The index", sans(12), SUB);
+  text(a, pct(actual === null ? s.total : actual), mono(32, "bold"), tone(actual === null ? s.total : actual));
+  top.addSpacer();
+  const b = column(top, 2);
+  b.size = new Size(150, 0);
+  indexLine(b, "Your book", d.day.pct, 13);
+  indexLine(b, "Nasdaq", d.indices.nasdaq, 13);
+  w.addSpacer(8);
+  const cols = [[46, "sym"], [142, "bar"], [58, "pct"], [48, "pts"]];
+  const t = column(w, 3);
+  tableHead(t, cols, ["Company", "", "Its day", "Pts"]);
+  splitTable(t, s, 10, cols, 13, "Rest");
+  w.addSpacer(6);
+  text(w, "Rest: the other " + (s.priced - Math.min(10, s.parts.length)) + " companies. Points: each one's market value at the close before times its move." + (gap ? " They add to " + pct(s.total) + "; the index's own weights differ." : ""), sans(10), TER, 3);
   w.addSpacer();
 }
 
@@ -347,8 +593,8 @@ function news(w, d, fam, stale) {
     w.addSpacer();
     return;
   }
-  const s = column(w, 8);
-  newsRows(s, d.news, fam === "medium" ? 2 : 5, 2);
+  const s = column(w, fam === "medium" ? 8 : 7);
+  newsRows(s, d.news, fam === "medium" ? 2 : 6, 2);
   w.addSpacer();
 }
 
@@ -374,33 +620,68 @@ function resonance(w, d, fam, stale) {
     w.addSpacer();
     return;
   }
+  const body = row(w, fam === "medium" ? 12 : 16);
+  body.topAlignContent();
+  const left = column(body, 1);
+  left.size = new Size(fam === "medium" ? 118 : 128, 0);
+  scoreBlock(left, d, fam === "medium" ? 36 : 40);
+  // A line from top to bottom only where this row is the whole widget; above the alerts it would push the row to fill.
+  if (fam === "medium") rule(body, true);
+  firstToAnswer(column(body, 2), d, fam === "medium" ? 4 : 5);
   if (fam === "medium") {
-    const body = row(w, 12);
-    body.topAlignContent();
-    const left = column(body, 1);
-    left.size = new Size(118, 0);
-    scoreBlock(left, d, 36);
-    rule(body, true);
-    firstToAnswer(column(body, 2), d, 4);
     w.addSpacer();
     return;
   }
-  scoreBlock(w, d, 44);
   w.addSpacer(8);
   rule(w, false);
   w.addSpacer(8);
-  firstToAnswer(w, d, 3);
-  w.addSpacer(10);
   text(w, d.alerts.open + (d.alerts.open === 1 ? " alert open" : " alerts open"), sans(12, "semibold"), SUB);
-  for (const t of d.alerts.titles) text(w, t, sans(12), INK, 2);
+  w.addSpacer(3);
+  const list = column(w, 5);
+  for (const t of d.alerts.titles) text(list, t, sans(12), INK, 2);
   w.addSpacer();
 }
 
 // ---------------------------------------------------------------------------
-// The Lock Screen: percentages only, in iOS's own tint.
+// The Lock Screen: percentages and points only, in iOS's own tint.
+
+function lockSplit(w, fam, label, total, split) {
+  const top = split ? split.parts.slice(0, 4) : [];
+  if (fam === "accessoryInline") return text(w, label + " " + pct(total) + (top[0] ? ": " + top[0].symbol + " " + sp(top[0].pts) + " pt" : ""), sans(12));
+  if (fam === "accessoryCircular") {
+    w.addSpacer();
+    const c = w.addText(pct(total, 1));
+    c.font = mono(15, "bold");
+    c.minimumScaleFactor = 0.6;
+    c.centerAlignText();
+    if (top[0]) {
+      const l = w.addText(top[0].symbol + " " + sp(top[0].pts));
+      l.font = sans(9);
+      l.minimumScaleFactor = 0.6;
+      l.centerAlignText();
+    }
+    w.addSpacer();
+    return;
+  }
+  const a = row(w, 4);
+  text(a, label, sans(13, "semibold"));
+  a.addSpacer();
+  text(a, pct(total), mono(14, "bold"));
+  if (!split) return text(w, "Not in yet", sans(12));
+  for (const two of [top.slice(0, 2), top.slice(2, 4)]) {
+    if (!two.length) continue;
+    const line = row(w, 6);
+    for (const p of two) {
+      text(line, p.symbol + " " + sp(p.pts), mono(11, "medium"));
+      line.addSpacer();
+    }
+  }
+}
 
 function lock(w, d, fam, view) {
   const r = d.resonance;
+  if (view === "moved") return lockSplit(w, fam, "Your day", d.day.pct, d.bookSplit);
+  if (view === "sp500") return lockSplit(w, fam, "S&P 500", d.spxSplit && d.spxSplit.actual !== null ? d.spxSplit.actual : d.indices.spx, d.spxSplit);
   if (view === "resonance") {
     if (fam === "accessoryInline") return text(w, "Resonance " + (r && r.score !== null ? r.score : "–") + (r && r.owed ? " · " + r.owed + " owed" : ""), sans(12));
     if (fam === "accessoryCircular") {
@@ -458,7 +739,7 @@ async function build(fam, view) {
   const accessory = fam.indexOf("accessory") === 0;
   if (!accessory) {
     w.backgroundColor = BG;
-    w.setPadding(14, 14, 14, 14);
+    w.setPadding(12, 12, 12, 12);
   }
   const got = await load();
   if (!got.data) {
@@ -470,10 +751,12 @@ async function build(fam, view) {
   const d = got.data;
   if (accessory) lock(w, d, fam, view);
   else if (view === "holdings") holdings(w, d, fam, got.stale);
+  else if (view === "moved") moved(w, d, fam, got.stale);
+  else if (view === "sp500") sp500(w, d, fam, got.stale);
   else if (view === "news") news(w, d, fam, got.stale);
   else if (view === "resonance") resonance(w, d, fam, got.stale);
   else today(w, d, fam, got.stale);
-  if (!w.url) w.url = view === "holdings" ? d.links.holdings : view === "news" ? d.links.news : view === "resonance" ? d.links.todo : d.links.app;
+  if (!w.url) w.url = view === "holdings" || view === "moved" ? d.links.holdings : view === "sp500" ? d.links.market || d.links.app : view === "news" ? d.links.news : view === "resonance" ? d.links.todo : d.links.app;
   w.refreshAfterDate = new Date(Date.now() + (d.refreshMinutes || 30) * 60000);
   return w;
 }
@@ -487,8 +770,8 @@ if (config.runsInWidget) {
   if (!Keychain.contains(KEY)) await askKey();
   const menu = new Alert();
   menu.title = "Invariant widgets";
-  menu.message = "Add a Scriptable widget to your Home Screen or Lock Screen, choose this script, and type today, holdings, news or resonance as its Parameter.";
-  const shown = [["Today, medium", "medium", "today"], ["Holdings, large", "large", "holdings"], ["News, medium", "medium", "news"], ["Resonance, small", "small", "resonance"], ["Lock Screen, rectangular", "accessoryRectangular", "today"]];
+  menu.message = "Add a Scriptable widget to your Home Screen or Lock Screen, choose this script, and type today, holdings, moved, sp500, news or resonance as its Parameter.";
+  const shown = [["Today, medium", "medium", "today"], ["Holdings, large", "large", "holdings"], ["Your day by holding, medium", "medium", "moved"], ["What moved the S&P 500, medium", "medium", "sp500"], ["News, medium", "medium", "news"], ["Resonance, small", "small", "resonance"], ["Lock Screen, rectangular", "accessoryRectangular", "today"]];
   for (const s of shown) menu.addAction("Preview: " + s[0]);
   menu.addAction("Replace the key");
   menu.addDestructiveAction("Remove the key from this iPhone");

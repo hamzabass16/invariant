@@ -12,8 +12,8 @@ import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 import { openRulesDocument } from "../lib/open-rules";
-import { againstWords, moversOf, widgetPayload, REFRESH_CLOSED_MINUTES, REFRESH_OPEN_MINUTES, WIDGET_HOLDINGS } from "../lib/widget";
-import { widgetScript } from "../lib/widget-script";
+import { againstWords, moversOf, pointsBySymbol, splitOf, widgetPayload, REFRESH_CLOSED_MINUTES, REFRESH_OPEN_MINUTES, WIDGET_HOLDINGS } from "../lib/widget";
+import { WIDGET_VIEWS, widgetScript } from "../lib/widget-script";
 import { SKILL_NAME, skillMarkdown } from "../lib/invariant-skill";
 import { crc32, storedZip } from "../lib/zip-store";
 
@@ -862,14 +862,35 @@ function widgetChecks() {
   check("widgets: the movers are the largest each way, a holding with no move neither", m.up.map((r) => r.symbol).join() === "AAA,DDD" && m.down.map((r) => r.symbol).join() === "BBB,EEE");
   const weights = Array.from({ length: 15 }, (_, n) => ({ symbol: `S${n}`, weight: n + 1 }));
   const base = { now: new Date("2026-12-28T15:00:00Z"), origin: "https://app.example", ccy: "USD", weights, spx: 0.5, nasdaq: 0.8, waits: null, notes: ["The account behind USD 12,345 could not be read"], todoPath: "/todo" };
-  const p = widgetPayload({ ...base, open: true, day: { session: "2026-12-28", changePct: 1.234, change: 1234.5, pricedPct: 96.4, rows: [{ symbol: "S14", changePct: 2 }], source: "live" }, resonance: { score: 80, kept: 8, measured: 10, breaches: 1, owed: 2 }, todo: { title: "Trim MA by $1,054 to its cap", section: "3.1" }, alerts: [{ title: "MA is $745 over its cap." }, { title: "Results tomorrow" }], news: [{ symbol: "S14", title: "A headline", url: "/company/S14", source: "SEC", at: "2026-12-28T12:00:00Z" }] });
-  check("widgets: the holdings are the largest by weight, tickers with their day and weight alone", p.holdings.length === WIDGET_HOLDINGS && p.holdings[0].symbol === "S14" && p.holdings[0].pct === 2 && p.holdings[1].pct === null && Object.keys(p.holdings[0]).join() === "symbol,pct,weight");
+  const p = widgetPayload({ ...base, open: true, day: { session: "2026-12-28", changePct: 1.234, change: 1234.5, pricedPct: 96.4, rows: [{ symbol: "S14", changePct: 2, contribution: 1.234, weight: 15 }], unpriced: 0, source: "live" }, spxDrivers: null, resonance: { score: 80, kept: 8, measured: 10, breaches: 1, owed: 2 }, todo: { title: "Trim MA by $1,054 to its cap", section: "3.1" }, alerts: [{ title: "MA is $745 over its cap." }, { title: "Results tomorrow" }], news: [{ symbol: "S14", title: "A headline", url: "/company/S14", source: "SEC", at: "2026-12-28T12:00:00Z" }] });
+  check("widgets: the holdings are the largest by weight, tickers with their day and weight alone", p.holdings.length === WIDGET_HOLDINGS && p.holdings[0].symbol === "S14" && p.holdings[0].pct === 2 && p.holdings[1].pct === null && Object.keys(p.holdings[0]).join() === "symbol,pct,pts,weight" && p.holdings[0].pts === 1.23);
   check("widgets: the day against the S&P 500 is the app's subtraction", p.day.pct === 1.23 && p.against.pts === 0.73 && p.against.words === "Ahead of the S&P 500 by 0.73 pts" && p.refreshMinutes === REFRESH_OPEN_MINUTES);
   check("widgets: Resonance carries its distance to 100", p.resonance?.toFull === 20 && p.resonance.owed === 2);
   check("widgets: any amount in the to-do, the alerts and the notes is masked", !/\d,\d{3}|\$\d/.test(JSON.stringify({ t: p.todo, a: p.alerts, n: p.notes })) && p.alerts.open === 2);
   check("widgets: a link inside the app opens the app", p.news[0].url === "https://app.example/company/S14" && p.links.todo === "https://app.example/todo");
-  const none = widgetPayload({ ...base, open: false, day: null, spx: null, resonance: null, waits: "Waits for a confirmed methodology.", todo: null, alerts: [], news: [] });
-  check("widgets: what was not read is null and says so, never a zero", none.day.pct === null && none.day.change === null && none.against.pts === null && none.resonance === null && none.waits !== null && none.refreshMinutes === REFRESH_CLOSED_MINUTES);
+  const none = widgetPayload({ ...base, open: false, day: null, spx: null, spxDrivers: null, resonance: null, waits: "Waits for a confirmed methodology.", todo: null, alerts: [], news: [] });
+  check("widgets: what was not read is null and says so, never a zero", none.day.pct === null && none.day.change === null && none.against.pts === null && none.resonance === null && none.waits !== null && none.refreshMinutes === REFRESH_CLOSED_MINUTES && none.bookSplit === null && none.spxSplit === null);
+  // The day split into points (Hamza, 29 Dec 2026): the parts and the rest add up to the total drawn, to the hundredth.
+  const splitRows = [
+    { symbol: "AAA", changePct: 2.06, contribution: 0.30333, weight: 14.7 },
+    { symbol: "BBB", changePct: -8.74, contribution: -0.75666, weight: 8.7 },
+    { symbol: "CCC", changePct: 2.36, contribution: 0.30333, weight: 12.9 },
+    { symbol: "DDD", changePct: -1.66, contribution: -0.20334, weight: 12.3 },
+    { symbol: "EEE", changePct: 0.37, contribution: 0.03, weight: 8.2 },
+    { symbol: "FFF", changePct: -0.03, contribution: -0.00222, weight: 6.3 },
+  ];
+  const total = Math.round(splitRows.reduce((a, r) => a + r.contribution, 0) * 100) / 100;
+  const sp = splitOf(splitRows, total, 3);
+  const h = (n: number) => Math.round(n * 100);
+  const addsUp = sp.rest.every((r, n) => h(r) + sp.parts.slice(0, n).reduce((a, q) => a + h(q.pts), 0) === h(sp.total));
+  check("widgets: a day split into points adds up to its total after any number of parts", addsUp && sp.total === total && sp.rest.length === 4 && sp.others === 3);
+  check("widgets: the parts are the largest either way, in hundredths of a point", sp.parts.map((q) => q.symbol).join() === "BBB,AAA,CCC" && sp.parts.every((q) => Number.isInteger(Math.round(q.pts * 100 * 1e6) / 1e6)));
+  const all = pointsBySymbol(splitRows, total);
+  check("widgets: every holding's points add up to the day", [...all.values()].reduce((a, v) => a + h(v), 0) === h(total));
+  const split = widgetPayload({ ...base, open: true, day: { session: "2026-12-28", changePct: total, change: 1, pricedPct: 100, rows: splitRows, unpriced: 1, source: "closes" }, spxDrivers: { session: "2026-12-28", live: false, actualPct: 0.3, impliedPct: 0.32, members: 503, priced: 3, drivers: [{ symbol: "NVDA", changePct: 1.8, contribution: 0.18, weight: 10 }, { symbol: "AAPL", changePct: 1, contribution: 0.07, weight: 7 }, { symbol: "MSFT", changePct: 1, contribution: 0.07, weight: 7 }] }, resonance: null, todo: null, alerts: [], news: [] });
+  check("widgets: the book's split is the day drawn, and says what had no price", split.bookSplit?.total === split.day.pct && split.bookSplit.unpriced === 1);
+  check("widgets: the S&P 500's split adds up to what its parts give, beside the index's own move", split.spxSplit?.total === 0.32 && split.spxSplit.actual === 0.3 && split.spxSplit.rest[split.spxSplit.parts.length] === 0);
+  check("widgets: the split carries percentages and points alone, never an amount", !/value|change|amount|money/i.test(Object.keys({ ...split.bookSplit, ...split.bookSplit?.parts[0] }).join()));
   const script = widgetScript("https://app.example");
   let parses = true;
   try {
@@ -879,5 +900,6 @@ function widgetChecks() {
     parses = false;
   }
   check("widgets: the script parses, holds the app's address and no key, reads the key from the Keychain and sends it as a header", parses && script.includes('const APP = "https://app.example"') && !/ivk_[a-f0-9]{12}_/.test(script) && script.includes("Keychain.get(KEY)") && script.includes('Authorization: "Bearer "') && !/\?key=|token=/.test(script));
-  check("widgets: amounts are off by default and the Lock Screen draws none", /const SHOW_AMOUNTS = false;/.test(script) && !/function lock[\s\S]*?money\(/.test(script.slice(script.indexOf("function lock"), script.indexOf("function problemWidget"))));
+  check("widgets: the script knows every view the setup steps name", WIDGET_VIEWS.every((v) => script.includes(`function ${v}(`)) && WIDGET_VIEWS.join() === "today,holdings,moved,sp500,news,resonance");
+  check("widgets: amounts are off by default and the Lock Screen draws none", /const SHOW_AMOUNTS = false;/.test(script) && !/function lock[\s\S]*?money\(/.test(script.slice(script.indexOf("function lockSplit"), script.indexOf("function problemWidget"))));
 }

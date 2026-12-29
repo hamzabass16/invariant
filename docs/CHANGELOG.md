@@ -1,5 +1,12 @@
 # Changelog
 
+## 29 Dec 2026 (the day in points, on the iPhone widgets)
+
+- Two new widgets show where the day's move came from, in percentage points. "moved" splits your book's day by holding: if your book rose 0.50%, how much of that each holding added or took away. "sp500" does the same for the S&P 500, company by company, each weighted by its market value at the close before, beside the index's own move. They read the same figures as the Dashboard's book day and drivers. The rows drawn and an Others (or Rest) line always add up to the total shown, to the hundredth. Each comes small, medium and large, and on the Lock Screen.
+- The existing widgets carry the points too. Today and Holdings have a Pts column beside each holding's day, with an Others line so the column adds up to the day, and their large sizes show what moved the S&P 500. Today small names the holding that moved the book most.
+- Less empty space: the widgets now fill their height from the top, Holdings large draws each holding's points as a bar between the ticker and its day, News large shows six headlines, and Resonance large sets the score beside the first decision to answer and lists up to five alerts. Today large leaves out the headline it showed at the bottom; News shows them.
+- Run the new script from Account settings, Phone widgets, in Scriptable to get these. Your widget key stays the same.
+
 ## 29 Dec 2026 (the IBKR token: say when it expired, and before it does)
 
 - When IBKR refuses the Flex token, Setup now gives IBKR's own reason and code. Before, an expired token (IBKR error 1012) read as "refused, may have been mistyped or revoked", and an invalid one read as expired. The query, the address, the account and too many failed attempts each have their own sentence too.
