@@ -1,5 +1,13 @@
 # Changelog
 
+## 29 Dec 2026 (the IBKR token: say when it expired, and before it does)
+
+- When IBKR refuses the Flex token, Setup now gives IBKR's own reason and code. Before, an expired token (IBKR error 1012) read as "refused, may have been mistyped or revoked", and an invalid one read as expired. The query, the address, the account and too many failed attempts each have their own sentence too.
+- A refused or expired token is now an alert on Notifications and in the alerts email, saying since when your holdings have not moved, where IBKR shows the token's expiry and how to replace it. Any other failed fetch is an alert the same day. Each clears once a fetch works.
+- Once IBKR refuses a token, the app stops asking with it after the close and on opening the app, so IBKR does not count more failed attempts against it. The morning refresh still asks once a day, and a new token is asked at once.
+- Setup keeps the day your token expires: one year from the day you keep it, since IBKR does not tell the app, or the day you type from IBKR. Five days before it, Notifications and an email say so. A token kept before this asks once for its expiry, and Keep the token's expiry on Setup records it without pasting the token again. The Flex guide now says to choose one year under Should Expire After, since IBKR's default is six hours.
+- When IBKR is busy or still making the statement, the app waits and asks again in the same run instead of giving up until the next one.
+
 ## 28 Dec 2026 (iPhone widgets)
 
 - Invariant can now sit on an iPhone's Home Screen and Lock Screen, through Scriptable, a free app; no paid app or developer account is needed. Account settings has a new Phone widgets card: make a widget key, copy the script, and follow the seven steps it lists. One script draws four widgets, chosen with the widget's Parameter: today (your book's day front and centre, the S&P 500 beside it and how far ahead or behind you are, in points), holdings (your listed holdings by ticker with their day, the largest first, and on the large size the day's risers and fallers), news (the headlines on your holdings) and resonance (the score, what keeps it from 100, the decisions owed and the first one to answer). Each comes small, medium and large, and today and resonance also on the Lock Screen.

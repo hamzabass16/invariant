@@ -37,10 +37,10 @@ export const FLEX_QUERY_STEPS: readonly { title: string; detail: string }[] = [
 export const FLEX_TOKEN_STEPS: readonly { title: string; detail: string }[] = [
   { title: "Make the query first", detail: "The Activity Flex Query from part 1, saved as XML with Period: Last 365 Calendar Days. The morning fetch runs that same query." },
   { title: "Open the Flex Web Service settings", detail: "In Client Portal choose Performance & Reports, then Flex Queries. On the right is Flex Web Service Configuration; press the gear beside it." },
-  { title: "Turn it on and make a token", detail: "Tick Flex Web Service Status so it is on, then press Generate a New Token. For Token Expiration choose the longest IBKR offers (one year). Leave IP Address empty: the app's server has no fixed address, and IBKR would refuse it." },
-  { title: "Copy the token", detail: "Copy the Current Token, a long run of digits. Paste it in Token on this card. It can fetch reports and nothing else: it cannot trade, move money or change your account." },
+  { title: "Turn it on and make a token", detail: "Tick Flex Web Service Status so it is on, then press Generate a New Token. For Should Expire After choose the longest IBKR offers (one year): IBKR's default is six hours, and a short token stops the morning fetch once it runs out. Leave Valid For IP Address empty: the app's server has no fixed address, and IBKR would refuse it." },
+  { title: "Copy the token and its expiry", detail: "Copy the Current Token, a long run of digits, and paste it in Token on this card. Expires on starts one year from today, as you chose; if Current Token Details shows another day, type that one. The app warns you five days before. It can fetch reports and nothing else: it cannot trade, move money or change your account." },
   { title: "Find the query id", detail: "Back on the Flex Queries list, under Activity Flex Query, press the i beside Invariant. Copy the Query ID, a number, into Query id on this card." },
-  { title: "Keep and fetch", detail: "Press Keep and fetch. The app fetches the statement at once and says what it carried. From then on it fetches it every morning at the morning refresh, while the morning refresh is on. When the token expires, the app says so; make a new one here and keep it again." },
+  { title: "Keep and fetch", detail: "Press Keep and fetch. The app fetches the statement at once and says what it carried. From then on it fetches it every morning at the morning refresh, while the morning refresh is on. When the token nears its expiry, and if IBKR refuses it, Notifications and an email say so; make a new one and keep it again here." },
 ];
 
 /**

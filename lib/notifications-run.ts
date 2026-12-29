@@ -1,8 +1,9 @@
 import "server-only";
 
-import { dismiss, readIds } from "@/lib/alerts";
+import { dismiss, flexNotices, readIds } from "@/lib/alerts";
 import { foundEvents, FOUND_PREFIX } from "@/lib/calendar-agent";
 import { communityNotices } from "@/lib/community";
+import { connectionsSchema, summarizeFlex } from "@/lib/connections";
 import { econNotices } from "@/lib/econ-calendar";
 import { econReachWords } from "@/lib/econ-exposure";
 import { macroNotices } from "@/lib/macro-report";
@@ -37,8 +38,15 @@ export async function screenAlerts(ws: Workspace, today = localDay()) {
     return econNotices(today, events, econReachWords(today, book, m, events), FOUND_PREFIX);
   };
   const events = async () => macroNotices((await macroReportsFor(ws)).file, today);
-  const [earnings, community, calendar, macro] = await Promise.all([earningsView(ws), followed(), found(), events()]);
-  return deriveScreens({ book, methodology: m, inputs: ws.setup.inputs, shown: ws.shown, filings: ws.filings, decisions: ws.decisions, preferences: ws.preferences, research: ws.research, alerts: ws.alerts, statements: ws.statements, earnings: earnings.notices, community, calendar, macro }, today);
+  // The IBKR Flex token, refused or near its expiry (Hamza, 29 Dec 2026); null leaves the kept alert as the last check left it.
+  const flex = async () => {
+    if (ws.mode !== "drive" || ws.error) return null;
+    const { openVault } = await import("@/lib/vault");
+    const connections = await (await openVault()).readJson("connections", connectionsSchema).catch(() => undefined);
+    return connections === undefined ? null : flexNotices(summarizeFlex(connections), ws.sync, ws.fullBook?.asOf ?? book.asOf, today);
+  };
+  const [earnings, community, calendar, macro, flexAlerts] = await Promise.all([earningsView(ws), followed(), found(), events(), flex().catch(() => null)]);
+  return deriveScreens({ book, methodology: m, inputs: ws.setup.inputs, shown: ws.shown, filings: ws.filings, decisions: ws.decisions, preferences: ws.preferences, research: ws.research, alerts: ws.alerts, statements: ws.statements, earnings: earnings.notices, community, calendar, macro, flex: flexAlerts }, today);
 }
 
 /** The alerts file as the screen shows it: the kept file with every notice the page lays on. */

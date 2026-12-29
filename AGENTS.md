@@ -3126,7 +3126,23 @@ price or payment code is added), and the public face is the demo.
   classes and figures read; a company's figures come from the person's
   filings, else the registry's shared `company_figures`, else one SEC read). A source that fails keeps its
   last good copy and writes a sentence to the vault's `sync` file, which
-  Setup shows; the token is never shown, logged or echoed. The reviews are
+  Setup shows; the token is never shown, logged or echoed. IBKR's Flex codes
+  are read as IBKR lists them (`describeFlexError` in `lib/flex.ts`; Hamza,
+  29 Dec 2026: an expired token, 1012, read as "mistyped or revoked" for nine
+  days): a statement not ready or a busy server (`FLEX_WAIT_CODES`, 1018) is
+  asked again in the run; a refusal (`FLEX_REFUSED_CODES`: expired, invalid,
+  address, query, account, inactive, too many failures) is kept with its
+  `code` on the sync line, holds the evening and on-open fetches until a new
+  token is kept (`flexHeld`; the morning still asks once a day), and is an
+  alert keyed `flex:` (`flexNotices`), as is any other failed fetch that day
+  (`flexFailure`), each saying where IBKR shows the expiry and how to replace
+  the token (`FLEX_CHECK_WORDS`). IBKR does not say when a token expires, so
+  the app keeps `expiresOn` beside it: one year from the day kept
+  (`flexYearOn`, the form's default and the guide's choice), else the day
+  typed from IBKR; `FLEX_EXPIRY_WARN_DAYS` (5) before it is an alert, a token
+  with none kept asks once (`flex:no-expiry`), and Keep the token's expiry
+  (`saveFlexExpiryAction`) records it without the token (Hamza, 29 Dec 2026:
+  "5 days before it expires ... please extend it"). The reviews are
   built after it. The evening run asks IBKR again for anyone whose book is
   older than the session that closed (`fetchFlexEvening`, `flexEveningDue`
   in the pure `lib/connections.ts`) and keeps the statement only when it is

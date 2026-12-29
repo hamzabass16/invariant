@@ -5,7 +5,8 @@ import type { Route } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { connectionsSchema, EMPTY_CONNECTIONS, etoroCredentialsProblem, flexCredentialsProblem, snapTradeCredentialsProblem, type Connections, type SyncSource } from "@/lib/connections";
+import { connectionsSchema, EMPTY_CONNECTIONS, etoroCredentialsProblem, flexCredentialsProblem, flexExpiryProblem, snapTradeCredentialsProblem, type Connections, type SyncSource } from "@/lib/connections";
+import { localDay } from "@/lib/time";
 import { importBook, MAX_IMPORT_BYTES } from "@/lib/import-book";
 import { INPUT_IDS, PROFILE_IDS, setupSchema, type InputId } from "@/lib/setup";
 import { storageMode } from "@/lib/storage";
@@ -89,12 +90,13 @@ export async function saveFlexAction(_prev: SaveState, form: FormData): Promise<
   if (!ws.setup) return { error: "Finish the four steps first." };
   const token = String(form.get("token") ?? "").trim();
   const queryId = String(form.get("queryId") ?? "").trim();
-  const problem = flexCredentialsProblem(token, queryId);
+  const expiresOn = String(form.get("expiresOn") ?? "").trim();
+  const problem = flexCredentialsProblem(token, queryId) ?? flexExpiryProblem(expiresOn, localDay());
   if (problem) return { error: problem };
   const { openVault } = await import("@/lib/vault");
   try {
     const v = await openVault();
-    await v.writeJson("connections", connectionsSchema.parse({ ...(await keptConnections(v)), ibkrFlex: { token, queryId, savedAt: new Date().toISOString() } }));
+    await v.writeJson("connections", connectionsSchema.parse({ ...(await keptConnections(v)), ibkrFlex: { token, queryId, savedAt: new Date().toISOString(), expiresOn: expiresOn || null } }));
     return await refreshNow(v, "ibkr_flex");
   } catch (e) {
     if (e instanceof SyncError) return { error: e.message };
@@ -146,6 +148,34 @@ async function removeConnection(which: "ibkrFlex" | "snaptrade" | "etoro"): Prom
     throw e;
   }
   revalidatePath("/setup");
+  return { error: null };
+}
+
+/**
+ * Keeps the expiry of the token already kept, and nothing else, so a token
+ * saved before the app asked for it (or one whose day IBKR shows otherwise)
+ * is warned about in time without pasting it again. The token is never read
+ * back to the page.
+ */
+export async function saveFlexExpiryAction(_prev: SaveState, form: FormData): Promise<SaveState> {
+  const ws = await getWorkspace();
+  if (ws.mode !== "drive") return { error: "The demo fetches nothing." };
+  const expiresOn = String(form.get("expiresOn") ?? "").trim();
+  if (!expiresOn) return { error: "Choose the day IBKR shows under Current Token Details." };
+  const problem = flexExpiryProblem(expiresOn, localDay());
+  if (problem) return { error: problem };
+  const { openVault } = await import("@/lib/vault");
+  try {
+    const v = await openVault();
+    const kept = await keptConnections(v);
+    if (!kept.ibkrFlex) return { error: "No Flex token is kept. Keep one first." };
+    await v.writeJson("connections", connectionsSchema.parse({ ...kept, ibkrFlex: { ...kept.ibkrFlex, expiresOn } }));
+  } catch (e) {
+    if (e instanceof SyncError) return { error: e.message };
+    throw e;
+  }
+  revalidatePath("/setup");
+  revalidatePath("/notifications");
   return { error: null };
 }
 

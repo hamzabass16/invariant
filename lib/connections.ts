@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { flexRefused } from "@/lib/flex";
 import { localMoment } from "@/lib/time";
 
 /**
@@ -21,6 +22,8 @@ export const ibkrFlexSchema = z.object({
   token: z.string().regex(/^[A-Za-z0-9]{6,128}$/),
   queryId: z.string().regex(/^\d{1,16}$/),
   savedAt: z.string(),
+  /** The day IBKR says the token expires, as the person copied it from Current Token Details; IBKR's reply never carries it (Hamza, 29 Dec 2026). */
+  expiresOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
 });
 export type IbkrFlexConnection = z.infer<typeof ibkrFlexSchema>;
 
@@ -57,6 +60,14 @@ export function flexCredentialsProblem(token: string, queryId: string): string |
   return null;
 }
 
+/** Why a typed expiry day cannot be kept, or null; empty is fine, since IBKR's expiry is the person's to copy. */
+export function flexExpiryProblem(expiresOn: string, today: string): string | null {
+  if (!expiresOn) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(expiresOn) || Number.isNaN(Date.parse(`${expiresOn}T00:00:00Z`))) return "The expiry is a day, as IBKR shows it under Current Token Details.";
+  if (expiresOn < today) return "That day has passed: the token has already expired. Generate a new one and keep it with its own expiry.";
+  return null;
+}
+
 /** Why a pasted SnapTrade client id and consumer key cannot be kept, or null; never echoes either value. */
 export function snapTradeCredentialsProblem(clientId: string, consumerKey: string): string | null {
   if (!clientId || !consumerKey) return "Paste both the client id and the consumer key.";
@@ -80,10 +91,53 @@ export function summarizeKeys(c: Connections | null): { snaptrade: KeySummary; e
   return { snaptrade: c?.snaptrade ? { savedAt: c.snaptrade.savedAt } : null, etoro: c?.etoro ? { savedAt: c.etoro.savedAt } : null };
 }
 
-/** What the screens may know about the connection: that it exists, and when it was kept. Never the token. */
-export type FlexSummary = { queryId: string; savedAt: string } | null;
+/** What the screens may know about the connection: that it exists, when it was kept and when it expires. Never the token. */
+export type FlexSummary = { queryId: string; savedAt: string; expiresOn: string | null } | null;
 export function summarizeFlex(c: Connections | null): FlexSummary {
-  return c?.ibkrFlex ? { queryId: c.ibkrFlex.queryId, savedAt: c.ibkrFlex.savedAt } : null;
+  return c?.ibkrFlex ? { queryId: c.ibkrFlex.queryId, savedAt: c.ibkrFlex.savedAt, expiresOn: c.ibkrFlex.expiresOn } : null;
+}
+
+/** The days before an expiring token is told on Notifications and by email (Hamza, 29 Dec 2026: "5 days before it expires"). */
+export const FLEX_EXPIRY_WARN_DAYS = 5;
+
+/**
+ * The day a token kept on `day` runs out when it was made for one year, the
+ * longest IBKR offers: the same day a year on (29 Feb to 28 Feb). IBKR's Flex
+ * Web Service does not say when a token expires, so the app counts from the
+ * day it was kept unless the person types IBKR's own day (Hamza, 29 Dec 2026:
+ * "If the user put it today, 1 year, it can keep up to date").
+ */
+export function flexYearOn(day: string): string {
+  const [y, m, d] = day.slice(0, 10).split("-").map(Number);
+  const last = new Date(Date.UTC(y + 1, m, 0)).getUTCDate();
+  return `${y + 1}-${String(m).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
+}
+
+/** The IBKR line when the last fetch with the token kept now failed, for any reason; null when it worked or the token is newer. */
+export function flexFailure(flex: { savedAt: string } | null | undefined, sync: SyncStatus | null): SyncStep | null {
+  const step = sync?.steps.find((s) => s.source === "ibkr_flex");
+  if (!flex || !step || step.outcome !== "failed") return null;
+  return step.at >= flex.savedAt ? step : null;
+}
+
+/**
+ * The IBKR line when IBKR refused the token kept now (expired, invalid,
+ * address or query refused; `flexRefused`): the failed step, or null. A
+ * token kept after the refusal is a new one and is asked again.
+ */
+export function flexRefusal(flex: { savedAt: string } | null | undefined, sync: SyncStatus | null): SyncStep | null {
+  const step = flexFailure(flex, sync);
+  return step && flexRefused(step.code) ? step : null;
+}
+
+/**
+ * True when the evening run and opening the app should not ask IBKR: it
+ * refused this token, and asking again with it only fails again, which IBKR
+ * counts (error 1025). The morning refresh still asks once a day, so a
+ * refusal IBKR lifts on its side is picked up.
+ */
+export function flexHeld(connections: Connections | null, sync: SyncStatus | null): boolean {
+  return flexRefusal(connections?.ibkrFlex, sync) !== null;
 }
 
 export const SYNC_SOURCES = ["ibkr_flex", "snaptrade", "etoro", "statements_inbox", "newsletters_inbox", "earnings", "filings", "benchmarks", "custom_data", "podcasts", "research", "calendar_agent", "macro_reports"] as const;
@@ -95,6 +149,8 @@ export const syncStepSchema = z.object({
   outcome: z.enum(["ok", "failed", "skipped"]),
   sentence: z.string().max(400),
   at: z.string(),
+  /** The source's own error code on a failure (IBKR's Flex codes), so a refused token is told apart from a hiccup. */
+  code: z.string().max(12).optional(),
 });
 export type SyncStep = z.infer<typeof syncStepSchema>;
 
@@ -150,9 +206,9 @@ export function moneySynced(prev: SyncStatus | null, steps: SyncStep[], now: Dat
 }
 
 /** One line per source for Setup: "IBKR Flex: fetched 13 Oct, 08:01 (the person's time). 12 holdings." */
-export function describeSync(status: SyncStatus | null): { source: SyncSource; label: string; line: string; outcome: SyncStep["outcome"] }[] {
+export function describeSync(status: SyncStatus | null): { source: SyncSource; label: string; line: string; outcome: SyncStep["outcome"]; at: string; code?: string }[] {
   if (!status) return [];
-  return status.steps.map((s) => ({ source: s.source, label: SYNC_SOURCE_LABEL[s.source], line: `${whenText(s.at)}. ${s.sentence}`, outcome: s.outcome }));
+  return status.steps.map((s) => ({ source: s.source, label: SYNC_SOURCE_LABEL[s.source], line: `${whenText(s.at)}. ${s.sentence}`, outcome: s.outcome, at: s.at, ...(s.code ? { code: s.code } : {}) }));
 }
 
 export function whenText(iso: string): string {

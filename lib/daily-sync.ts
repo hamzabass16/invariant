@@ -1,7 +1,7 @@
 import "server-only";
 
 import { brokerCopySchema, brokersFileSchema, currenciesOf, describeCopy, withBrokers, withCopy, type BrokerSource, type BrokersFile } from "@/lib/brokers";
-import { connectionsSchema, flexEveningDue, mergeSync, moneySynced, syncDue, syncStatusSchema, type SyncStatus, type SyncStep } from "@/lib/connections";
+import { connectionsSchema, flexEveningDue, flexHeld, mergeSync, moneySynced, syncDue, syncStatusSchema, type SyncStatus, type SyncStep } from "@/lib/connections";
 import { readableSymbols } from "@/lib/filings";
 import { benchmarksFileSchema, LOOK_THROUGH_FUNDS, lookThroughFields, REFRESH_HOURS } from "@/lib/look-through";
 import { bookSchema, keepHistory, type Book } from "@/lib/holdings";
@@ -60,7 +60,7 @@ export async function syncVault(vault: Vault, now: Date, how: SyncStatus["how"],
     } catch (e) {
       if (!(e instanceof SyncError)) throw e;
       console.error(`[sync] flex: ${e.logDetail ?? "failed"}`);
-      steps.push({ source: "ibkr_flex", outcome: "failed", sentence: `${e.message}${KEPT}`.slice(0, 400), at: at() });
+      steps.push({ source: "ibkr_flex", outcome: "failed", sentence: `${e.message}${KEPT}`.slice(0, 400), at: at(), ...(e.code ? { code: e.code } : {}) });
     }
   }
 
@@ -316,7 +316,7 @@ export async function syncVault(vault: Vault, now: Date, how: SyncStatus["how"],
   return status;
 }
 
-export type EveningFlex = "replaced" | "same" | "not-due" | "failed";
+export type EveningFlex = "replaced" | "same" | "not-due" | "failed" | "held";
 
 /**
  * The evening Flex fetch (Hamza, 17 Oct 2026): when the book on file is
@@ -328,8 +328,10 @@ export type EveningFlex = "replaced" | "same" | "not-due" | "failed";
  * book and says so on Setup, as the morning's does.
  */
 export async function fetchFlexEvening(vault: Vault, now: Date, session: string | null): Promise<{ outcome: EveningFlex; sentence: string | null }> {
-  const [connections, book] = await Promise.all([vault.readJson("connections", connectionsSchema).catch(() => null), vault.readJson("book", bookSchema).catch(() => null)]);
+  const [connections, book, kept] = await Promise.all([vault.readJson("connections", connectionsSchema).catch(() => null), vault.readJson("book", bookSchema).catch(() => null), vault.readJson("sync", syncStatusSchema).catch(() => null)]);
   if (!connections?.ibkrFlex || !flexEveningDue(connections, book?.asOf ?? null, session)) return { outcome: "not-due", sentence: null };
+  // IBKR refused this token (expired, invalid, address or query): asking again only fails again, and IBKR counts the failures. The morning still asks once a day.
+  if (flexHeld(connections, kept)) return { outcome: "held", sentence: null };
   const at = new Date().toISOString();
   try {
     const { fetchFlexXml } = await import("@/lib/ibkr-flex");
@@ -344,7 +346,7 @@ export async function fetchFlexEvening(vault: Vault, now: Date, session: string 
     if (!(e instanceof SyncError)) throw e;
     console.error(`[evening] flex: ${e.logDetail ?? "failed"}`);
     const prev = await vault.readJson("sync", syncStatusSchema).catch(() => null);
-    await vault.writeJson("sync", mergeSync(prev, [{ source: "ibkr_flex", outcome: "failed", sentence: `${e.message}${KEPT}`.slice(0, 400), at }], now, "evening"));
+    await vault.writeJson("sync", mergeSync(prev, [{ source: "ibkr_flex", outcome: "failed", sentence: `${e.message}${KEPT}`.slice(0, 400), at, ...(e.code ? { code: e.code } : {}) }], now, "evening"));
     return { outcome: "failed", sentence: e.message };
   }
 }

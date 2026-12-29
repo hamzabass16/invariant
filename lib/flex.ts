@@ -48,30 +48,56 @@ export function parseFlexResponse(xml: string): FlexResponse | null {
   };
 }
 
-/** IBKR's error codes, in sentences the operator can act on. */
+/**
+ * IBKR's Flex Web Service error codes, as IBKR lists them
+ * (IBKR's Flex Web Service error code list, web API docs):
+ *
+ *   wait     the statement is not ready or the server is busy: ask again
+ *            shortly, in the same run (1001, 1004 to 1009, 1019, 1021).
+ *   busy     too many requests from this token, at most one a second and ten
+ *            a minute (1018): wait, then ask again once.
+ *   refused  only a new token or a change on IBKR's side mends it: the token
+ *            expired (1012) or is invalid (1015), the address is refused
+ *            (1013), the query (1014) or account (1016) is invalid, the
+ *            service account is inactive (1011), or too many failed attempts
+ *            (1025). Asking again with the same token only fails again, and
+ *            IBKR counts the failures (Hamza, 29 Dec 2026: an expired token
+ *            read as "mistyped or revoked" for nine days).
+ */
+export const FLEX_WAIT_CODES: readonly string[] = ["1001", "1004", "1005", "1006", "1007", "1008", "1009", "1019", "1021"];
+export const FLEX_BUSY_CODE = "1018";
+export const FLEX_REFUSED_CODES: readonly string[] = ["1011", "1012", "1013", "1014", "1015", "1016", "1025"];
+export const flexRefused = (code: string | null | undefined): boolean => !!code && FLEX_REFUSED_CODES.includes(code);
+
+/** IBKR's error codes, in sentences the person can act on, each naming IBKR's own code. */
 export function describeFlexError(code: string, message: string): string {
+  const said = `(IBKR error ${code})`;
   switch (code) {
     case "1003":
-      return "IBKR says the Flex statement is not available yet. The next sync will try again.";
+      return `IBKR says the Flex statement is not available ${said}. The next sync will try again.`;
+    case "1011":
+      return `IBKR says the Flex Web Service account is inactive ${said}. Tick Flex Web Service Status under Flex Web Service Configuration, save, then generate a token and keep it again on Setup.`;
     case "1012":
-    case "1014":
-      return "IBKR refused the Flex token. It may have been mistyped or revoked: generate a new one under Flex Web Service Configuration and keep it again on Setup.";
+      return `The Flex token has expired ${said}. Generate a new one under Flex Web Service Configuration, choosing the longest expiry (one year), and keep it again on Setup.`;
     case "1013":
-      return "IBKR refused this server's address for the Flex token. Leave the IP address box empty under Flex Web Service Configuration, generate the token again and keep it on Setup.";
+      return `IBKR refused this server's address for the Flex token ${said}. Leave the IP address box empty under Flex Web Service Configuration, generate the token again and keep it on Setup.`;
+    case "1014":
+      return `IBKR says the Flex query is invalid ${said}. Check that the query still exists on the Flex Queries list and that its id matches the one kept on Setup.`;
     case "1015":
-      return "The Flex token has expired. Generate a new one under Flex Web Service Configuration and keep it again on Setup.";
+      return `IBKR refused the Flex token as invalid ${said}. It may have been mistyped, or replaced by a newer one: generate a new one under Flex Web Service Configuration and keep it again on Setup.`;
+    case "1016":
+      return `IBKR says the account on the Flex query is invalid ${said}. Check the account chosen on the query in IBKR.`;
     case "1018":
-      return "IBKR is rate-limiting Flex requests. The next sync will try again.";
-    case "1019":
-    case "1021":
-      return "IBKR is still generating the statement. The next sync will try again.";
+      return `IBKR is rate-limiting Flex requests ${said}. The next sync will try again.`;
     case "1020":
-      return "IBKR does not recognise the Flex query id. Check it against the number beside the query on the Flex Queries list, and keep it again on Setup.";
+      return `IBKR could not validate the request ${said}. Check the query id against the number beside the query on the Flex Queries list; the next sync will try again.`;
+    case "1025":
+      return `IBKR stopped answering this token after too many failed attempts ${said}. Generate a new token under Flex Web Service Configuration and keep it again on Setup.`;
     default:
+      if (FLEX_WAIT_CODES.includes(code)) return `IBKR is still making the statement or is busy ${said}. The next sync will try again.`;
       return `IBKR returned an error (${code}: ${message}). The next sync will try again.`;
   }
 }
-
 
 /** Flex dates are yyyyMMdd or yyyy-MM-dd; the time part, when present, is after a semicolon or a comma. */
 export function flexDate(v: string | undefined): string {

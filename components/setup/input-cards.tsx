@@ -27,11 +27,12 @@ import { PortfoliosSection } from "@/components/portfolios/portfolios-section";
 import { RecapGuide } from "@/components/newsletters/recap-guide";
 import { EdgarContactForm } from "@/components/research/forms";
 import { FlexGuideBody, FlexHistoryDates, flexHistorySteps } from "@/components/setup/flex-guide";
-import { BucketForm, EtoroForm, FlexTokenForm, SnapTradeForm } from "@/components/setup/forms";
+import { BucketForm, EtoroForm, FlexExpiryForm, FlexTokenForm, SnapTradeForm } from "@/components/setup/forms";
 import { CHATGPT_STEPS, CLAUDE_STEPS, ETORO_STEPS, mailSteps, newsletterSteps, OTHER_ASSET_STEPS, PROPERTY_STEPS, SNAPTRADE_STEPS, Steps } from "@/components/setup/guides";
 import { Fold, SetupCard, type CardState, type Fact } from "@/components/setup/setup-card";
 import { buttonStyles } from "@/components/ui/button";
-import type { FlexSummary, KeySummary, SyncSource, SyncStep } from "@/lib/connections";
+import { FLEX_EXPIRY_WARN_DAYS, flexYearOn, type FlexSummary, type KeySummary, type SyncSource, type SyncStep } from "@/lib/connections";
+import { flexRefused } from "@/lib/flex";
 import type { Book } from "@/lib/holdings";
 import type { Methodology } from "@/lib/methodology";
 import type { ProviderSummary } from "@/lib/model-provider";
@@ -41,7 +42,7 @@ import { INPUTS, PROFILES, type Setup } from "@/lib/setup";
 import { atUtcHour, localDay, daysBetween } from "@/lib/time";
 import type { VaultInfo } from "@/lib/vault";
 
-export type Line = { source: SyncSource; label: string; line: string; outcome: SyncStep["outcome"] };
+export type Line = { source: SyncSource; label: string; line: string; outcome: SyncStep["outcome"]; at?: string; code?: string };
 
 const day = (iso: string) => {
   const d = new Date(iso);
@@ -177,6 +178,16 @@ export function ModelCard(p: ModelProps) {
 // ---------------------------------------------------------------------------
 // 02 · Your money
 
+/** The Flex token's expiry as kept: none kept asks for it; within the warning days, or past, it warns. */
+function expiryFact(expiresOn: string | null): { label: string; value: string; tone?: "ok" | "warn" | "muted" } {
+  if (!expiresOn) return { label: "Token expires", value: "Not kept. IBKR does not tell the app, so keep it under Keep the token's expiry and the app warns you five days before.", tone: "warn" };
+  const left = daysBetween(localDay(), expiresOn);
+  const when = day(`${expiresOn}T00:00:00Z`);
+  if (left < 0) return { label: "Token expires", value: `Expired on ${when}. Generate a new token and keep it below.`, tone: "warn" };
+  if (left <= FLEX_EXPIRY_WARN_DAYS) return { label: "Token expires", value: `${when}, in ${left} day${left === 1 ? "" : "s"}. Generate a new one with the longest expiry and keep it below.`, tone: "warn" };
+  return { label: "Token expires", value: when };
+}
+
 export type IbkrProps = { book: Book | null; flex: FlexSummary; lines: Line[]; notes: string[]; updated: string | null; fetched: boolean; demo: boolean; registry: boolean };
 export const ibkrState = ({ book, lines, demo }: IbkrProps): CardState => (demo ? "demo" : lineOf(lines, "ibkr_flex")?.outcome === "failed" ? "attention" : bookLine(book, "ibkr") ? "in_use" : "missing");
 
@@ -184,6 +195,7 @@ export function IbkrCard(p: IbkrProps) {
   const { book, flex, lines, notes, updated, fetched, demo, registry } = p;
   const held = bookLine(book, "ibkr");
   const fetch = lineOf(lines, "ibkr_flex");
+  const refused = !!flex && !!fetch && fetch.outcome === "failed" && flexRefused(fetch.code) && (fetch.at ?? "") >= flex.savedAt;
   const state = ibkrState(p);
   // The source's freshness, once on Sources & settings (Hamza, 19 Oct 2026: on Setup instead): current within a week of today, else stale.
   const stale = !demo && !!held && !!book && daysBetween(book.asOf.slice(0, 10), localDay()) > 7;
@@ -203,9 +215,12 @@ export function IbkrCard(p: IbkrProps) {
         !demo && updated && held ? { label: "Last written", value: `${day(updated)}, ${fetched ? "fetched with your Flex token" : "from a statement you uploaded"}.` } : null,
         !demo
           ? flex
-            ? { label: "Fetched by itself", value: `On. Every morning, and after the close once IBKR has made the day's statement. Query ${flex.queryId}, token kept ${day(flex.savedAt)}.${registry ? "" : " The schedule store is not set up on this deployment, so only Fetch now runs it."}`, tone: "ok" }
+            ? refused
+              ? { label: "Fetched by itself", value: `Paused: IBKR no longer takes the token kept ${day(flex.savedAt)}, so the app stops asking with it until you keep a new one under Replace the Flex token. The morning refresh still tries once a day.`, tone: "warn" }
+              : { label: "Fetched by itself", value: `On. Every morning, and after the close once IBKR has made the day's statement. Query ${flex.queryId}, token kept ${day(flex.savedAt)}.${registry ? "" : " The schedule store is not set up on this deployment, so only Fetch now runs it."}`, tone: "ok" }
             : { label: "Fetched by itself", value: "Off. The statement changes only when you upload one. Keep a Flex token below and the app fetches it every morning and after the close.", tone: "muted" }
           : null,
+        !demo && flex ? expiryFact(flex.expiresOn) : null,
         lineFact("Last fetch", fetch),
         firstDay ? { label: "History", value: `From ${day(firstDay)}. For the years before, upload past statements: Add your history since the start, below.` } : null,
         notes.length ? { label: "What it lacked", value: notes.join(" "), tone: "warn" } : null,
@@ -220,15 +235,20 @@ export function IbkrCard(p: IbkrProps) {
       }
     >
       {demo ? null : flex ? (
-        <Fold title="Replace the Flex token" icon={KeyRound}>
-          <FlexTokenForm replacing />
-          <div className="mt-4 border-t border-hairline pt-3">
-            <ActionButton action={removeFlexAction} label="Remove the token" variant="ghost" size="sm" doneLabel="Removed" />
-          </div>
-        </Fold>
+        <>
+          <Fold title="Keep the token's expiry" icon={CalendarClock} open={!flex.expiresOn}>
+            <FlexExpiryForm suggested={flex.expiresOn ?? flexYearOn(flex.savedAt)} />
+          </Fold>
+          <Fold title="Replace the Flex token" icon={KeyRound}>
+            <FlexTokenForm replacing yearOn={flexYearOn(localDay())} />
+            <div className="mt-4 border-t border-hairline pt-3">
+              <ActionButton action={removeFlexAction} label="Remove the token" variant="ghost" size="sm" doneLabel="Removed" />
+            </div>
+          </Fold>
+        </>
       ) : (
         <Fold title="Fetch it by itself: keep your Flex token" icon={RefreshCw}>
-          <FlexTokenForm replacing={false} />
+          <FlexTokenForm replacing={false} yearOn={flexYearOn(localDay())} />
         </Fold>
       )}
       {demo || !held ? null : (

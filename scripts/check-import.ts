@@ -9,8 +9,9 @@ import { readFileSync } from "node:fs";
 import { createHmac } from "node:crypto";
 
 import { brokerCopySchema, brokersFileSchema, canonicalJson, currenciesOf, describeCopy, EMPTY_BROKERS, etoroInstrumentIds, parseEtoroInstruments, parseEtoroPortfolio, parseSnapTradeAccounts, snapTradeAccountHoldings, snapTradeSigContent, withBrokers, withCopy, type BrokerCopy } from "../lib/brokers";
-import { connectionsSchema, describeSync, etoroCredentialsProblem, flexCredentialsProblem, flexEveningDue, mergeSync, moneySynced, snapTradeCredentialsProblem, summarizeFlex, summarizeKeys, syncDue, type SyncStep } from "../lib/connections";
-import { describeFlexError, parseFlexResponse } from "../lib/flex";
+import { connectionsSchema, describeSync, etoroCredentialsProblem, flexCredentialsProblem, flexEveningDue, flexExpiryProblem, FLEX_EXPIRY_WARN_DAYS, flexHeld, flexRefusal, flexYearOn, mergeSync, moneySynced, snapTradeCredentialsProblem, summarizeFlex, summarizeKeys, syncDue, type SyncStep } from "../lib/connections";
+import { describeFlexError, FLEX_REFUSED_CODES, FLEX_WAIT_CODES, flexRefused, parseFlexResponse } from "../lib/flex";
+import { flexNotices } from "../lib/alerts";
 import { bookSchema, costInBase, holdingRate, type Book } from "../lib/holdings";
 import { positionsOf } from "../lib/positions";
 import { fieldValue, ownerValueOf } from "../lib/ontology";
@@ -19,7 +20,7 @@ import { EMPTY_FILINGS, filingsStale, type FilingsFile } from "../lib/filings";
 import { bookFromJson, describeBook, importBook, sniff } from "../lib/import-book";
 import { SyncError } from "../lib/sync-error";
 import { fillsLeftOut, fillsOf } from "../lib/trades";
-import { setZoneSource } from "../lib/time";
+import { longDate, setZoneSource } from "../lib/time";
 
 // The checks read days and clocks in one zone, as a person in Athens would see them.
 setZoneSource(() => "Europe/Athens");
@@ -138,6 +139,36 @@ check("a statement is not a Flex reply", parseFlexResponse(xml) === null);
 check("an expired token says to keep a new one on Setup", describeFlexError("1015", "").includes("Setup"));
 check("a refused address says to leave the IP box empty", describeFlexError("1013", "").includes("IP address box empty"));
 check("no sentence names a deployment variable", ["1003", "1012", "1013", "1014", "1015", "1018", "1019", "1020", "9"].every((c) => !/IBKR_FLEX|Vercel/.test(describeFlexError(c, "x"))));
+// IBKR's own codes (interactivebrokers.com/docs/web-api/flex-web-service/error-codes; Hamza, 29 Dec 2026: 1012 read as "mistyped or revoked" for nine days).
+check("1012 says the token has expired, with IBKR's code", /has expired/.test(describeFlexError("1012", "Token has expired.")) && describeFlexError("1012", "").includes("IBKR error 1012") && !/mistyped|revoked/.test(describeFlexError("1012", "")));
+check("1015 says the token is invalid, not expired", /invalid/.test(describeFlexError("1015", "")) && !/expired/.test(describeFlexError("1015", "")));
+check("1014 names the query, not the token", /query is invalid/.test(describeFlexError("1014", "")) && !/token/i.test(describeFlexError("1014", "")));
+check("1025 and 1011 have their own sentences", /too many failed attempts/.test(describeFlexError("1025", "")) && /inactive/.test(describeFlexError("1011", "")));
+check("a refusal is told apart from a statement still being made", ["1012", "1013", "1014", "1015"].every(flexRefused) && !flexRefused("1019") && !flexRefused("1018") && !flexRefused(undefined) && FLEX_WAIT_CODES.every((c) => !FLEX_REFUSED_CODES.includes(c)));
+check("an expiry may be left empty, must be a day and not past", flexExpiryProblem("", "2026-12-29") === null && flexExpiryProblem("2027-12-29", "2026-12-29") === null && !!flexExpiryProblem("29/12/2027", "2026-12-29") && !!flexExpiryProblem("2026-12-28", "2026-12-29"));
+check("a token kept before the expiry field reads with none", connectionsSchema.parse({ version: 1, ibkrFlex: { token: TOKEN, queryId: "1", savedAt: "2026-10-15T12:30:50.000Z" } }).ibkrFlex?.expiresOn === null);
+{
+  const keptOct = connectionsSchema.parse({ version: 1, ibkrFlex: { token: TOKEN, queryId: "987654", savedAt: "2026-10-15T12:30:50.000Z" } });
+  const expired: SyncStep = { source: "ibkr_flex", outcome: "failed", sentence: `${describeFlexError("1012", "")} The figures from the last fetch or upload stay.`, at: "2026-12-29T05:30:12.317Z", code: "1012" };
+  const refusedSync = mergeSync(null, [expired], new Date("2026-12-29T05:30:00.000Z"), "morning");
+  check("a refused token holds the evening and on-open fetches", flexHeld(keptOct, refusedSync) && flexRefusal(keptOct.ibkrFlex, refusedSync)?.code === "1012");
+  const renewed = connectionsSchema.parse({ version: 1, ibkrFlex: { token: TOKEN, queryId: "987654", savedAt: "2026-12-29T09:30:00.000Z", expiresOn: "2027-12-29" } });
+  check("a token kept after the refusal is asked again", !flexHeld(renewed, refusedSync));
+  check("a hiccup holds nothing", !flexHeld(keptOct, mergeSync(null, [{ ...expired, code: "1019" }], new Date("2026-12-29T05:30:00.000Z"), "morning")) && !flexHeld(keptOct, mergeSync(null, [{ ...expired, code: undefined }], new Date("2026-12-29T05:30:00.000Z"), "morning")));
+  const told = flexNotices(summarizeFlex(keptOct), refusedSync, "2026-12-18", "2026-12-29");
+  check("an expired token is a danger alert keyed by its code, to Setup, naming the book's day", told.length === 1 && told[0].key === "flex:refused:1012" && told[0].tone === "danger" && told[0].title === "Your IBKR Flex token has expired" && told[0].href.startsWith("/setup") && told[0].detail.includes("2026") && !told[0].detail.includes(TOKEN), JSON.stringify(told));
+  check("the expired token says where in IBKR to make a new one", told[0].detail.includes("Flex Web Service Configuration") && told[0].detail.includes("Generate a new one") && told[0].detail.length <= 500);
+  const keys = (n: { key: string }[]) => n.map((x) => x.key).join(",");
+  const cleared = flexNotices(summarizeFlex(keptOct), mergeSync(refusedSync, [{ source: "ibkr_flex", outcome: "ok", sentence: "Fetched.", at: "2026-12-29T09:31:00.000Z" }], new Date("2026-12-29T09:31:00.000Z"), "by hand"), "2026-12-28", "2026-12-29");
+  check("a good fetch clears it, and a token with no expiry kept asks for it once", keys(cleared) === "flex:no-expiry" && cleared[0].tone === "info" && cleared[0].detail.includes(longDate("2026-10-15")), JSON.stringify(cleared));
+  const hiccup = flexNotices(summarizeFlex(renewed), mergeSync(null, [{ ...expired, code: undefined, sentence: "IBKR did not answer. The figures from the last fetch or upload stay.", at: "2026-12-30T05:30:12.000Z" }], new Date("2026-12-30T05:30:00.000Z"), "morning"), "2026-12-29", "2026-12-30");
+  check("any other failed fetch is told that day, keyed by the day, with how to check the expiry", keys(hiccup) === "flex:failed:2026-12-30" && hiccup[0].tone === "warn" && hiccup[0].title === "Today's IBKR fetch did not work" && hiccup[0].detail.includes("Current Token Details"), JSON.stringify(hiccup));
+  check("a failure before the token was kept is not told", flexNotices(summarizeFlex(renewed), mergeSync(null, [{ ...expired, code: undefined }], new Date("2026-12-29T05:30:00.000Z"), "morning"), null, "2026-12-29").length === 0);
+  const soon = flexNotices(summarizeFlex(renewed), null, "2026-12-28", "2027-12-24");
+  check(`a token within ${FLEX_EXPIRY_WARN_DAYS} days of its expiry is a warning keyed by that day`, FLEX_EXPIRY_WARN_DAYS === 5 && keys(soon) === "flex:expiring:2027-12-29" && soon[0].tone === "warn" && soon[0].title.includes("5 days") && flexNotices(summarizeFlex(renewed), null, null, "2027-12-23").length === 0);
+  check("a token far from its expiry is no alert, nor is no token", flexNotices(summarizeFlex(renewed), null, null, "2027-06-01").length === 0 && flexNotices(null, refusedSync, null, "2026-12-29").length === 0);
+  check("one year on is the same day, 29 February to 28 February", flexYearOn("2026-12-29") === "2027-12-29" && flexYearOn("2028-02-29T10:00:00.000Z") === "2029-02-28" && flexYearOn("2026-01-31") === "2027-01-31");
+}
 const at = "2026-10-13T06:00:05.000Z";
 const morning = new Date("2026-10-13T06:00:00.000Z");
 const okFlex: SyncStep = { source: "ibkr_flex", outcome: "ok", sentence: "Fetched: 9 holdings.", at };

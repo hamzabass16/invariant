@@ -1,16 +1,21 @@
 "use client";
 
-import { saveEtoroAction, saveFlexAction, saveSnapTradeAction } from "@/app/(app)/setup/actions";
+import { saveEtoroAction, saveFlexAction, saveFlexExpiryAction, saveSnapTradeAction } from "@/app/(app)/setup/actions";
 import { chooseBucketAction } from "@/app/(app)/setup/vault-actions";
 import { ActionForm } from "@/components/app/action-form";
 
 const field = "mt-1 block w-full rounded-control border border-hairline-strong bg-surface-2 px-3 py-2 text-body text-text";
 
-/** The IBKR Flex Web Service token and query id: kept in the vault, fetched at once, never shown again. */
-export function FlexTokenForm({ replacing }: { replacing: boolean }) {
+/**
+ * The IBKR Flex Web Service token, query id and expiry: kept in the vault,
+ * fetched at once, never shown again. The expiry starts one year from today,
+ * the longest IBKR offers and the one the guide asks for, since IBKR does not
+ * tell the app (Hamza, 29 Dec 2026).
+ */
+export function FlexTokenForm({ replacing, yearOn }: { replacing: boolean; yearOn: string }) {
   return (
     <ActionForm action={saveFlexAction} label={replacing ? "Replace and fetch" : "Keep and fetch"} pendingLabel="Fetching from IBKR" note="IBKR can take up to a minute to make the statement." doneLabel="Kept and fetched" size="sm">
-      <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
+      <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
         <label className="block text-subhead">
           Token
           <input name="token" type="password" autoComplete="off" spellCheck={false} required className={field} />
@@ -19,8 +24,25 @@ export function FlexTokenForm({ replacing }: { replacing: boolean }) {
           Query id
           <input name="queryId" inputMode="numeric" autoComplete="off" required className={`${field} data`} />
         </label>
+        <label className="block text-subhead">
+          Expires on
+          <input name="expiresOn" type="date" defaultValue={yearOn} autoComplete="off" className={`${field} data`} />
+        </label>
       </div>
-      <p className="mt-1 mb-3 text-footnote text-text-tertiary">From IBKR&apos;s Flex Web Service. It can fetch reports and nothing else. Part 2 of the guide below says where each is.</p>
+      <p className="mt-1 mb-3 text-footnote text-text-tertiary">From IBKR&apos;s Flex Web Service. It can fetch reports and nothing else. IBKR does not tell the app when a token expires, so the expiry starts one year from today, as when you choose 1 year in IBKR; change it if Current Token Details shows another day. The app warns you five days before. Part 2 of the guide below says where each is.</p>
+    </ActionForm>
+  );
+}
+
+/** The expiry of the token already kept, alone: the token is not pasted again. */
+export function FlexExpiryForm({ suggested }: { suggested: string }) {
+  return (
+    <ActionForm action={saveFlexExpiryAction} label="Keep the expiry" pendingLabel="Keeping" doneLabel="Expiry kept" size="sm">
+      <label className="block max-w-xs text-subhead">
+        Expires on
+        <input name="expiresOn" type="date" defaultValue={suggested} autoComplete="off" required className={`${field} data`} />
+      </label>
+      <p className="mt-1 mb-3 text-footnote text-text-tertiary">Filled with one year from the day the token was kept. IBKR shows the exact day under Current Token Details, behind the gear beside Flex Web Service Configuration.</p>
     </ActionForm>
   );
 }

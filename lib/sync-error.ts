@@ -9,6 +9,8 @@ export class SyncError extends Error {
   constructor(
     message: string,
     readonly logDetail?: string,
+    /** The source's own error code, when it gave one (IBKR's Flex codes), kept on the sync line so the app can tell a refusal from a hiccup. */
+    readonly code?: string,
   ) {
     super(message);
     this.name = "SyncError";

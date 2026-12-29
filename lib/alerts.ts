@@ -17,6 +17,8 @@ import { costInBase, money, type Book, type HoldingRecord, type Transaction } fr
 import { FIELDS, type FieldId } from "@/lib/ontology";
 import type { Notice } from "@/lib/screens";
 import type { StatementsFile } from "@/lib/statements";
+import { FLEX_EXPIRY_WARN_DAYS, flexFailure, type FlexSummary, type SyncStatus } from "@/lib/connections";
+import { flexRefused } from "@/lib/flex";
 import { daysBetween, localMoment, longDate } from "@/lib/time";
 import { matchLots, SPINOFF_DISPOSAL_DAYS, spinoffSaleDetails, spinoffSales, spinoffWords } from "@/lib/trades";
 import { HISTORY_LABEL, historyWords, type ValuationHistory } from "@/lib/valuation-history";
@@ -107,6 +109,48 @@ export const VALUATION_LOW_PREFIX = "valuation-low:";
 export function newsWorthy(item: Pick<AlertItem, "key" | "tone">): boolean {
   return !(item.key === "filings" && item.tone === "ok") && !retiredAlert(item.key);
 }
+
+/** The IBKR Flex token's alerts: refused by IBKR, a fetch that failed, near the expiry kept, or no expiry kept; cleared by the next good fetch, a new token or a kept expiry. */
+export const FLEX_PREFIX = "flex:";
+
+/**
+ * The IBKR Flex token, told where the person looks (Hamza, 29 Dec 2026: an
+ * expired token left the book nine days old with only Setup saying so).
+ * IBKR refused the token kept now: one alert, keyed by its code, until a
+ * fetch works or a new token is kept. Any other failed fetch: one alert,
+ * keyed by its day. Each says how to check the expiry in IBKR and replace
+ * the token. The expiry kept within `FLEX_EXPIRY_WARN_DAYS`: one alert,
+ * keyed by that day; no expiry kept: one asking for it.
+ */
+export function flexNotices(flex: FlexSummary, sync: SyncStatus | null, bookAsOf: string | null, today: string): Notice[] {
+  if (!flex) return [];
+  const out: Notice[] = [];
+  const failed = flexFailure(flex, sync);
+  const since = bookAsOf ? ` Your holdings stay as of ${longDate(bookAsOf)} until a fetch works.` : "";
+  const why = (failed?.sentence ?? "").replace(/ The figures from the last fetch or upload stay\.$/, "");
+  if (failed && flexRefused(failed.code)) {
+    out.push({ key: `${FLEX_PREFIX}refused:${failed.code}`, date: failed.at.slice(0, 10), tone: "danger", title: failed.code === "1012" ? "Your IBKR Flex token has expired" : "IBKR refused your Flex token", detail: `${why}${since} ${failed.code === "1012" ? FLEX_WHERE_WORDS : FLEX_CHECK_WORDS}`.slice(0, 500), href: "/setup#ibkr" });
+    return out;
+  }
+  // Any other failure is told the day it happens (Hamza, 29 Dec 2026: "the fetch has not been successful today"); the next good fetch clears it.
+  if (failed) out.push({ key: `${FLEX_PREFIX}failed:${failed.at.slice(0, 10)}`, date: failed.at.slice(0, 10), tone: "warn", title: "Today's IBKR fetch did not work", detail: `${why}${since} The app asks again on opening, after the close and tomorrow morning. If it keeps failing, the token may have expired. ${FLEX_CHECK_WORDS}`.slice(0, 500), href: "/setup#ibkr" });
+  if (flex.expiresOn) {
+    const left = daysBetween(today, flex.expiresOn);
+    if (left >= 0 && left <= FLEX_EXPIRY_WARN_DAYS) {
+      out.push({ key: `${FLEX_PREFIX}expiring:${flex.expiresOn}`, date: today, tone: "warn", title: left === 0 ? "Your IBKR Flex token expires today" : `Your IBKR Flex token expires in ${left} day${left === 1 ? "" : "s"}`, detail: `IBKR stops sending the statement on ${longDate(flex.expiresOn)}. In IBKR, open Performance & Reports, then Flex Queries, press the gear beside Flex Web Service Configuration, choose 1 year under Should Expire After and Generate New Token. Then keep it on Setup under Replace the Flex token.`, href: "/setup#ibkr" });
+    }
+  } else {
+    // A token kept before the expiry was asked for (Hamza's of 29 Dec 2026 among them): asked once, cleared once a day is kept.
+    out.push({ key: `${FLEX_PREFIX}no-expiry`, date: flex.savedAt.slice(0, 10), tone: "info", title: "When does your IBKR Flex token expire?", detail: `IBKR does not tell the app. Keep its expiry on Setup, under Keep the token's expiry: one year from ${longDate(flex.savedAt.slice(0, 10))} if you chose 1 year when you made it. The app then warns you ${FLEX_EXPIRY_WARN_DAYS} days before.`, href: "/setup#ibkr" });
+  }
+  return out;
+}
+
+/** Where an expired token is made again, in IBKR's own names; the 1012 sentence already says to generate one. */
+export const FLEX_WHERE_WORDS = "In IBKR it is under Performance & Reports, then Flex Queries: the gear beside Flex Web Service Configuration.";
+
+/** Where IBKR shows a token's expiry and how to replace it, in IBKR's own names. */
+export const FLEX_CHECK_WORDS = "To check, open Performance & Reports in IBKR, then Flex Queries, and press the gear beside Flex Web Service Configuration: Current Token Details shows its expiry. To replace it, choose 1 year under Should Expire After, Generate New Token and keep it on Setup.";
 
 /** A year's Recap waiting to be opened (lib/wrapped.ts `recapNotices`): on Notifications and the Dashboard, never an email. */
 export const RECAP_NOTICE_PREFIX = "recap:";

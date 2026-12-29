@@ -5,7 +5,7 @@ import { calendarFoundSchema, foundEvents, FOUND_PREFIX } from "@/lib/calendar-a
 import { econNotices } from "@/lib/econ-calendar";
 import { licensedOnly } from "@/lib/licences";
 import { econReachWords } from "@/lib/econ-exposure";
-import { alertsEmail, alertsFileSchema, BROKER_PREFIX, CUSTOM_AGENT_PREFIX, levelNotices, markEmailed, reconcile, spinoffDisposals, spinoffDisposalText, spinoffDisposalTitle, toEmail, tradeWords, triggerReasons, triggerReasonText, VALUATION_LOW_PREFIX, valuationLowNotices, type AlertItem, type AlertsEmail, type AlertsFile } from "@/lib/alerts";
+import { alertsEmail, alertsFileSchema, BROKER_PREFIX, CUSTOM_AGENT_PREFIX, FLEX_PREFIX, flexNotices, levelNotices, markEmailed, reconcile, spinoffDisposals, spinoffDisposalText, spinoffDisposalTitle, toEmail, tradeWords, triggerReasons, triggerReasonText, VALUATION_LOW_PREFIX, valuationLowNotices, type AlertItem, type AlertsEmail, type AlertsFile } from "@/lib/alerts";
 import { composeBook } from "@/lib/compose-book";
 import { decisionId, decisionSchema, decisionsFileSchema, withDecision, type DecisionsFile } from "@/lib/decisions";
 import { filingsFileSchema, type FilingsFile } from "@/lib/filings";
@@ -27,6 +27,7 @@ import { mailProblem, sendAlerts, sendEarningsReport, type ReportFile } from "@/
 import { researchFileSchema } from "@/lib/research";
 import { deriveScreens } from "@/lib/screen-data";
 import { shownWhen } from "@/lib/screens";
+import { connectionsSchema, summarizeFlex, syncStatusSchema } from "@/lib/connections";
 import { setupSchema } from "@/lib/setup";
 import { brokersFileSchema, withBrokers } from "@/lib/brokers";
 import { statementsFileSchema, withStatements } from "@/lib/statements";
@@ -73,7 +74,7 @@ export async function checkAlerts(vault: Vault, email: string | null, now: Date 
   const today = localDay(now);
   const nowIso = now.toISOString();
   const feed = loadMarkets(today).catch((): Markets => ({ ...EMPTY_MARKETS, problems: ["The market feed could not be read."] }));
-  const [fileBook, preferences, records, keptDecisions, filings, statements, research, recaps, prev, portfolios, brokers] = await Promise.all([
+  const [fileBook, preferences, records, keptDecisions, filings, statements, research, recaps, prev, portfolios, brokers, connections, sync] = await Promise.all([
     vault.readJson("book", bookSchema),
     vault.readJson("preferences", preferencesSchema).catch(() => null),
     vault.readJson("records", recordsSchema).catch(() => null),
@@ -86,6 +87,9 @@ export async function checkAlerts(vault: Vault, email: string | null, now: Date 
     vault.readJson("alerts", alertsFileSchema),
     vault.readJson("portfolios", portfoliosFileSchema).catch(() => null),
     vault.readJson("brokers", brokersFileSchema).catch(() => null),
+    // Undefined when the file cannot be read, so the token's alert stays as it was.
+    vault.readJson("connections", connectionsSchema).catch(() => undefined),
+    vault.readJson("sync", syncStatusSchema).catch(() => null),
   ]);
   // Whether the person's model reads the call and writes the study, which the earnings deck then waits for (deckReadiness).
   const writes = !!(await providerFor(vault)) && !!preferences?.edgarContact;
@@ -99,7 +103,9 @@ export async function checkAlerts(vault: Vault, email: string | null, now: Date 
   // One methodology per portfolio: the whole book is read with none, and each portfolio's own rules add their notices under its name.
   const each = portfolios?.mode === "each" ? portfolios : null;
   const m = each ? null : setup.methodology;
-  const derive = (b: typeof book, mm: typeof m) => deriveScreens({ book: b, methodology: mm, inputs: setup.inputs, shown: shownWhen(mm, b, records, decisions, preferences?.practices ?? []), filings, decisions, preferences: preferences ?? DEFAULT_PREFERENCES, research, statements, now: nowIso }, today);
+  // The IBKR Flex token, refused or near its expiry (Hamza, 29 Dec 2026: nine days of a stale book told only on Setup).
+  const flex = connections === undefined ? null : flexNotices(summarizeFlex(connections), sync, fileBook?.asOf ?? null, today);
+  const derive = (b: typeof book, mm: typeof m) => deriveScreens({ book: b, methodology: mm, inputs: setup.inputs, shown: shownWhen(mm, b, records, decisions, preferences?.practices ?? []), filings, decisions, preferences: preferences ?? DEFAULT_PREFERENCES, research, statements, now: nowIso, flex }, today);
   const data = derive(book, m);
   const whole = new Set(data.notices.map((n) => n.key));
   const own = each ? perPortfolio(each, null, book).filter((p) => p.methodology).flatMap((p) => derive(p.book, p.methodology).notices.filter((n) => !whole.has(n.key)).map((n) => ({ ...n, key: `${p.portfolio.id}|${n.key}`, title: `${p.portfolio.name}: ${n.title}` }))) : [];
@@ -144,7 +150,7 @@ export async function checkAlerts(vault: Vault, email: string | null, now: Date 
   // What the Research Agent found on a thesis's watch items (Hamza, 4 Dec 2026: "Yes, alert me"); a file that cannot be read keeps their alerts as they were.
   const [researchCache, thesesNow] = await Promise.all([vault.readJson("research_cache", researchCacheSchema).catch(() => undefined), vault.readJson("theses", thesesFileSchema).catch(() => undefined)]);
   const watchFinds = researchCache !== undefined && thesesNow !== undefined ? thesisWatchNotices(researchCache, watchBySymbolOf(thesesNow), today) : undefined;
-  const { file: reconciled, fired } = reconcile(prev, [...data.notices, ...own, ...levels, ...moveNotices(recaps, preferences?.moveAlertPct), ...earnings, ...(community ?? []), ...(clubWatch ?? []), ...lows.notices, ...found, ...macroNotices(macro ?? null, today), ...customAgentNotices(custom ?? null, today), ...(watchFinds ?? [])], nowIso, [BROKER_PREFIX, ...(calendar ? [] : licensed ? [EARNINGS_PREFIX] : [EARNINGS_PREFIX, REPORT_PREFIX]), ...(community ? [] : [COMMUNITY_PREFIX]), ...(clubWatch ? [] : [CLUB_WATCH_PREFIX]), ...(macro === undefined ? [MACRO_PREFIX] : []), ...(custom === undefined ? [CUSTOM_AGENT_PREFIX] : []), ...(watchFinds === undefined ? [THESIS_WATCH_PREFIX] : [])]);
+  const { file: reconciled, fired } = reconcile(prev, [...data.notices, ...own, ...levels, ...moveNotices(recaps, preferences?.moveAlertPct), ...earnings, ...(community ?? []), ...(clubWatch ?? []), ...lows.notices, ...found, ...macroNotices(macro ?? null, today), ...customAgentNotices(custom ?? null, today), ...(watchFinds ?? [])], nowIso, [BROKER_PREFIX, ...(calendar ? [] : licensed ? [EARNINGS_PREFIX] : [EARNINGS_PREFIX, REPORT_PREFIX]), ...(community ? [] : [COMMUNITY_PREFIX]), ...(clubWatch ? [] : [CLUB_WATCH_PREFIX]), ...(macro === undefined ? [MACRO_PREFIX] : []), ...(custom === undefined ? [CUSTOM_AGENT_PREFIX] : []), ...(watchFinds === undefined ? [THESIS_WATCH_PREFIX] : []), ...(flex === null ? [FLEX_PREFIX] : [])]);
   const keep = (key: string) => unpriced.some((s) => key.startsWith(`watch:${s}:`)) || lows.unread.some((s) => key.startsWith(`${VALUATION_LOW_PREFIX}${s}:`));
   let file: AlertsFile = unpriced.length || lows.unread.length ? { ...reconciled, items: reconciled.items.map((i) => (i.clearedAt === nowIso && keep(i.key) ? { ...i, clearedAt: null } : i)) } : reconciled;
 
