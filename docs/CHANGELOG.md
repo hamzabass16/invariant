@@ -1,5 +1,11 @@
 # Changelog
 
+## 29 Dec 2026 ("Did you know?" tips and the widgets page)
+
+- Eight "Did you know?" tips in all, one at a time, at least three days apart: your own Claude (day 3), the phone widgets (5), the notification after the close (7), newsletters (10), search and the eye (12), your own agents (14), a research PDF on a thesis (18), Trade check, the Decision Log and the to-do (21), and Community (30). A tip for something you have already done is never shown.
+- Five days after you first use Invariant, the Dashboard asks once whether you knew it can sit on your phone's Home Screen. Show me how opens the new Phone widgets page; Not now puts it away for good. It is not asked if you already made a widget key.
+- The Phone widgets page shows every widget to pick from, drawn with example figures, and two ways to make them: Scriptable, free on an iPhone, for your portfolio (copy the script, make the key and follow the same steps as Account settings), or Claude's own widgets, for the markets: words to paste into the Claude app for the S&P 500 and Nasdaq-100 today, or the day's move of the tickers you hold and watch. Claude's widgets cannot use a connector for your money, so your book, news and Resonance come through Scriptable alone.
+
 ## 29 Dec 2026 (the day in points, on the iPhone widgets)
 
 - Two new widgets show where the day's move came from, in percentage points. "moved" splits your book's day by holding: if your book rose 0.50%, how much of that each holding added or took away. "sp500" does the same for the S&P 500, company by company, each weighted by its market value at the close before, beside the index's own move. They read the same figures as the Dashboard's book day and drivers. The rows drawn and an Others (or Rest) line always add up to the total shown, to the hundredth. Each comes small, medium and large, and on the Lock Screen.

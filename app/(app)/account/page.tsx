@@ -6,6 +6,7 @@ import { AgentKeyMaker } from "@/components/account/agent-key-maker";
 import { KeyScopes } from "@/components/account/key-scopes";
 import { NotifyForm } from "@/components/account/notify-form";
 import { WidgetKeyMaker } from "@/components/account/widget-key-maker";
+import { ScriptableSteps } from "@/components/widgets/scriptable-steps";
 import { ActionForm } from "@/components/app/action-form";
 import { CopyButton } from "@/components/app/copy-button";
 import { ThemeChoice } from "@/components/customise/controls";
@@ -13,7 +14,7 @@ import { ListLinkRow, ListRow, ListSection } from "@/components/ui/list";
 import { PageBody } from "@/components/ui/page-body";
 import { PageHeader } from "@/components/ui/page-header";
 import { AGENT_SCOPES, agentFormScopes, agentSetupMessage, DEFAULT_SCOPES, isWidgetKey, keyStateWords, MAX_KEYS, OUTCOME_WORDS, sameNameKey } from "@/lib/agent-keys";
-import { WIDGET_VIEWS, widgetScript } from "@/lib/widget-script";
+import { widgetScript } from "@/lib/widget-script";
 import { AGENT_STALE_HOURS, notifyWords } from "@/lib/agent-notify";
 import { confirmedNow } from "@/lib/notify-setting";
 import { PLAN_WORDS } from "@/lib/plans";
@@ -194,7 +195,7 @@ export default async function AccountPage() {
               ) : (
                 <div className="space-y-3">
                   <p className="px-1 text-footnote text-text-secondary">
-                    Your day, the S&amp;P 500 against your holdings, your holdings as a table, what each holding and each S&amp;P 500 company added to the day in points, your news and Resonance on the Home Screen and the Lock Screen of an iPhone, through Scriptable, a free app. The widget key reads those and nothing else: no amount unless you turn it on in the script, no account, no order. Revoke it and the widgets stop at once.
+                    Your day, the S&amp;P 500 against your holdings, your holdings as a table, what each holding and each S&amp;P 500 company added to the day in points, your news and Resonance on the Home Screen and the Lock Screen of an iPhone, through Scriptable, a free app. The widget key reads those and nothing else: no amount unless you turn it on in the script, no account, no order. Revoke it and the widgets stop at once. <Link href={"/widgets" as Route} className="text-accent-text underline-offset-2 hover:underline">See every widget, and the markets through Claude</Link>.
                   </p>
                   {widgetKeys.map((k, n) => (
                     <div key={k.id} className="card space-y-2 px-4 py-4">
@@ -234,15 +235,7 @@ export default async function AccountPage() {
                   </div>
                   <details className="card px-4 py-4">
                     <summary className="cursor-pointer text-subhead">How to add them</summary>
-                    <ol className="mt-2 list-decimal space-y-1 pl-5 text-footnote text-text-secondary">
-                      <li>On the iPhone, install Scriptable from the App Store. It is free.</li>
-                      <li>On the iPhone, open this page and press Copy the script.</li>
-                      <li>In Scriptable, press + at the top right, paste the script, tap the title at the top to name it Invariant, and press Done.</li>
-                      <li>Back on this page, press Make the widget key, then Copy the key.</li>
-                      <li>In Scriptable, tap Invariant to run it. Paste the key when it asks and press Save. It then offers a preview of each widget.</li>
-                      <li>Home Screen: press and hold an empty spot, press Edit, then Add Widget. Find Scriptable, choose a size and press Add Widget. Press and hold the new widget, press Edit Widget, set Script to Invariant and Parameter to one of {WIDGET_VIEWS.join(", ")}. Empty is today.</li>
-                      <li>Lock Screen: press and hold the Lock Screen, press Customize, then Lock Screen. Tap the widget row, add Scriptable, tap it, set Script to Invariant and Parameter to today, moved, sp500 or resonance.</li>
-                    </ol>
+                    <ScriptableSteps />
                     <p className="mt-2 text-footnote text-text-secondary">iOS decides when a widget is drawn again; the script asks for every 15 minutes while the market is open and every hour otherwise. The Lock Screen is seen by anyone who picks up the phone: it shows your day and Resonance in percent, never an amount.</p>
                   </details>
                 </div>

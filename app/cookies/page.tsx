@@ -25,7 +25,7 @@ const SECTIONS: LegalSection[] = [
   {
     title: "Notes in your browser",
     body: [
-      "Besides cookies, the app keeps a few notes in your browser's own storage on this device alone: when you were last greeted, when you last tapped, typed or scrolled in the app (so a greeting never lands while you are using it), the greeting's quotes this device has shown, whether this window has opened the app before, and the return chart's window you last chose. They are never sent anywhere. From 4 November 2026 the quotes you have been shown are also kept in your preferences, in your own vault, so every device you use shows the next one.",
+      "Besides cookies, the app keeps a few notes in your browser's own storage on this device alone: when you were last greeted, when you last tapped, typed or scrolled in the app (so a greeting never lands while you are using it), the greeting's quotes this device has shown, whether this window has opened the app before, the return chart's window you last chose, and, from 29 December 2026, whether you have opened the search, so its tip is not offered to you. They are never sent anywhere. From 4 November 2026 the quotes you have been shown are also kept in your preferences, in your own vault, so every device you use shows the next one.",
     ],
   },
   {
@@ -36,5 +36,5 @@ const SECTIONS: LegalSection[] = [
 
 /** Which cookies and browser notes the app keeps, and why (Hamza, 19 Oct 2026: Cookies in the account menu). Public, like the privacy policy. */
 export default function CookiesPage() {
-  return <LegalPage kicker="Invariant" title="Cookies" dated="9 November 2026" lead="What the app keeps in your browser, what each is for and how long it lasts." sections={SECTIONS} />;
+  return <LegalPage kicker="Invariant" title="Cookies" dated="29 December 2026" lead="What the app keeps in your browser, what each is for and how long it lasts." sections={SECTIONS} />;
 }

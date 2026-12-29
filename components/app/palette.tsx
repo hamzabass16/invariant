@@ -7,6 +7,7 @@ import * as React from "react";
 
 import { itemsFor, NAV_GROUPS, settingsFor } from "@/components/app/nav-items";
 import { paletteResults, PALETTE_MAX_QUERY, type PaletteEntry } from "@/lib/palette";
+import { noteSearched } from "@/components/tips/device-notes";
 import { cn } from "@/lib/utils";
 
 const OPEN_EVENT = "pos-palette";
@@ -99,6 +100,7 @@ export function Palette({ hrefs, settingsHrefs, rules, tickers }: { hrefs: strin
   React.useEffect(() => {
     if (!open) return;
     input.current?.focus();
+    noteSearched();
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {

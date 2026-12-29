@@ -92,6 +92,12 @@ export const preferencesSchema = z.object({
   moveAlertPct: z.number().min(MOVE_ALERT_MIN).default(MOVE_ALERT_PCT),
   /** When the person finished Welcome's second part, adding what the app reads (ISO instant); null until they do, so Welcome offers it again. Files written before it existed read as null. */
   welcomed: z.string().nullable().default(null),
+  /** The day the person first opened the app (ISO day), kept once, so a "Did you know?" tip comes some days after (lib/tips.ts; Hamza, 29 Dec 2026). Files written before it read as null, and `welcomed` stands in. */
+  firstUsed: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
+  /** The "Did you know?" tips the person answered, Show me how or Not now, by id (lib/tips.ts), so none comes back. Files written before it answered none. */
+  tipsSeen: z.array(z.string().max(40)).max(40).default([]),
+  /** The day the person last answered a tip shown to them (ISO day), so the next waits a few days (lib/tips.ts TIP_GAP_DAYS). */
+  tipAnsweredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
   /** Whether the person's methodology gaps and their reasons for a finding rated not useful are counted, without their name, to improve the app for everyone (lib/improvements.ts; Hamza, 4 Nov 2026); on until they switch it off on Account settings. */
   improve: z.boolean().default(true),
   /** Whether the person gives open data once a week (lib/open-data.ts; Hamza, 9 Nov 2026): rules kept, breaches, reasoned trades and a holdings band, pooled and never an amount; off until they switch it on. */
@@ -104,7 +110,7 @@ export const preferencesSchema = z.object({
 });
 export type Preferences = z.infer<typeof preferencesSchema>;
 
-export const DEFAULT_PREFERENCES: Preferences = { version: 1, theme: "system", navOrder: [], hidden: [], headline: null, figures: [], edgarContact: null, notificationsSeen: null, notificationsRead: [], recap: DEFAULT_RECAP, practices: [], lens: null, earnings: [], newslettersRead: [], quotesShown: [], recapsOpened: [], reviewQuestions: [], following: [], wordScreens: [], watchers: [], agentsOff: [], agentBudgets: {}, lensAgents: [], moveAlertPct: MOVE_ALERT_PCT, welcomed: null, improve: true, donate: false, shadow: null, notify: DEFAULT_NOTIFY, updated: "" };
+export const DEFAULT_PREFERENCES: Preferences = { version: 1, theme: "system", navOrder: [], hidden: [], headline: null, figures: [], edgarContact: null, notificationsSeen: null, notificationsRead: [], recap: DEFAULT_RECAP, practices: [], lens: null, earnings: [], newslettersRead: [], quotesShown: [], recapsOpened: [], reviewQuestions: [], following: [], wordScreens: [], watchers: [], agentsOff: [], agentBudgets: {}, lensAgents: [], moveAlertPct: MOVE_ALERT_PCT, welcomed: null, firstUsed: null, tipsSeen: [], tipAnsweredOn: null, improve: true, donate: false, shadow: null, notify: DEFAULT_NOTIFY, updated: "" };
 
 const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

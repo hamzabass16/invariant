@@ -43,6 +43,9 @@ import { sectionMark } from "../lib/cite";
 import type { Finding } from "../lib/methodology";
 import type { TodoItem } from "../lib/todo";
 import { mayReload, mendsOnReload, pageFailedWords, RELOAD_GUARD_MS, unreachedKind, unreachedSentence, DIRECT_UPLOAD_MAX_BYTES, UPLOAD_MAX_BYTES, uploadTooLarge } from "../lib/reach";
+import { firstUsedOf, TIP_GAP_DAYS, tipDue, TIPS, withTipSeen } from "../lib/tips";
+import { claudeWidgetPrompt, widgetGallery } from "../lib/widget-gallery";
+import { WIDGET_VIEWS } from "../lib/widget-script";
 import { closeRecap, deviceLabel, EMPTY_PUSH, MAX_DEVICES, recapDue, recapItems, recapSent, subscriptionSchema, withDevice, withoutDevices } from "../lib/push";
 import { HUNTER_PREFIX } from "../lib/alerts";
 import { ECON_EVENTS } from "../lib/econ-calendar";
@@ -287,7 +290,7 @@ check("the benchmark is read from the series figures", benchmarksOf(mInd).join("
 const data = deriveScreens({ book: dani, methodology: mInd, inputs: BOTH, shown: shownInd, filings: null, decisions: EMPTY_DECISIONS, preferences: { ...EMPTY_PREFS(), notificationsSeen: null } }, today);
 check("deriveScreens agrees with the parts", data.weights.length === weights.length && data.caps.length === 1 && data.scale === 35 && !(SLOT_IDS as readonly string[]).includes("live_caps") && !/LiveCaps/.test(readFileSync("app/(app)/page.tsx", "utf8")) && data.slots("holdings").includes("by_class"));
 function EMPTY_PREFS() {
-  return { version: 1 as const, theme: "system" as const, navOrder: [], hidden: [], headline: null, figures: [], edgarContact: null, notificationsSeen: null, notificationsRead: [], recap: { newsletter: true, claude: false }, practices: [], lens: null, earnings: [], newslettersRead: [], quotesShown: [], recapsOpened: [], reviewQuestions: [], following: [], wordScreens: [], watchers: [], agentsOff: [], agentBudgets: {}, lensAgents: [], moveAlertPct: 2, welcomed: null, improve: true, donate: false, shadow: null, notify: DEFAULT_NOTIFY, updated: "" };
+  return { version: 1 as const, theme: "system" as const, navOrder: [], hidden: [], headline: null, figures: [], edgarContact: null, notificationsSeen: null, notificationsRead: [], recap: { newsletter: true, claude: false }, practices: [], lens: null, earnings: [], newslettersRead: [], quotesShown: [], recapsOpened: [], reviewQuestions: [], following: [], wordScreens: [], watchers: [], agentsOff: [], agentBudgets: {}, lensAgents: [], moveAlertPct: 2, welcomed: null, firstUsed: null, tipsSeen: [], tipAnsweredOn: null, improve: true, donate: false, shadow: null, notify: DEFAULT_NOTIFY, updated: "" };
 }
 
 // --- Trade check ----------------------------------------------------------------
@@ -1089,6 +1092,27 @@ for (const width of [240, 311, 343, 480, 560, 900]) {
   check("the grid has four tabs, each past Overview with six columns, and the Dashboard draws it as a slot", GRID_TABS.length === 4 && Object.values(GRID_COLUMNS).every((c) => c.length === 6) && SCREENS.today.slots.includes("portfolio_grid") && !!SLOTS.portfolio_grid);
   const pg = readFileSync("components/dashboard/portfolio-grid.tsx", "utf8");
   check("the grid is live from the Dashboard's own read, every chart has its table, and it sends or keeps nothing", /livePositions\(positions, quotes, at\)/.test(pg) && /<caption className="sr-only">Share of net worth/.test(pg) && !/fetch\(|usePoll|localStorage/.test(pg) && /grid=\{grid\}/.test(readFileSync("app/(app)/page.tsx", "utf8")));
+  {
+    // "Did you know?" tips (Hamza, 29 Dec 2026): eight, each after its days from the first use, once, never when done, one every few days.
+    const p0 = { firstUsed: "2026-12-20", welcomed: null, tipsSeen: [] as string[], tipAnsweredOn: null as string | null };
+    const p1 = { ...p0, tipsSeen: withTipSeen([], "connector"), tipAnsweredOn: "2026-12-23" };
+    check(
+      "a tip waits its days from the first use, is offered once, never while it is done, and the next waits TIP_GAP_DAYS after one answered",
+      tipDue("2026-12-22", p0) === null && tipDue("2026-12-23", p0)?.id === "connector" && tipDue("2026-12-25", p1) === null && tipDue(`2026-12-${23 + TIP_GAP_DAYS}`, p1)?.id === "phone_widgets" && tipDue("2026-12-26", p0, (id) => id === "connector")?.id === "phone_widgets" && tipDue("2027-02-01", p0, () => true) === null && tipDue("2026-12-25", { firstUsed: null, welcomed: null, tipsSeen: [] }) === null,
+    );
+    check("a person who finished Welcome before the first use was kept is dated by Welcome", firstUsedOf({ firstUsed: null, welcomed: "2026-11-02T10:00:00.000Z" }) === "2026-11-02" && firstUsedOf({ firstUsed: "2026-12-01", welcomed: "2026-11-02T10:00:00.000Z" }) === "2026-12-01" && withTipSeen(["a", "phone_widgets"], "phone_widgets").join() === "a,phone_widgets");
+    const tipsRun = readFileSync("lib/tips-run.ts", "utf8");
+    check(
+      "the eight tips Hamza picked, in order of their days, each opening a page of the app or the search, in plain words, each with its test of whether it is done",
+      TIPS.map((t) => t.id).join() === "connector,phone_widgets,push,newsletters,search_stealth,agent_key,thesis_pdf,practices,community" && TIPS.every((t, i) => t.afterDays > 0 && (i === 0 || t.afterDays > TIPS[i - 1].afterDays) && (t.href ? t.href.startsWith("/") : t.opens === "search") && !/!/.test(t.title + t.words) && new RegExp(`async ${t.id}\\(`).test(tipsRun)),
+    );
+    check("the search tip is dropped on a device that has used the search and pressed the eye", /noteSearched\(\)/.test(readFileSync("components/app/palette.tsx", "utf8")) && /SEARCHED_NOTE/.test(readFileSync("components/tips/device-notes.ts", "utf8")) && /deviceDone/.test(readFileSync("components/tips/tip-dialog.tsx", "utf8")) && /stealthUsed/.test(tipsRun));
+    const gallery = widgetGallery();
+    const tickersPrompt = claudeWidgetPrompt("tickers", ["aapl", "AAPL", "msft"]) ?? "";
+    check("the gallery draws every Scriptable view and offers Claude only public figures: the indices, and the tickers named with no amount", WIDGET_VIEWS.every((v) => gallery.some((g) => g.id === v && g.route === "scriptable")) && gallery.filter((g) => g.route === "claude").map((g) => g.id).join() === "markets,tickers" && /AAPL, MSFT\./.test(tickersPrompt) && /no amount/.test(tickersPrompt) && !/key:|ivk_|\$\d/.test(tickersPrompt) && claudeWidgetPrompt("tickers", []) === null && !!claudeWidgetPrompt("markets", []));
+    const dash = readFileSync("app/(app)/page.tsx", "utf8");
+    check("the Dashboard offers the tip over the page and keeps the first use; Account settings and /widgets share the Scriptable steps", /<TipDialog tip=\{tip\}/.test(dash) && /<NoteFirstUse/.test(dash) && /<ScriptableSteps \/>/.test(readFileSync("app/(app)/account/page.tsx", "utf8")) && /<ScriptableSteps \/>/.test(readFileSync("app/(app)/widgets/page.tsx", "utf8")));
+  }
   {
     const frame = readFileSync("components/charts/frame.tsx", "utf8");
     const folds = ["components/holdings/value-map.tsx", "components/markets/credit-stress.tsx", "components/methodology/evaluation.tsx", "components/charts/income-flow.tsx"].map((f) => readFileSync(f, "utf8"));

@@ -41,6 +41,8 @@ import { deriveScreens } from "@/lib/screen-data";
 import { DividendTiles } from "@/components/dividends/cards";
 import { RecapReady } from "@/components/wrapped/recap-ready";
 import { recapDue } from "@/lib/wrapped";
+import { NoteFirstUse, TipDialog } from "@/components/tips/tip-dialog";
+import { TIPS } from "@/lib/tips";
 import { dividendsOf } from "@/lib/dividends";
 import { benchmarksOf, HEADLINE_BENCHMARKS, headlineTiles, marketSections, readsByHolding, readsComposition, readsMarkets, readsDividends, readsPrices, readsSeriesOnly } from "@/lib/screens";
 import { INPUTS, PROFILES, inputsWithoutData, type InputId } from "@/lib/setup";
@@ -82,8 +84,9 @@ async function latestReport(mode: string): Promise<Report | null> {
  * screen is on. A slot the methodology never asks for is not drawn
  * (lib/ontology.ts SCREENS).
  */
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ tip?: string }> }) {
   const ws = await screen("overview");
+  const asked = (await searchParams).tip;
   const { setup, book } = ws;
   const today = localDay();
   const m = setup.methodology;
@@ -95,6 +98,8 @@ export default async function DashboardPage() {
   const on = (id: (typeof slots)[number]) => slots.includes(id);
   // The year's Recap from 1 December until it is opened (Hamza, 19 Dec 2026); the same notice is on Notifications.
   const recapYear = on("recap_ready") && ws.screens.includes("wrapped") ? recapDue(today, ws.preferences.recapsOpened) : null;
+  // A "Did you know?" tip some days after the person first used the app (lib/tips.ts; Hamza, 29 Dec 2026), never over the Recap card. The demo shows one only when the address asks for it, to show how it looks.
+  const tip = ws.mode === "demo" ? (TIPS.find((t) => t.id === asked) ?? null) : recapYear === null ? await import("@/lib/tips-run").then((t) => t.tipFor(ws, today)) : null;
   // The book in the last closed session: the session's read where it carries a holding, its own closes otherwise; nothing of the book is kept or logged.
   const listed = new Map<string, { symbol: string; name: string; value: number }>();
   for (const h of book?.holdings ?? []) {
@@ -213,6 +218,8 @@ export default async function DashboardPage() {
         {book && ws.sample ? <SampleNote sample showcase={ws.showcase} asOf={book.asOf} /> : null}
         {resonance ? <ResonanceLine state={resonance} /> : null}
         {recapYear !== null ? <RecapReady year={recapYear} /> : null}
+        {ws.mode === "drive" ? <NoteFirstUse known={!!ws.preferences.firstUsed} /> : null}
+        {tip ? <TipDialog tip={tip} demo={ws.mode === "demo"} /> : null}
 
         {!book || !data ? (
           <EmptyState
