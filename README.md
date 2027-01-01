@@ -127,7 +127,8 @@ everyone.
 
 Pure logic lives in pure modules that import nothing server-only, so the same
 code runs in the browser, on the server and in the checks. The full map, with
-every decision and its date, is in [`AGENTS.md`](AGENTS.md);
+every decision and its date, is in [`AGENTS.md`](AGENTS.md) and the pages
+under [`docs/agents/`](docs/agents) it links;
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/adr/`](docs/adr)
 hold the architecture and its decision records.
 
@@ -295,11 +296,14 @@ is why its history is short.
 [`AGENTS.md`](AGENTS.md) is the brief every coding session reads: the rules,
 the conventions and every product decision with its date. It is kept in the
 repository as it was used, so you can see how the app was specified.
-It is long. Three entries give the idea; search the file for:
+Since 30 Dec 2026 it keeps the hard rules, the safety rules and the commands,
+and links a page per area under [`docs/agents/`](docs/agents), where the rest
+is kept word for word ([`MAP.md`](docs/agents/MAP.md) says where each part
+went). Three entries give the idea:
 
-- "Three hard rules": what the code may never do, and how the build checks it.
-- "The analyst plans; the app computes": why the model never does arithmetic.
-- "Lawful sources on the beta": which data an app may show other people.
+- "Three hard rules" ([`hard-rules.md`](docs/agents/hard-rules.md)): what the code may never do, and how the build checks it.
+- "The analyst plans; the app computes" ([`agents.md`](docs/agents/agents.md)): why the model never does arithmetic.
+- "Lawful sources on the beta" ([`markets.md`](docs/agents/markets.md)): which data an app may show other people.
 
 Questions and bug reports are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 To report a vulnerability, see [SECURITY.md](SECURITY.md).

@@ -14,7 +14,7 @@ Check one pull request against this repository's rules and report. Change nothin
 - With a number in `$ARGUMENTS`, check that PR.
 - Without one, check the open PR for the current branch. If there is none, say so and stop.
 - Read its title, body, base branch and the files it changes. With `gh`, `gh pr view <n> --json title,body,baseRefName,headRefName,files` and `gh pr diff <n>`. Where `gh pr` is refused, use `gh api repos/{owner}/{repo}/pulls/<n>` and `gh api repos/{owner}/{repo}/pulls/<n>/files`, or `git fetch` both branches and `git diff origin/<base>...origin/<head>`.
-- Read AGENTS.md as it is on the PR's branch. It is the source of the rules below; where the two differ, AGENTS.md wins and the report says so.
+- Read AGENTS.md as it is on the PR's branch, and the pages under `docs/agents/` that cover what the PR changes. They are the source of the rules below; where the two differ, AGENTS.md and its pages win and the report says so.
 
 ## 2. Check each rule
 
@@ -35,12 +35,12 @@ Go through the diff with each rule. Quote the file and line for every finding.
 
 **Conventions**
 - A new screen or slot is added to the tables in `lib/ontology.ts` with its condition, never drawn in a page by hand.
-- Modules AGENTS.md lists as pure import nothing server-only.
+- Modules `docs/agents/platform.md` lists as pure import nothing server-only.
 - A new figure family is an ontology field, measure, window or grouping, never a style-specific view.
 - A Claude model name appears only in `lib/models.ts`.
 - No user-visible text names the operator or their own portfolio (the library's credit excepted; AGENTS.md, "Nothing about one person"). Copy is terse and plain: no encouragement, no exclamation marks, not advice.
 - A new form or button goes through `ActionForm`, `ActionButton` or `FileAction`, and a new connection setup carries a step-by-step guide.
-- New behaviour that AGENTS.md should describe is added to AGENTS.md in the same PR.
+- New behaviour that the instructions should describe is added in the same PR to the page under `docs/agents/` for its area (a new hard rule to AGENTS.md and `docs/agents/hard-rules.md`).
 
 ## 3. Checks and screens
 
