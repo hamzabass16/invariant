@@ -5,7 +5,7 @@ import { calendarFoundSchema, foundEvents, FOUND_PREFIX } from "@/lib/calendar-a
 import { econNotices } from "@/lib/econ-calendar";
 import { licensedOnly } from "@/lib/licences";
 import { econReachWords } from "@/lib/econ-exposure";
-import { alertsEmail, alertsFileSchema, BROKER_PREFIX, CUSTOM_AGENT_PREFIX, FLEX_PREFIX, flexNotices, levelNotices, markEmailed, reconcile, spinoffDisposals, spinoffDisposalText, spinoffDisposalTitle, toEmail, tradeWords, triggerReasons, triggerReasonText, VALUATION_LOW_PREFIX, valuationLowNotices, type AlertItem, type AlertsEmail, type AlertsFile } from "@/lib/alerts";
+import { alertsEmail, alertsFileSchema, BROKER_PREFIX, CUSTOM_AGENT_PREFIX, DRIVERS_PREFIX, driversNotices, FLEX_PREFIX, flexNotices, levelNotices, markEmailed, reconcile, spinoffDisposals, spinoffDisposalText, spinoffDisposalTitle, toEmail, tradeWords, triggerReasons, triggerReasonText, VALUATION_LOW_PREFIX, valuationLowNotices, type AlertItem, type AlertsEmail, type AlertsFile } from "@/lib/alerts";
 import { composeBook } from "@/lib/compose-book";
 import { decisionId, decisionSchema, decisionsFileSchema, withDecision, type DecisionsFile } from "@/lib/decisions";
 import { filingsFileSchema, type FilingsFile } from "@/lib/filings";
@@ -13,7 +13,9 @@ import { bookSchema, type Book, type HoldingRecord } from "@/lib/holdings";
 import { moveNotices, recapsFileSchema } from "@/lib/market-recap";
 import { perPortfolio, portfoliosFileSchema } from "@/lib/portfolios";
 import { EMPTY_CLOSES, EMPTY_MARKETS, type Closes, type Markets } from "@/lib/markets";
-import { loadCloses, loadEarnings, loadExtended, loadMarkets } from "@/lib/markets-feed";
+import { loadCloses, loadEarnings, loadExtended, loadLiveSession, loadMarketDay, loadMarkets } from "@/lib/markets-feed";
+import { operatorEmails } from "@/lib/deployment";
+import { isTradingHours } from "@/lib/live";
 import { EARNINGS_PREFIX, earningsFileSchema, earningsNotices, earningsSubjects, entriesFor, REPORT_PREFIX, deckWaiting, reportKey, reportNotices, symbolKey, type EarningsFile, type EarningsReport } from "@/lib/earnings";
 
 import { earningsDoc, earningsDocName } from "@/lib/earnings-doc";
@@ -53,6 +55,17 @@ export function appUrl(): string | null {
 }
 
 export type AlertCheck = { fired: number; emailed: number; open: number; problem: string | null };
+
+/** The split of the S&P 500's move when it is late, for an operator; [] for anyone else; null when the market day could not be asked. */
+async function marketDriverAlerts(email: string | null, now: Date) {
+  if (!email || !operatorEmails().includes(email.toLowerCase())) return [];
+  try {
+    const [closed, live] = await Promise.all([loadMarketDay(now, "full"), isTradingHours(now) ? loadLiveSession(now) : Promise.resolve(null)]);
+    return driversNotices(now, closed.day, live?.day ?? null);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * One person's check: the same book and notices their screens derive (the
@@ -150,7 +163,9 @@ export async function checkAlerts(vault: Vault, email: string | null, now: Date 
   // What the Research Agent found on a thesis's watch items (Hamza, 4 Dec 2026: "Yes, alert me"); a file that cannot be read keeps their alerts as they were.
   const [researchCache, thesesNow] = await Promise.all([vault.readJson("research_cache", researchCacheSchema).catch(() => undefined), vault.readJson("theses", thesesFileSchema).catch(() => undefined)]);
   const watchFinds = researchCache !== undefined && thesesNow !== undefined ? thesisWatchNotices(researchCache, watchBySymbolOf(thesesNow), today) : undefined;
-  const { file: reconciled, fired } = reconcile(prev, [...data.notices, ...own, ...levels, ...moveNotices(recaps, preferences?.moveAlertPct), ...earnings, ...(community ?? []), ...(clubWatch ?? []), ...lows.notices, ...found, ...macroNotices(macro ?? null, today), ...customAgentNotices(custom ?? null, today), ...(watchFinds ?? [])], nowIso, [BROKER_PREFIX, ...(calendar ? [] : licensed ? [EARNINGS_PREFIX] : [EARNINGS_PREFIX, REPORT_PREFIX]), ...(community ? [] : [COMMUNITY_PREFIX]), ...(clubWatch ? [] : [CLUB_WATCH_PREFIX]), ...(macro === undefined ? [MACRO_PREFIX] : []), ...(custom === undefined ? [CUSTOM_AGENT_PREFIX] : []), ...(watchFinds === undefined ? [THESIS_WATCH_PREFIX] : []), ...(flex === null ? [FLEX_PREFIX] : [])]);
+  // What moved the S&P 500, missing too long: the app's own read, told to the operators alone (Hamza, 30 Dec 2026); a read that throws keeps the alert as it was.
+  const drivers = await marketDriverAlerts(email, now);
+  const { file: reconciled, fired } = reconcile(prev, [...(drivers ?? []), ...data.notices, ...own, ...levels, ...moveNotices(recaps, preferences?.moveAlertPct), ...earnings, ...(community ?? []), ...(clubWatch ?? []), ...lows.notices, ...found, ...macroNotices(macro ?? null, today), ...customAgentNotices(custom ?? null, today), ...(watchFinds ?? [])], nowIso, [BROKER_PREFIX, ...(calendar ? [] : licensed ? [EARNINGS_PREFIX] : [EARNINGS_PREFIX, REPORT_PREFIX]), ...(community ? [] : [COMMUNITY_PREFIX]), ...(clubWatch ? [] : [CLUB_WATCH_PREFIX]), ...(macro === undefined ? [MACRO_PREFIX] : []), ...(custom === undefined ? [CUSTOM_AGENT_PREFIX] : []), ...(watchFinds === undefined ? [THESIS_WATCH_PREFIX] : []), ...(flex === null ? [FLEX_PREFIX] : []), ...(drivers === null ? [DRIVERS_PREFIX] : [])]);
   const keep = (key: string) => unpriced.some((s) => key.startsWith(`watch:${s}:`)) || lows.unread.some((s) => key.startsWith(`${VALUATION_LOW_PREFIX}${s}:`));
   let file: AlertsFile = unpriced.length || lows.unread.length ? { ...reconciled, items: reconciled.items.map((i) => (i.clearedAt === nowIso && keep(i.key) ? { ...i, clearedAt: null } : i)) } : reconciled;
 

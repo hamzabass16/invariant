@@ -116,6 +116,12 @@ export const marketDaySchema = z.object({
   source: z.string(),
   /** How the heat map sizes a company: by its market value, or all alike when no value could be read. */
   sizeBy: z.enum(["cap", "equal"]),
+  /**
+   * Where the market values came from: the Nasdaq screener, else each
+   * company's shares outstanding on its latest filing times its close
+   * (`sharesByListing`); null when sized alike or read before this was kept.
+   */
+  capsFrom: z.enum(["nasdaq", "filings"]).nullable().default(null),
   /** The companies in the index's list that day. */
   universe: z.number(),
   moves: z.array(dayMoveSchema),
@@ -170,6 +176,29 @@ export function parseNasdaqCaps(text: string): Map<string, number> {
     out.set(r.symbol.trim().toUpperCase().replace(/[/.^]/g, "-"), cap);
   }
   if (!out.size) throw new Error("the Nasdaq screener sent no market values");
+  return out;
+}
+
+/** A company's shares as the shared screener read keeps them (lib/screener.ts): its symbol, SEC number, the shares its filings report and whether it files in US dollars. */
+export type FiledShares = { symbol: string; cik: number | null; shares: number | null; usd: boolean };
+
+/**
+ * The shares behind each listed symbol, from the filings, for when the Nasdaq
+ * screener cannot be read (it stopped answering the app's servers on
+ * 17 Dec 2026). A company's shares are split evenly between its classes
+ * listed on the day (GOOGL and GOOG, FOXA and FOX), so it is counted once.
+ * A company that files in another currency is left out, since one listed
+ * share (an ADR) can stand for a different number of filed shares. Times the
+ * session's close, this is the market value the map and the drivers read.
+ */
+export function sharesByListing(rows: readonly FiledShares[], listed: readonly string[]): Map<string, number> {
+  const onDay = new Set(listed.map((s) => s.toUpperCase()));
+  const usable = rows.filter((r) => onDay.has(r.symbol.toUpperCase()) && r.usd && r.shares !== null && r.shares > 0);
+  const classes = new Map<string, number>();
+  const issuer = (r: FiledShares) => (r.cik === null ? `symbol:${r.symbol.toUpperCase()}` : `cik:${r.cik}`);
+  for (const r of usable) classes.set(issuer(r), (classes.get(issuer(r)) ?? 0) + 1);
+  const out = new Map<string, number>();
+  for (const r of usable) out.set(r.symbol.toUpperCase(), (r.shares as number) / (classes.get(issuer(r)) ?? 1));
   return out;
 }
 
@@ -302,9 +331,12 @@ const issuerOf = (name: string | null, symbol: string) => (name ?? symbol).repla
  * Each company's market value at the close before (its value at the close
  * scaled back by its move). Two share classes of one issuer that the screener
  * gives the same value (within 2%) share it, so the company is counted once.
+ * Values from the filings are split between the classes already
+ * (`sharesByListing`), so they are taken as they are.
  */
-function valuesBefore(moves: readonly OtherMove[]): { move: OtherMove; before: number }[] {
+function valuesBefore(moves: readonly OtherMove[], mergeAlike: boolean): { move: OtherMove; before: number }[] {
   const sized = moves.filter((m) => m.cap && m.cap > 0 && m.close > 0);
+  if (!mergeAlike) return sized.map((m) => ({ move: m, before: ((m.cap as number) * m.prevClose) / m.close }));
   const byIssuer = new Map<string, OtherMove[]>();
   for (const m of sized) byIssuer.set(issuerOf(m.name, m.symbol), [...(byIssuer.get(issuerOf(m.name, m.symbol)) ?? []), m]);
   return sized.map((m) => {
@@ -317,8 +349,8 @@ function valuesBefore(moves: readonly OtherMove[]): { move: OtherMove; before: n
 }
 
 /** Weights, contributions and their sum over a set of moves; largest contribution first. */
-function driversOver(moves: readonly OtherMove[]): { impliedPct: number; drivers: Driver[] } {
-  const rows = valuesBefore(moves);
+function driversOver(moves: readonly OtherMove[], mergeAlike: boolean): { impliedPct: number; drivers: Driver[] } {
+  const rows = valuesBefore(moves, mergeAlike);
   const total = rows.reduce((s, r) => s + r.before, 0);
   if (!(total > 0)) return { impliedPct: 0, drivers: [] };
   const drivers = rows
@@ -328,6 +360,17 @@ function driversOver(moves: readonly OtherMove[]): { impliedPct: number; drivers
     })
     .sort((a, b) => b.contribution - a.contribution || a.symbol.localeCompare(b.symbol));
   return { impliedPct: Math.round(drivers.reduce((s, d) => s + d.contribution, 0) * 1e4) / 1e4, drivers };
+}
+
+/**
+ * Why a session has no split of the S&P 500 by company, in words a widget or
+ * a card can show; null when it has one. Never a guess at the split.
+ */
+export function driversMissingWhy(day: MarketDay | null): string | null {
+  if (!day) return "The S&P 500's session could not be read just now.";
+  if (day.sizeBy !== "cap") return `No company market values for the ${day.session} session, so the move is not split by company.`;
+  if (!day.moves.length) return `No company's close was read for the ${day.session} session.`;
+  return null;
 }
 
 /**
@@ -341,11 +384,12 @@ function driversOver(moves: readonly OtherMove[]): { impliedPct: number; drivers
 export function indexDrivers(day: MarketDay | null): IndexDrivers[] {
   if (!day || day.sizeBy !== "cap") return [];
   const out: IndexDrivers[] = [];
-  const spx = driversOver(day.moves);
+  const mergeAlike = day.capsFrom !== "filings";
+  const spx = driversOver(day.moves, mergeAlike);
   if (spx.drivers.length) out.push({ name: "S&P 500", actualPct: day.indices.find((i) => i.symbol === "SPX")?.changePct ?? null, ...spx, members: day.universe, priced: spx.drivers.length });
   const ndx = new Set(day.nasdaq100);
   if (ndx.size) {
-    const q = driversOver([...day.moves, ...day.others].filter((m) => ndx.has(m.symbol)));
+    const q = driversOver([...day.moves, ...day.others].filter((m) => ndx.has(m.symbol)), mergeAlike);
     if (q.drivers.length) out.push({ name: "QQQ", actualPct: day.qqq?.changePct ?? null, ...q, members: ndx.size, priced: q.drivers.length });
   }
   return out;

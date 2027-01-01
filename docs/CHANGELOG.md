@@ -1,5 +1,13 @@
 # Changelog
 
+## 30 Dec 2026 (what moved the S&P 500, back)
+
+- What moved the S&P 500 is back on the Dashboard and the phone widgets. Since 17 Dec the Nasdaq screener, where the app read each company's market value, has refused the app's servers, so no session could be split by company and the widget said "Not in yet for this session". When Nasdaq does not answer, each company's market value is now its shares outstanding on its latest SEC filing times the session's close, and the split comes back. The heat map is sized the same way.
+- When the split still cannot be read, the widget says why, for example that no company market values were read for that session, instead of "Not in yet". The sessions from 17 to 29 Dec are not filled in after the fact: the app keeps the last session alone.
+- The operators are told when the split is missing 60 minutes into a session, or still missing at 17:30 New York time after a close. Weekends, market holidays such as 1 January and early closes never set it off.
+- Today large fills its height: the space left over goes between its parts instead of to an empty band at the foot, and with no split it shows two headlines on your holdings (one on an iPhone SE). Every table on the large widgets now fits the narrowest large widget, an iPhone SE's, so a five-letter ticker such as GOOGL is never cut. The medium Holdings, moved and S&P 500 widgets fit an iPhone SE too.
+- Run the new script from Account settings, Phone widgets, in Scriptable to get the layout. Your widget key stays the same. The split itself needs nothing from you.
+
 ## 29 Dec 2026 (tables fit a phone)
 
 - On a phone no table needs a sideways swipe any more. The Dashboard's holdings table shows the ticker alone (the company page has the name), so that column is only as wide as the ticker and Overview fits all its readings in one table: the weight under the ticker, the day's move under the price, the day's money under the market value, and Avg price and Your fair value with today's price against each in percent and its line. The money of those two gaps stays on a laptop's table. Performance, Valuation and Fundamentals show their columns two to a cell, one figure over the other. A laptop's table is unchanged.

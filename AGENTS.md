@@ -1277,8 +1277,14 @@ price or payment code is added), and the public face is the demo.
   `lib/treemap.ts`) is read once after 16:20 New York time and kept until
   the next close (a complete read in the shared data cache, so every
   instance and the next deployment open it at once): the S&P 500 list and sectors from Wikipedia, each
-  company's daily close from Yahoo, market values from the Nasdaq screener
-  (equal tiles when it cannot be read, and said so), the four US indices'
+  company's daily close from Yahoo, market values from the Nasdaq screener,
+  else (Hamza, 30 Dec 2026: it has refused the app's servers since 17 Dec)
+  each company's shares on its latest filing from the screener's shared
+  rows times its close (`sharesByListing`, `capsFrom`: "filings"), equal
+  tiles when neither can be read, and said so (`driversMissingWhy`, the
+  widget's `spxWhy`); the operators are told when the S&P 500's split is
+  missing 60 minutes into a session or at 17:30 New York after a close
+  (`driversNotices` in `lib/alerts.ts`, keyed `market-drivers:`), the four US indices'
   five-minute session. The session is whatever ^GSPC last closed, so a
   holiday needs no table. The same read takes the Nasdaq-100 list's members
   outside the S&P 500 (kept apart from the map) and QQQ's own close, so

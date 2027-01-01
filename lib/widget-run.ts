@@ -3,7 +3,7 @@ import "server-only";
 import { alertsView } from "@/lib/alerts";
 import { companyFeed } from "@/lib/company-news";
 import { isTradingHours, liveBook, liveSubjects } from "@/lib/live";
-import { bookDay, closedBy, indexDrivers, sessionOf, type MarketDay } from "@/lib/market-day";
+import { bookDay, closedBy, driversMissingWhy, indexDrivers, sessionOf, type MarketDay } from "@/lib/market-day";
 import { loadCloses, loadCompanyHeadlines, loadLive, loadLiveSession, loadMarketDay } from "@/lib/markets-feed";
 import { LISTED_FOR_DAY, ownerValueOf } from "@/lib/ontology";
 import { lensView } from "@/lib/portfolios";
@@ -88,7 +88,8 @@ export async function widgetFor(ws: Workspace, origin: string, now: Date = new D
   };
   const liveDay = sessionNow?.day ?? null;
   const spxDrivers = driversFrom(liveDay, !!liveDay && open) ?? driversFrom(sessionKept?.day ?? null, false);
-  if (!spxDrivers) notes.push("What moved the S&P 500 could not be read just now.");
+  const spxWhy = spxDrivers ? null : driversMissingWhy(liveDay ?? sessionKept?.day ?? null);
+  if (!spxDrivers) notes.push(spxWhy ?? "What moved the S&P 500 could not be read just now.");
   if (symbols.length && !day) notes.push("The day's prices could not be read just now.");
   if (spx === null) notes.push("The S&P 500's day could not be read just now.");
 
@@ -105,6 +106,7 @@ export async function widgetFor(ws: Workspace, origin: string, now: Date = new D
     spx,
     nasdaq,
     spxDrivers,
+    spxWhy,
     resonance: resonance ? { score: resonance.score, kept: resonance.kept, measured: resonance.measured, breaches: resonance.breaches, owed: resonance.owed } : null,
     waits,
     todo: first ? { title: first.title, section: first.section } : null,

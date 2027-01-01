@@ -34,7 +34,8 @@ import { bookSchema, type Book, type Holding } from "../lib/holdings";
 import { adoptMethodology, libraryEntry } from "../lib/library";
 import { composeBook, listedTickers } from "../lib/compose-book";
 import { correlationMatrix, describeR, matrixSeries, MIN_RETURNS, pearson } from "../lib/correlation";
-import { bookDay, breadth, closedBy, closeInstant, completeDay, heatLayout, indexDrivers, marketDaySchema, moveOn, movers, newslettersSince, parseNasdaqCaps, parseYahooIntraday, sectorsOf, sessionOf, tileLabel } from "../lib/market-day";
+import { driversNotices, DRIVERS_PREFIX } from "../lib/alerts";
+import { bookDay, breadth, closedBy, closeInstant, completeDay, driversMissingWhy, heatLayout, indexDrivers, sharesByListing, marketDaySchema, moveOn, movers, newslettersSince, parseNasdaqCaps, parseYahooIntraday, sectorsOf, sessionOf, tileLabel } from "../lib/market-day";
 import { inViewSize, squarify } from "../lib/treemap";
 import { asClosed, closedOn, freshness } from "../lib/freshness";
 import { agoText, CLOSED_AGO_MINUTES, countdownText, indexNow, isTradingHours, lastSession, liveBook, liveSession, marketCountdown, nextOpen, sinceClose, liveSubjects, parseYahooQuote, parseYahooSpark, quoteIsCurrent, type LiveSubject } from "../lib/live";
@@ -438,6 +439,39 @@ check("the sample's derived indicators agree with their parts", near(sample.rows
   const dual = indexDrivers({ ...day, moves: [twin("GOOGL", "Alphabet Inc. (Class A)"), twin("GOOG", "Alphabet Inc. (Class C)"), { ...twin("XOM", "Exxon Mobil"), cap: 2e12, changePct: -1, close: 99 }], nasdaq100: [], others: [] });
   check("two share classes the screener gives one value are one company, split between them", near(dual[0].drivers.find((d) => d.symbol === "GOOGL")!.weight, 25, 0.5) && near(dual[0].drivers.find((d) => d.symbol === "XOM")!.weight, 50, 0.6), JSON.stringify(dual[0]?.drivers.map((d) => [d.symbol, d.weight])));
   check("no market values, no drivers: the map sized alike says so itself", indexDrivers({ ...day, sizeBy: "equal" }).length === 0);
+  // The Nasdaq screener stopped answering the app's servers on 17 Dec 2026 (Tasks T-20261230-1843): the filings' shares times the close stand in.
+  const filed = sharesByListing(
+    [
+      { symbol: "GOOGL", cik: 1652044, shares: 12e9, usd: true },
+      { symbol: "GOOG", cik: 1652044, shares: 12e9, usd: true },
+      { symbol: "XOM", cik: 34088, shares: 4e9, usd: true },
+      { symbol: "ASML", cik: 937966, shares: 4e8, usd: false },
+      { symbol: "GONE", cik: 1, shares: 1e9, usd: true },
+      { symbol: "NONE", cik: 2, shares: null, usd: true },
+    ],
+    ["GOOGL", "GOOG", "XOM", "ASML", "NONE"],
+  );
+  check("the filings' shares: one company's shares split evenly between its classes listed that day", filed.get("GOOGL") === 6e9 && filed.get("GOOG") === 6e9 && filed.get("XOM") === 4e9, JSON.stringify([...filed]));
+  check("the filings' shares leave out a filer in another currency, a company not listed that day and one with no shares", !filed.has("ASML") && !filed.has("GONE") && !filed.has("NONE"));
+  const fromFilings = marketDaySchema.parse({ ...day, capsFrom: "filings", moves: [{ ...twin("GOOGL", "Alphabet Inc. (Class A)"), cap: 6e9 * 101 }, { ...twin("GOOG", "Alphabet Inc. (Class C)"), cap: 6e9 * 101 }, { ...twin("XOM", "Exxon Mobil"), cap: 4e9 * 99, changePct: -1, close: 99 }], nasdaq100: [], others: [] });
+  const filedSpx = indexDrivers(fromFilings).find((d) => d.name === "S&P 500");
+  check("a day sized from the filings has drivers, each class counted once at its own share", !!filedSpx && filedSpx.drivers.length === 3 && near(filedSpx.drivers.reduce((n, d) => n + d.weight, 0), 100, 0.01) && near(filedSpx.drivers.find((d) => d.symbol === "GOOGL")!.weight, 37.5, 0.5), JSON.stringify(filedSpx?.drivers.map((d) => [d.symbol, d.weight])));
+  check("a read kept before the source was named reads as the Nasdaq screener's", marketDaySchema.parse({ ...day, capsFrom: undefined }).capsFrom === null && indexDrivers(marketDaySchema.parse({ ...day, capsFrom: undefined })).length > 0);
+  check("with no split, the reason says why and never guesses one", driversMissingWhy({ ...day, sizeBy: "equal" })!.includes(day.session) && driversMissingWhy(null) !== null && driversMissingWhy(day) === null);
+  // The alert when the split is missing too long: 60 minutes into a session, 90 after the close; weekends, holidays and early closes never set it off.
+  const ny = (iso: string) => new Date(iso);
+  const sized = (session: string) => marketDaySchema.parse({ ...day, session });
+  const bare2 = (session: string) => marketDaySchema.parse({ ...day, session, sizeBy: "equal" });
+  const keys = (n: { key: string }[]) => n.map((x) => x.key).join(",");
+  check("the drivers alert: missing 61 minutes into the 30 Dec session fires once, keyed by the session", keys(driversNotices(ny("2026-12-30T15:31:00Z"), sized("2026-12-29"), bare2("2026-12-30"))) === `${DRIVERS_PREFIX}2026-12-30:session`);
+  check("the drivers alert: 59 minutes in, it asks only for the close before", driversNotices(ny("2026-12-30T15:29:00Z"), sized("2026-12-29"), null).length === 0 && keys(driversNotices(ny("2026-12-30T15:29:00Z"), bare2("2026-12-29"), null)) === `${DRIVERS_PREFIX}2026-12-29`);
+  check("the drivers alert: none while the session so far has its split", driversNotices(ny("2026-12-30T18:00:00Z"), sized("2026-12-29"), sized("2026-12-30")).length === 0);
+  check("the drivers alert: nothing between the close and 17:30, while the close is read", driversNotices(ny("2026-12-30T22:00:00Z"), bare2("2026-12-30"), null).length === 0);
+  check("the drivers alert: from 17:30 the close with no split fires, with the reason", (() => { const n = driversNotices(ny("2026-12-30T22:31:00Z"), bare2("2026-12-30"), null); return keys(n) === `${DRIVERS_PREFIX}2026-12-30` && n[0].detail.includes("market values"); })());
+  check("the drivers alert: a weekend asks for Friday's close, quiet when it has its split", driversNotices(ny("2027-01-02T17:00:00Z"), sized("2026-12-31"), null).length === 0 && keys(driversNotices(ny("2027-01-03T17:00:00Z"), bare2("2026-12-31"), null)) === `${DRIVERS_PREFIX}2026-12-31`);
+  check("the drivers alert: 1 January asks for 31 December's close, never a session on the holiday", driversNotices(ny("2027-01-01T18:00:00Z"), sized("2026-12-31"), null).length === 0 && keys(driversNotices(ny("2027-01-01T18:00:00Z"), null, null)) === `${DRIVERS_PREFIX}2026-12-31`);
+  check("the drivers alert: an early close (24 Dec) is quiet until 17:30, then asks for that day", driversNotices(ny("2026-12-24T20:00:00Z"), sized("2026-12-23"), null).length === 0 && keys(driversNotices(ny("2026-12-24T22:31:00Z"), sized("2026-12-23"), null)) === `${DRIVERS_PREFIX}2026-12-24`);
+  check("the drivers alert: before the open asks for the session before", driversNotices(ny("2026-12-30T13:00:00Z"), sized("2026-12-29"), null).length === 0 && keys(driversNotices(ny("2026-12-30T13:00:00Z"), sized("2026-12-28"), null)) === `${DRIVERS_PREFIX}2026-12-29`);
   const bd = bookDay(
     [
       { symbol: "AAPL", name: "Apple", value: 6000 },

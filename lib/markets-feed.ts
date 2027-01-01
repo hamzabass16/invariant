@@ -7,7 +7,7 @@ import { unstable_cache } from "next/cache";
 import { after } from "next/server";
 import { cache } from "react";
 
-import { closedBy, completeDay, DAY_INDICES, marketDaySchema, moveOn, parseNasdaqCaps, parseYahooIntraday, sessionOf, type DayMove, type IndexDay, type MarketDay, type OtherMove } from "@/lib/market-day";
+import { closedBy, completeDay, DAY_INDICES, marketDaySchema, moveOn, parseNasdaqCaps, parseYahooIntraday, sessionOf, sharesByListing, type DayMove, type FiledShares, type IndexDay, type MarketDay, type OtherMove } from "@/lib/market-day";
 import { addDays, calendarReach, demoEarnings, EARNINGS_AHEAD_DAYS, EARNINGS_BACK_DAYS, earningsCalendarSchema, parseNasdaqEarnings, weekdaysBetween, type EarningsCalendar, type EarningsFile, type EarningsRow } from "@/lib/earnings";
 import { buildEconomies, ECONOMIES, ECONOMY_FIGURE, economiesSchema, IMF, OECD_OUTLOOK, parseBisRates, parseImf, parseOecdOutlook, parseOecdSeries, type Economies, type EconomyInputs, type ImfKey } from "@/lib/economies";
 import { ecbCross, parseBls, parseEcbDaily, parseFearGreed, parseMtsReceipts, parseNyFedRates, parsePmms, parseSoma, parseTreasuryPar, parseUmich } from "@/lib/macro-sources";
@@ -599,6 +599,38 @@ async function nasdaqCaps(): Promise<Map<string, number> | string> {
   }
 }
 
+/**
+ * The shares each S&P 500 and Nasdaq-100 company's filings report, from the
+ * screener's read kept for everyone in the registry (lib/screener-run.ts),
+ * for when the Nasdaq screener cannot be read. Kept twelve hours in the data
+ * cache; public figures, nothing of a person. A string says why there are none.
+ */
+const filedSharesKept = unstable_cache(
+  async (): Promise<FiledShares[]> => {
+    const { registryAvailable, sharedFigures } = await import("@/lib/registry");
+    if (!registryAvailable()) return [];
+    const rows = await sharedFigures("screen");
+    const out: FiledShares[] = [];
+    for (const r of rows) {
+      const e = r.entry as { cik?: unknown; shares?: unknown; usd?: unknown; error?: unknown };
+      if (e.error || typeof e.shares !== "number") continue;
+      out.push({ symbol: r.symbol, cik: typeof e.cik === "number" ? e.cik : null, shares: e.shares, usd: e.usd !== false });
+    }
+    return out;
+  },
+  ["filed-shares-v1"],
+  { revalidate: 12 * 60 * 60 },
+);
+
+async function filedShares(): Promise<FiledShares[] | string> {
+  try {
+    const rows = await filedSharesKept();
+    return rows.length ? rows : "No company's shares are on file from the filings yet";
+  } catch (e) {
+    return `The filings' shares could not be read${e instanceof Error ? `: ${e.message.slice(0, 120)}` : ""}`;
+  }
+}
+
 /** One read of a session, start to end; never throws. */
 async function readMarketDay(by: string): Promise<MarketDay | null> {
   const spx = await dailyAround("^GSPC", by);
@@ -620,7 +652,15 @@ async function readMarketDay(by: string): Promise<MarketDay | null> {
   if (!list.length) {
     problems.push(gics.problems.join(" ") || "The S&P 500 list could not be read.");
   }
-  if (typeof caps === "string") problems.push(`${caps}; the map sizes every company alike.`);
+  // The Nasdaq screener stopped answering the app's servers on 17 Dec 2026; each company's shares from its filings times its close stand in.
+  const filed = typeof caps === "string" ? await filedShares() : null;
+  const shares = filed && typeof filed !== "string" ? sharesByListing(filed, [...list.map((r) => r.ticker), ...extra.map((r) => r.ticker)]) : null;
+  const capFor = (ticker: string, close: number): number | null => {
+    if (typeof caps !== "string") return caps.get(ticker) ?? null;
+    const n = shares?.get(ticker.toUpperCase());
+    return n ? n * close : null;
+  };
+  if (typeof caps === "string" && !shares) problems.push(`${caps}; ${typeof filed === "string" ? `${filed}; ` : ""}the map sizes every company alike.`);
   const moves: DayMove[] = [];
   const others: OtherMove[] = [];
   let missed = 0;
@@ -637,7 +677,7 @@ async function readMarketDay(by: string): Promise<MarketDay | null> {
         else missedOthers += 1;
         continue;
       }
-      const read = { symbol: row.ticker, name: row.name ?? null, subIndustry: row.subIndustry, cap: typeof caps === "string" ? null : (caps.get(row.ticker) ?? null), ...move };
+      const read = { symbol: row.ticker, name: row.name ?? null, subIndustry: row.subIndustry, cap: capFor(row.ticker, move.close), ...move };
       if (spxRow && row.sector) moves.push({ ...read, sector: row.sector });
       else others.push({ ...read, sector: row.sector });
     }
@@ -647,16 +687,19 @@ async function readMarketDay(by: string): Promise<MarketDay | null> {
   if (missedOthers) problems.push(`${missedOthers} of the ${extra.length} Nasdaq-100 companies outside the S&P 500 had no close for the session.`);
   const qqqMove = typeof qqqPts === "string" ? null : moveOn(qqqPts, session);
   if (!qqqMove) problems.push(`QQQ: ${typeof qqqPts === "string" ? qqqPts : "no close for the session"}.`);
-  const sizeBy = typeof caps !== "string" && moves.filter((m) => m.cap).length >= moves.length * 0.9 ? "cap" : "equal";
-  if (sizeBy === "equal" && typeof caps !== "string") problems.push("Too few market values matched the list; the map sizes every company alike.");
+  const capsFrom = typeof caps !== "string" ? "nasdaq" : shares ? "filings" : null;
+  const sizeBy = capsFrom && moves.filter((m) => m.cap).length >= moves.length * 0.9 ? "cap" : "equal";
+  if (sizeBy === "equal" && capsFrom) problems.push(`Too few market values matched the list${capsFrom === "filings" ? " from the filings" : ""}; the map sizes every company alike.`);
+  if (capsFrom === "filings") problems.push(`${caps}; market values are each company's shares on its latest filing times its close.`);
   for (const i of indices) if (typeof i === "string") problems.push(i);
   // Counts, never names: the log carries how much was read.
-  console.log(`[markets] day ${session}: ${moves.length} of ${list.length} companies, ${others.length} of ${extra.length} more in the Nasdaq-100, ${indices.filter((i) => typeof i !== "string").length} of ${DAY_INDICES.length} indices, sized by ${sizeBy}`);
+  console.log(`[markets] day ${session}: ${moves.length} of ${list.length} companies, ${others.length} of ${extra.length} more in the Nasdaq-100, ${indices.filter((i) => typeof i !== "string").length} of ${DAY_INDICES.length} indices, sized by ${sizeBy}${capsFrom ? ` (values from ${capsFrom === "nasdaq" ? "the Nasdaq screener" : "the filings"}, ${moves.filter((m) => m.cap).length} of ${moves.length})` : ""}`);
   return marketDaySchema.parse({
     session,
     readAt: new Date().toISOString(),
-    source: `Yahoo Finance closes; the S&P 500 and Nasdaq-100 lists and their GICS sectors from Wikipedia${sizeBy === "cap" ? "; market values from the Nasdaq screener" : ""}`,
+    source: `Yahoo Finance closes; the S&P 500 and Nasdaq-100 lists and their GICS sectors from Wikipedia${sizeBy === "cap" ? (capsFrom === "filings" ? "; market values from each company's shares on its SEC filings times its close" : "; market values from the Nasdaq screener") : ""}`,
     sizeBy,
+    capsFrom: sizeBy === "cap" ? capsFrom : null,
     universe: list.length,
     moves: moves.sort((a, b) => a.symbol.localeCompare(b.symbol)),
     indices: indices.filter((i): i is IndexDay => typeof i !== "string"),
@@ -702,7 +745,7 @@ const dayStored = unstable_cache(
     if (!day || !complete(day)) throw new PartialDay();
     return day;
   },
-  ["market-day-v3"],
+  ["market-day-v4"],
   { revalidate: DAY_REVALIDATE_SECONDS },
 );
 

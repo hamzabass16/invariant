@@ -96,6 +96,8 @@ export type WidgetPayload = {
    * session or its market values could not be read.
    */
   spxSplit: (WidgetSplit & { actual: number | null; session: string; live: boolean; members: number; priced: number }) | null;
+  /** Why `spxSplit` is null, in words the widget shows in its place; null when there is a split. */
+  spxWhy: string | null;
   /** Where a tap goes, in the app. */
   links: { app: string; holdings: string; notifications: string; todo: string; news: string; market: string };
   /** How long before the phone asks again, in minutes. */
@@ -178,6 +180,8 @@ export type WidgetInput = {
   nasdaq: number | null;
   /** What moved the S&P 500 that session, as the Dashboard's drivers card reads it; null when it could not be read. */
   spxDrivers: { session: string; live: boolean; actualPct: number | null; impliedPct: number; members: number; priced: number; drivers: readonly SplitRow[] } | null;
+  /** Why there are no drivers (`driversMissingWhy`); absent or null when there are. */
+  spxWhy?: string | null;
   resonance: { score: number | null; kept: number; measured: number; breaches: number; owed: number } | null;
   waits: string | null;
   todo: { title: string; section: string | null } | null;
@@ -222,6 +226,7 @@ export function widgetPayload(i: WidgetInput): WidgetPayload {
     news: i.news.slice(0, WIDGET_NEWS).map((n) => ({ ...n, url: n.url.startsWith("/") ? `${i.origin}${n.url}` : n.url })),
     bookSplit: i.day && dayPct !== null ? { ...splitOf(i.day.rows, dayPct), unpriced: i.day.unpriced } : null,
     spxSplit: i.spxDrivers && i.spxDrivers.drivers.length ? { ...splitOf(i.spxDrivers.drivers, i.spxDrivers.impliedPct), actual: pctOrNull(i.spxDrivers.actualPct), session: i.spxDrivers.session, live: i.spxDrivers.live, members: i.spxDrivers.members, priced: i.spxDrivers.priced } : null,
+    spxWhy: i.spxDrivers && i.spxDrivers.drivers.length ? null : (i.spxWhy ?? "What moved the S&P 500 could not be read just now."),
     links: { app: `${i.origin}/`, holdings: `${i.origin}/holdings`, notifications: `${i.origin}/notifications`, todo: `${i.origin}${i.todoPath}`, news: `${i.origin}/after-close`, market: `${i.origin}/#session` },
     refreshMinutes: i.open ? REFRESH_OPEN_MINUTES : REFRESH_CLOSED_MINUTES,
     notes: i.notes.map(maskMoney),

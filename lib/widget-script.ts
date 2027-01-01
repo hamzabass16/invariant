@@ -243,9 +243,16 @@ function bar(stack, value, max, width, height) {
   return b;
 }
 
+// A phone with a Home button (an iPhone SE) has the shortest large widget, 324 pt, so its long lists draw fewer rows.
+const shortPhone = () => Device.screenSize().height < 700;
+
+// The space between a table's cells. Every large table's widths and gaps add up to 296 pt or less, so it fits the
+// narrowest large widget (an iPhone SE's, 321 pt less the padding) and a five-letter ticker is never cut.
+const CELL_GAP = 4;
+
 // One table row. cols: which cells, each [width, kind].
 function tableRow(stack, cols, r, size, max) {
-  const line = row(stack, 6);
+  const line = row(stack, CELL_GAP);
   for (const [width, kind] of cols) {
     if (kind === "sym") cell(line, width, r.symbol, mono(size, "semibold"), INK);
     else if (kind === "label") cell(line, width, r.label, sans(size - 1), SUB);
@@ -264,7 +271,7 @@ function tableRow(stack, cols, r, size, max) {
 }
 
 function tableHead(stack, cols, names) {
-  const line = row(stack, 6);
+  const line = row(stack, CELL_GAP);
   cols.forEach(([width, kind], i) => {
     if (kind === "gap" || (kind === "bar" && !width)) return line.addSpacer();
     cell(line, width, names[i] || "", sans(10, "medium"), TER, kind === "pct" || kind === "pts" || kind === "wt");
@@ -301,13 +308,14 @@ function spxBrief(stack, d, rows) {
   text(head, "What moved the S&P 500", sans(12, "semibold"), SUB);
   head.addSpacer();
   text(head, pct(s ? s.actual : d.indices.spx), mono(12, "semibold"), tone(s ? s.actual : d.indices.spx));
-  if (!s) return text(stack, "Not in yet for this session.", sans(12), TER);
+  // No split: say why, as the app read it, rather than guess one.
+  if (!s) return text(stack, d.spxWhy || "Not in yet for this session.", sans(12), TER, 2);
   // The largest movers either way, by size, down the first column and on into the second, so both halves fill.
   const shown = s.parts.slice(0, rows * 2);
   const max = Math.max(0.01, ...shown.map((p) => Math.abs(p.pts)));
   const t = row(stack, 12);
   t.topAlignContent();
-  const cols = [[42, "sym"], [56, "bar"], [0, "gap"], [40, "pts"]];
+  const cols = [[46, "sym"], [44, "bar"], [0, "gap"], [38, "pts"]];
   const a = column(t, 2);
   for (const p of shown.slice(0, rows)) tableRow(a, cols, p, 12, max);
   const b = column(t, 2);
@@ -325,6 +333,21 @@ function newsRows(stack, list, n, lines) {
     text(top, item.symbol, mono(11, "semibold"), INK);
     text(top, item.source + " · " + ago(item.at), sans(11), TER);
     text(s, item.title, sans(13, "medium"), INK, lines);
+  }
+}
+
+// One line a headline: the ticker and the title, each a tap to the article.
+function headlineLines(stack, list, n) {
+  for (const item of list.slice(0, n)) {
+    const r = row(stack, 6);
+    r.url = item.url;
+    const sym = r.addStack();
+    sym.size = new Size(46, 0);
+    text(sym, item.symbol, mono(11, "semibold"), INK);
+    sym.addSpacer();
+    // Cut at the line's end rather than shrunk, so every headline reads at one size.
+    text(r, item.title, sans(12), INK).minimumScaleFactor = 1;
+    r.addSpacer();
   }
 }
 
@@ -373,7 +396,7 @@ function today(w, d, fam, stale) {
     text(left, against(d.against.pts), sans(11), TER);
     rule(body, true);
     const right = column(body, 2);
-    const cols = [[44, "sym"], [0, "gap"], [50, "pct"], [42, "pts"]];
+    const cols = [[46, "sym"], [0, "gap"], [48, "pct"], [40, "pts"]];
     tableHead(right, cols, ["Holding", "", "Day", "Pts"]);
     holdingsTable(right, d, d.holdings.slice(0, 6), cols, 12, true);
     return;
@@ -392,12 +415,13 @@ function today(w, d, fam, stale) {
   indexLine(b, "S&P 500", d.indices.spx, 13);
   indexLine(b, "Nasdaq", d.indices.nasdaq, 13);
   text(b, against(d.against.pts), sans(11), TER);
-  w.addSpacer(6);
+  // The room left over goes between the parts, never to an empty band at the foot.
+  w.addSpacer();
   rule(w, false);
   w.addSpacer(6);
   const shown = d.holdings.slice(0, 12);
   const half = Math.ceil(shown.length / 2);
-  const cols = [[40, "sym"], [0, "gap"], [48, "pct"], [40, "pts"]];
+  const cols = [[46, "sym"], [0, "gap"], [46, "pct"], [38, "pts"]];
   const table = row(w, 12);
   table.topAlignContent();
   const c1 = column(table, 2);
@@ -411,11 +435,20 @@ function today(w, d, fam, stale) {
     const r = row(w, 4);
     text(r, (d.holdings.length > shown.length ? "Other holdings " + sp(rest) + " pts" : "Points add up to your day") + " · Day " + pct(d.bookSplit.total), sans(11), TER);
   }
-  w.addSpacer(6);
+  w.addSpacer();
   rule(w, false);
   w.addSpacer(6);
   spxBrief(w, d, 3);
-  w.addSpacer(6);
+  // With no split the brief is two lines; the room its table would take shows the week's headlines on the holdings.
+  if (!d.spxSplit && d.news.length) {
+    w.addSpacer();
+    rule(w, false);
+    w.addSpacer(6);
+    text(w, "On your holdings", sans(12, "semibold"), SUB);
+    w.addSpacer(2);
+    headlineLines(column(w, 3), d.news, shortPhone() ? 1 : 2);
+  }
+  w.addSpacer();
   rule(w, false);
   w.addSpacer(6);
   const res = row(w, 6);
@@ -424,7 +457,6 @@ function today(w, d, fam, stale) {
   text(res, scoreWords(d), sans(12), TER);
   res.addSpacer();
   if (d.resonance && d.resonance.owed) text(res, d.resonance.owed + " owed", sans(12, "medium"), WARN);
-  w.addSpacer();
 }
 
 function holdings(w, d, fam, stale) {
@@ -444,8 +476,8 @@ function holdings(w, d, fam, stale) {
     return;
   }
   if (fam === "medium") {
-    const cols = [[40, "sym"], [0, "gap"], [48, "pct"], [40, "pts"]];
-    const t = row(w, 12);
+    const cols = [[46, "sym"], [0, "gap"], [44, "pct"], [36, "pts"]];
+    const t = row(w, 8);
     t.topAlignContent();
     const a = column(t, 2);
     tableHead(a, cols, ["Holding", "", "Day", "Pts"]);
@@ -457,15 +489,16 @@ function holdings(w, d, fam, stale) {
     holdingsTable(b, d, d.holdings.slice(6, 11), cols, 12, false);
     if (d.bookSplit) {
       const rest = restOf(d.bookSplit.total, d.holdings.slice(0, 11).map((h) => h.pts));
-      tableRow(b, [[40, "label"], [0, "gap"], [48, "none"], [40, "pts"]], { label: "Others", pts: rest }, 12, 1);
+      tableRow(b, restCols(cols), { label: "Others", pts: rest }, 12, 1);
     }
     w.addSpacer();
     return;
   }
-  const cols = [[46, "sym"], [102, "bar"], [54, "pct"], [44, "pts"], [40, "wt"]];
+  const cols = [[46, "sym"], [96, "bar"], [54, "pct"], [44, "pts"], [40, "wt"]];
   const t = column(w, 2);
   tableHead(t, cols, ["Holding", "", "Day", "Pts", "Weight"]);
-  holdingsTable(t, d, d.holdings.slice(0, 12), cols, 12, true, d.holdings.length > 12 ? "Others" : "Rest");
+  const many = shortPhone() ? 8 : 12;
+  holdingsTable(t, d, d.holdings.slice(0, many), cols, 12, true, d.holdings.length > many ? "Others" : "Rest");
   w.addSpacer(6);
   rule(w, false);
   w.addSpacer(6);
@@ -501,7 +534,7 @@ function moved(w, d, fam, stale) {
     text(left, against(d.against.pts), sans(11), TER, 2);
     rule(body, true);
     const right = column(body, 1);
-    splitTable(right, s, 6, [[42, "sym"], [84, "bar"], [0, "gap"], [44, "pts"]], 12, "Others");
+    splitTable(right, s, 6, [[46, "sym"], [70, "bar"], [0, "gap"], [44, "pts"]], 12, "Others");
     return;
   }
   w.addSpacer(4);
@@ -517,12 +550,14 @@ function moved(w, d, fam, stale) {
   text(b, against(d.against.pts), sans(11), TER);
   w.addSpacer(8);
   // The bar takes what the ticker and the two figures leave, so the figures end at the right edge.
-  const cols = [[46, "sym"], [142, "bar"], [58, "pct"], [48, "pts"]];
+  const cols = [[46, "sym"], [132, "bar"], [58, "pct"], [48, "pts"]];
   const t = column(w, 3);
   tableHead(t, cols, ["Holding", "", "Its day", "Pts"]);
-  splitTable(t, s, 10, cols, 13, "Others");
+  const rows = shortPhone() ? 7 : 10;
+  splitTable(t, s, rows, cols, 13, "Others");
+  const others = s.others + s.parts.length - Math.min(rows, s.parts.length);
   w.addSpacer(6);
-  text(w, (s.others ? "Others: the other " + s.others + " holdings. " : "") + "Points: each holding's weight at the close before times its move." + (s.unpriced ? " " + s.unpriced + " with no price count as unchanged." : ""), sans(10), TER, 3);
+  text(w, (others ? "Others: the other " + others + " holdings. " : "") + "Points: each holding's weight at the close before times its move." + (s.unpriced ? " " + s.unpriced + " with no price count as unchanged." : ""), sans(10), TER, 3);
   w.addSpacer();
 }
 
@@ -531,7 +566,7 @@ function sp500(w, d, fam, stale) {
   header(w, d, stale, fam === "large" ? "What moved the S&P 500" : "S&P 500", fam === "small");
   if (!s) {
     w.addSpacer(6);
-    text(w, "What moved the S&P 500 is not in yet.", sans(13), SUB, 3);
+    text(w, d.spxWhy || "What moved the S&P 500 is not in yet.", sans(13), SUB, 4);
     w.addSpacer();
     return;
   }
@@ -555,7 +590,7 @@ function sp500(w, d, fam, stale) {
     text(left, gap ? "Parts add to " + pct(s.total) + ", by market value" : "By market value at the close before", sans(11), TER, 3);
     rule(body, true);
     const right = column(body, 1);
-    splitTable(right, s, 6, [[42, "sym"], [84, "bar"], [0, "gap"], [44, "pts"]], 12, "Rest");
+    splitTable(right, s, 6, [[46, "sym"], [70, "bar"], [0, "gap"], [44, "pts"]], 12, "Rest");
     return;
   }
   w.addSpacer(4);
@@ -570,12 +605,13 @@ function sp500(w, d, fam, stale) {
   indexLine(b, "Your book", d.day.pct, 13);
   indexLine(b, "Nasdaq", d.indices.nasdaq, 13);
   w.addSpacer(8);
-  const cols = [[46, "sym"], [142, "bar"], [58, "pct"], [48, "pts"]];
+  const cols = [[46, "sym"], [132, "bar"], [58, "pct"], [48, "pts"]];
   const t = column(w, 3);
   tableHead(t, cols, ["Company", "", "Its day", "Pts"]);
-  splitTable(t, s, 10, cols, 13, "Rest");
+  const rows = shortPhone() ? 7 : 10;
+  splitTable(t, s, rows, cols, 13, "Rest");
   w.addSpacer(6);
-  text(w, "Rest: the other " + (s.priced - Math.min(10, s.parts.length)) + " companies. Points: each one's market value at the close before times its move." + (gap ? " They add to " + pct(s.total) + "; the index's own weights differ." : ""), sans(10), TER, 3);
+  text(w, "Rest: the other " + (s.priced - Math.min(rows, s.parts.length)) + " companies. Points: each one's market value at the close before times its move." + (gap ? " They add to " + pct(s.total) + "; the index's own weights differ." : ""), sans(10), TER, 3);
   w.addSpacer();
 }
 

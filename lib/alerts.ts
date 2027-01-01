@@ -20,6 +20,8 @@ import type { StatementsFile } from "@/lib/statements";
 import { FLEX_EXPIRY_WARN_DAYS, flexFailure, type FlexSummary, type SyncStatus } from "@/lib/connections";
 import { flexRefused } from "@/lib/flex";
 import { daysBetween, localMoment, longDate } from "@/lib/time";
+import { closeMinutesOf, isTradingHours, MARKET_CLOSE_MINUTES, MARKET_HOLIDAYS, MARKET_OPEN_MINUTES, sessionBefore } from "@/lib/live";
+import { driversMissingWhy, indexDrivers, newYorkClock, type MarketDay } from "@/lib/market-day";
 import { matchLots, SPINOFF_DISPOSAL_DAYS, spinoffSaleDetails, spinoffSales, spinoffWords } from "@/lib/trades";
 import { HISTORY_LABEL, historyWords, type ValuationHistory } from "@/lib/valuation-history";
 
@@ -145,6 +147,53 @@ export function flexNotices(flex: FlexSummary, sync: SyncStatus | null, bookAsOf
   }
   return out;
 }
+
+/**
+ * What moved the S&P 500, missing for too long (Hamza, 30 Dec 2026, Tasks
+ * T-20261230-1843: the widget said "Not in yet" for two weeks before anyone
+ * saw why). Told to the deployment's operators alone, since it is the app's
+ * own read and nothing of a person's. Late when, in New York:
+ *  - the session has been open `DRIVERS_LATE_IN_SESSION_MINUTES` (10:30) and
+ *    the session so far has no split;
+ *  - from `DRIVERS_LATE_AFTER_CLOSE_MINUTES` after the regular close (17:30,
+ *    on an early close too, since the close is read from 16:20 either way)
+ *    until the next session's first hour, and the kept close of the last
+ *    session has no split.
+ * A weekend or a holiday asks for the session before it, so it never fires
+ * for a day with no session.
+ */
+export const DRIVERS_PREFIX = "market-drivers:";
+export const DRIVERS_LATE_IN_SESSION_MINUTES = 60;
+export const DRIVERS_LATE_AFTER_CLOSE_MINUTES = 90;
+
+const hasDrivers = (day: MarketDay | null) => (indexDrivers(day).find((x) => x.name === "S&P 500")?.drivers.length ?? 0) > 0;
+
+export function driversNotices(now: Date, closed: MarketDay | null, live: MarketDay | null): Notice[] {
+  const ny = newYorkClock(now);
+  const trading = ny.weekday !== "Sat" && ny.weekday !== "Sun" && !MARKET_HOLIDAYS.includes(ny.date);
+  const notice = (session: string, during: boolean, day: MarketDay | null): Notice => ({
+    key: `${DRIVERS_PREFIX}${session}${during ? ":session" : ""}`,
+    date: ny.date,
+    tone: "warn",
+    title: during ? `What moved the S&P 500 is missing ${ny.minutes - MARKET_OPEN_MINUTES} minutes into the ${longDate(session)} session` : `What moved the S&P 500 is missing for the ${longDate(session)} close`,
+    detail: `${driversMissingWhy(day && day.session === session ? day : null) ?? "The split came back empty."} The widget and the Dashboard show no split until it is read. Look at the market day's read in the logs ("[markets] day").`,
+    href: "/ops",
+  });
+  if (trading && isTradingHours(now)) {
+    if (ny.minutes < MARKET_OPEN_MINUTES + DRIVERS_LATE_IN_SESSION_MINUTES) return closedLate(sessionBefore(ny.date));
+    return live && live.session === ny.date && hasDrivers(live) ? [] : [notice(ny.date, true, live)];
+  }
+  // After today's close nothing is asked until 17:30, while the close is being read; before the open the session before is the one asked for.
+  const lateFrom = Math.max(closeMinutesOf(ny.date), MARKET_CLOSE_MINUTES) + DRIVERS_LATE_AFTER_CLOSE_MINUTES;
+  if (trading && ny.minutes >= MARKET_OPEN_MINUTES) return ny.minutes >= lateFrom ? closedLate(ny.date) : [];
+  return closedLate(sessionBefore(trading ? ny.date : nextDay(ny.date)));
+
+  function closedLate(session: string): Notice[] {
+    return closed && closed.session === session && hasDrivers(closed) ? [] : [notice(session, false, closed)];
+  }
+}
+
+const nextDay = (date: string) => new Date(Date.parse(`${date}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
 /** Where an expired token is made again, in IBKR's own names; the 1012 sentence already says to generate one. */
 export const FLEX_WHERE_WORDS = "In IBKR it is under Performance & Reports, then Flex Queries: the gear beside Flex Web Service Configuration.";

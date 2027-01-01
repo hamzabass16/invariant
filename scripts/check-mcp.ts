@@ -890,6 +890,11 @@ function widgetChecks() {
   const split = widgetPayload({ ...base, open: true, day: { session: "2026-12-28", changePct: total, change: 1, pricedPct: 100, rows: splitRows, unpriced: 1, source: "closes" }, spxDrivers: { session: "2026-12-28", live: false, actualPct: 0.3, impliedPct: 0.32, members: 503, priced: 3, drivers: [{ symbol: "NVDA", changePct: 1.8, contribution: 0.18, weight: 10 }, { symbol: "AAPL", changePct: 1, contribution: 0.07, weight: 7 }, { symbol: "MSFT", changePct: 1, contribution: 0.07, weight: 7 }] }, resonance: null, todo: null, alerts: [], news: [] });
   check("widgets: the book's split is the day drawn, and says what had no price", split.bookSplit?.total === split.day.pct && split.bookSplit.unpriced === 1);
   check("widgets: the S&P 500's split adds up to what its parts give, beside the index's own move", split.spxSplit?.total === 0.32 && split.spxSplit.actual === 0.3 && split.spxSplit.rest[split.spxSplit.parts.length] === 0);
+  // With no split the widget says why, as the app read it, in place of "Not in yet" (Tasks T-20261230-1843).
+  const why = "No company market values for the 2026-12-29 session, so the move is not split by company.";
+  check("widgets: with no split of the S&P 500 the payload says why; with one it says nothing", widgetPayload({ ...base, open: false, day: null, spxDrivers: null, spxWhy: why, resonance: null, todo: null, alerts: [], news: [] }).spxWhy === why && none.spxWhy !== null && split.spxWhy === null);
+  const drawn = widgetScript("https://example.test");
+  check("widgets: the script shows the reason when there is no split, and every large table fits an iPhone SE's widget", drawn.includes("d.spxWhy ||") && /const CELL_GAP = 4;/.test(drawn) && drawn.includes('[[46, "sym"], [0, "gap"], [46, "pct"], [38, "pts"]]'));
   check("widgets: the split carries percentages and points alone, never an amount", !/value|change|amount|money/i.test(Object.keys({ ...split.bookSplit, ...split.bookSplit?.parts[0] }).join()));
   const script = widgetScript("https://app.example");
   let parses = true;
